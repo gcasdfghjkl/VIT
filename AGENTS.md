@@ -44,3 +44,10 @@ For Gemini via `agy-link`, use the current session's advertised `dsh-tools-*` MC
 - UI ↔ C# interface contracts: `.agents/collab/CONTRACTS.md`
 - Role & DSH model roster: `.agents/collab/agents.json`
 - Orchestration skill (auto-discovered by DSH `skill-filesystem` and Antigravity): `.agents/skills/vit-collab/SKILL.md`
+
+## 6. Automated Release & Publishing Rule (User Mandate)
+- On every completed feature/fix update in `D:\ValeIntelTool`, the agent MUST automatically:
+  1. Summarize the changes into `ReleaseNotes.md` (and `dist\release-notes-<version>.md`) and sync `BETA.txt`, `FEEDBACK.txt`, and `README.md`.
+  2. Bump the version number consistently across `App.cs`, `Desktop.cs`, `Main.xaml`, `About.xaml`, `BETA.txt`, `FEEDBACK.txt`, `README.md`, and `ReleaseNotes.md`.
+  3. Run `powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test` and `PackBeta.ps1` to generate `VIT.exe`, `dist\VIT-<version>-win-x64.zip`, and `.sha256`.
+  4. Commit all changes, create annotated tag `v<version>`, push `main` + `v<version>` to GitHub (`origin`), and publish the GitHub Release via `gh release create` with the ZIP and `.sha256` assets (whenever GitHub authentication and push permissions succeed; if blocked by auth/permission, report the exact reason immediately).
