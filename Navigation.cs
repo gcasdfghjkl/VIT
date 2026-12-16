@@ -188,15 +188,16 @@ namespace LocalWatch
             Chart.SetReach(config.RangeEnabled?star:null,config.RangeLy);
             var check=Get<CheckBox>("Range");check.IsChecked=config.RangeEnabled;
             check.Content=star==null?"显示范围":star.Name+(config.RangeEnabled?" "+Chart.Reach.Count:"");
-            check.Foreground=UI.Ink(Chart.RangeColor);
+            string rangeInk=Themes.Current.Light?(config.RangeLy==6?"#0369A1":"#6D28D9"):Chart.RangeColor;
+            check.Foreground=UI.Ink(rangeInk);
             check.ToolTip=(star==null?"选中星系后设为集结点":star.Name+" 周围 "+config.RangeLy+" 光年内共 "+Chart.Reach.Count+" 个星系")+"。仅计算三维直线距离，未核验投送条件。";
             var legend=Get<TextBlock>("RangeLegend");
             legend.Text="◎ "+config.RangeLy+" ly";legend.Foreground=check.Foreground;legend.ToolTip=check.ToolTip;
             foreach(string name in new[]{"TitanRange","BlopsRange"}){
                 bool active=(name=="TitanRange"?6:8)==config.RangeLy;
                 var button=Get<Button>(name);
-                button.Background=UI.Ink(active?Chart.RangeColor:Themes.Current.Raised);
-                button.Foreground=UI.Ink(active?"#09090B":Themes.Current.Sub);
+                button.Background=UI.Ink(active?rangeInk:Themes.Current.Raised);
+                button.Foreground=UI.Ink(active?(Themes.Current.Light?"#FFFFFF":"#09090B"):Themes.Current.Sub);
             }
             if(on && !config.RangeEnabled)Write("Hover","请先选择集结星系");
             ShowRoute(pointer);Chart.InvalidateVisual();if(persist)board.Save();
@@ -237,7 +238,7 @@ namespace LocalWatch
                 }
                 var legend=Get<TextBlock>("RangeLegend");
                 legend.Text=clusterView?"三星域分岛":Chart.UmbrellaIslands?"DOTLAN 分岛":"分层示意";
-                legend.Foreground=UI.Ink("#C7D5EB");legend.ToolTip=tools.ToolTip;
+                legend.Foreground=UI.Ink(Themes.Current.Sub);legend.ToolTip=tools.ToolTip;
             }else UpdateDotlanButton();
             if(leaving){
                 SetRange(config.RangeEnabled,false);
@@ -270,6 +271,8 @@ namespace LocalWatch
                 Get<Button>(key).Foreground=UI.Ink(active?Themes.Current.Text:Themes.Current.Dim);
             }
             if(!Chart.Projecting)SetRange(config.RangeEnabled,false);
+            else Get<TextBlock>("RangeLegend").Foreground=UI.Ink(Themes.Current.Sub);
+            Get<ListBox>("ChannelLog").Items.Refresh();
             ShowRoute(pointer);
             PaintFeed(true);
         }

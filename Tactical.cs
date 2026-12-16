@@ -66,9 +66,9 @@ namespace LocalWatch
         static string RegionBadgeTint(string reg)
         {
             bool light=Themes.Current.Light;
-            if(reg=="静寂谷"||reg=="血脉"||reg=="德克廉")return light?"#0284C7":"#38BDF8";
-            if(reg=="特布特"||reg=="维纳尔"||reg=="斐德")return light?"#B45309":"#F59E0B";
-            if(reg=="对舞之域"||reg=="特纳"||reg=="黑渊")return light?"#7C3AED":"#C084FC";
+            if(reg=="静寂谷"||reg=="血脉"||reg=="德克廉")return light?"#0369A1":"#38BDF8";
+            if(reg=="特布特"||reg=="维纳尔"||reg=="斐德")return light?"#9A3412":"#F59E0B";
+            if(reg=="对舞之域"||reg=="特纳"||reg=="黑渊")return light?"#6D28D9":"#C084FC";
             return Themes.Current.Dim;
         }
         const int OuterBurstThreshold=5;
