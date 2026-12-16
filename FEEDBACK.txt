@@ -1,4 +1,4 @@
-Vale Intel Tool (VIT)    2.4.6    测试反馈
+Vale Intel Tool (VIT)    2.4.7    测试反馈
 
 问题概述
 发生时间与时区

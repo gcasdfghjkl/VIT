@@ -1,4 +1,4 @@
-Vale Intel Tool (VIT)    2.4.6    Windows x64    Tranquility
+Vale Intel Tool (VIT)    2.4.7    Windows x64    Tranquility
 
 首次公开测试 · 请先阅读
 
@@ -7,6 +7,11 @@ Vale Intel Tool (VIT)    2.4.6    Windows x64    Tranquility
 本版未做代码签名。请在 GitHub Release 页面下载并核对 ZIP 的 SHA-256。
 本版本沿用本机已有设置。升级前建议退出程序，备份
 %LOCALAPPDATA%\LocalWatch\settings.json。请勿将配置文件发给他人。
+
+2.4.7 重点验证
+• 新增一亮一暗两套粉蓝双色特别配色方案（共 12 套配色方案）：
+  - 暗色「星纱丝带」：深靛暮夜底色搭配天青蓝与柔樱粉双色霓光点缀，并默认搭配可爱字体；
+  - 亮色「棉花糖云」：轻盈云白卡片搭配天蓝与粉霞双色柔和层次，清爽通透又软萌。
 
 2.4.6 重点验证
 • 新增暗调可爱配色「莓果星夜」：深莓果可可夜空底色搭配柔芋泥深紫卡片与奶油草莓粉高亮，暗色护眼同时保持软萌星空少女风（共 10 套配色方案）。

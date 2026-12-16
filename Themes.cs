@@ -79,6 +79,12 @@ namespace LocalWatch
                 "#FDF2F8","#B99BC9","#EBD4F5",
                 "#FF7EB6","#FBB6CE","#FF7EB6","#220C19",
                 "#120D1A","#6E4D8A","#322245","#6B4982"),
+            new ThemePalette("ribbon","星纱丝带","暗夜粉蓝霓光丝带特别配色",false,true,
+                "#111322","#171628","#191B2E","#23253D","#35284A","#141526",
+                "#524B7A","#342B4D","#242640",
+                "#FAF7FC","#A8A2C6","#DCE8FA",
+                "#5BCEFA","#F5A9B8","#F5A9B8","#141224",
+                "#0F111F","#6E5678","#2D3C5C","#5A7EA6"),
             new ThemePalette("mist","晨雾灰蓝","低饱和柔和莫兰迪灰蓝亮色",true,false,
                 "#ECF0F4","#E2E8EF","#F6F8FA","#E8EEF4","#D7E2EC","#F1F4F8",
                 "#BFCAD6","#D6DFE8","#DDE4EC",
@@ -102,7 +108,13 @@ namespace LocalWatch
                 "#F2B4D1","#F7CFE2","#F9DCE9",
                 "#3B1D2E","#8C5773","#5E334B",
                 "#EC4899","#DB2777","#E11D74","#FFF5F9",
-                "#FAF0F5","#E09EC0","#F2D4E4","#C95B95")
+                "#FAF0F5","#E09EC0","#F2D4E4","#C95B95"),
+            new ThemePalette("cotton","棉花糖云","轻盈粉蓝云朵糖果特别亮色",true,true,
+                "#F3F8FD","#FBEFF6","#FFFFFF","#EAF5FE","#FCDCEB","#F5F2FB",
+                "#A8D8F8","#F6C8DC","#E3EEF9",
+                "#26233A","#736F8C","#4B4666",
+                "#45B8EE","#E86CA0","#5BCEFA","#182034",
+                "#F0F6FC","#E8B3CA","#B6DCF5","#82BBE3")
         };
 
         public static ThemePalette Current=All[0];
