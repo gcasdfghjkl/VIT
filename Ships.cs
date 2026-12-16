@@ -37,7 +37,13 @@ namespace LocalWatch
                     if(f[2]!="")toChinese[f[2]]=canonical;
                     if(groups.Contains(f[3])){valuable.Add(f[1]);if(f[2]!="")valuable.Add(f[2]);valuable.Add(canonical);}
                     if(f[3]=="Shuttle"){shuttles.Add(f[1]);if(f[2]!="")shuttles.Add(f[2]);shuttles.Add(canonical);}
-                    aliases[f[1]]=canonical;if(f[2]!="")aliases[f[2]]=canonical;
+                    aliases[f[1]]=canonical;
+                    if(f[2]!=""){
+                        aliases[f[2]]=canonical;
+                        // Strip trailing "级" for Chinese hull names with >=3 stem chars to avoid colliding with short prose.
+                        if(f[2].EndsWith("级") && f[2].Length>=4 && !aliases.ContainsKey(f[2].Substring(0,f[2].Length-1)))
+                            aliases[f[2].Substring(0,f[2].Length-1)]=canonical;
+                    }
                     if(f[3]=="Covert Ops"||f[3]=="Stealth Bomber"){
                         string role=f[3]=="Covert Ops"?"隐形特勤舰":"隐轰";
                         Scout(f[1],canonical,role);
@@ -52,10 +58,17 @@ namespace LocalWatch
             foreach(string item in new[]{"掘金者=Prospect","掘金=Prospect","剑齿虎=Sabre","埃拉兹=Arazu","咒逐=Anathema","异端=Heretic",
                 "戴莫斯=Deimos","戴莫斯级=Deimos","穿梭机=穿梭机","穿梭=穿梭机","太空舱=Capsule","Pod=Capsule","Interceptor=截击舰",
                 "Shuttle=穿梭机","VNI=Vexor Navy Issue","SFI=Stabber Fleet Issue","ONI=Omen Navy Issue","ENI=Exequror Navy Issue",
-                "HFI=Hurricane Fleet Issue","CNI=Caracal Navy Issue","Falcons=Falcon","Sabres=Sabre","伊什塔=Ishtar"}){
+                "HFI=Hurricane Fleet Issue","CNI=Caracal Navy Issue","Falcons=Falcon","Sabres=Sabre","伊什塔=Ishtar",
+                "Manti=Manticore","蝎尾=Manticore","猎犬=Hound","净化=Purifier","死神=Nemesis","斯特修斯=Stratios","阿斯特罗=Astero",
+                "毒蜥=Gila","奥苏斯=Orthrus","巴盖斯特=Barghest","响尾蛇=Rattlesnake","勒沙克=Leshak","基基摩拉=Kikimora",
+                "德雷卡瓦=Drekavac","救世主=Redeemer","黑豹=Panther","寡妇=Widow","元帅=Marshal","帕拉丁=Paladin","魔像=Golem",
+                "洛基=Loki","飞龙=Tengu","海神=Proteus","赫卡忒=Hecate","寒鸦=Jackdaw","截击=截击舰","重拦=重型拦截舰",
+                "轻拦=拦截舰","Dictor=拦截舰","Hictor=重型拦截舰","Ceptor=截击舰","掠夺=掠夺舰","无畏=无畏舰",
+                "航母=航母","大航=超级航母","超级航母=超级航母","泰坦=泰坦","战辅=战力辅助舰","战力辅助舰=战力辅助舰"}){
                 var pair=item.Split('=');
                 string mapped;
                 aliases[pair[0]]=toChinese.TryGetValue(pair[1],out mapped)?mapped:pair[1];
+                if(scoutHulls.ContainsKey(aliases[pair[0]]))scoutHulls[pair[0]]=scoutHulls[aliases[pair[0]]];
             }
             foreach(string term in new[]{"隐形特勤舰","隐形特勤","隐秘特勤舰","隐秘特勤","隐特","covops","cov ops","cov-ops","covert ops","covert ops frigate"})
                 Scout(term,"隐形特勤舰","隐形特勤舰");
@@ -65,7 +78,7 @@ namespace LocalWatch
             string clues=String.Join("|",sorted.Where(k=>scoutHulls.ContainsKey(aliases[k])).Select(Regex.Escape));
             negatedHull=new Regex(@"(?:不是|没有|并非|未见|无|非|(?<![a-z])(?:not|no|without)\s+(?:(?:a|an|any)\s+)?)\s*(?:"+clues+@")(?![a-z0-9])",Flags);
             var options=sorted.Select(k=>
-                k[0]<128?@"(?<![a-z0-9'.-])"+Regex.Escape(k)+@"(?![a-z0-9'.-])":Regex.Escape(k));
+                k[0]<128?@"(?<![a-z0-9'._-])"+Regex.Escape(k)+@"\*?(?![a-z0-9'._-])":Regex.Escape(k)+@"\*?");
             pattern=new Regex("(?:"+String.Join("|",options)+")",Flags);
         }
         internal static bool IsHull(string phrase){return aliases.ContainsKey(phrase);}
@@ -95,7 +108,12 @@ namespace LocalWatch
             text=probes.Replace(drop.Replace(text,"|"),"|");
             var found=new List<string>();
             text=pattern.Replace(text,m=>{
-                string s=aliases[m.Value];
+                string raw=m.Value.TrimEnd('*');
+                // Title-case "The <Word>" (e.g. "The Reaper", "The Raven", "The Crow") is a classic pilot name, not a ship callout.
+                if(raw[0]<128 && !m.Value.EndsWith("*") && !raw.Contains(" ") && Char.IsUpper(raw[0]) &&
+                    m.Index>=4 && text.Substring(m.Index-4,4)=="The " &&
+                    (m.Index==4 || !Char.IsLetterOrDigit(text[m.Index-5])))return m.Value;
+                string s=aliases[raw];
                 if(!found.Contains(s))found.Add(s);
                 return "|";
             });

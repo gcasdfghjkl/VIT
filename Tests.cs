@@ -70,6 +70,30 @@ namespace LocalWatch
             wf.Rows.Add(new[]{new ScreenWord("T-ZWA1",LinkInk.Plain),new ScreenWord("Fake",LinkInk.Plain),new ScreenWord("Pilot",LinkInk.Plain),new ScreenWord("Sabre",LinkInk.Plain)});
             var pureRes=wf.Match(atlas,new[]{pureWhite},new string[0])[pureWhite];
             Check(pureRes.Colored && pureRes.At==atlas.Find("T-ZWA1") && pureRes.Hull=="剑齿虎级" && pureRes.Targets.Length==0,"pure white OCR line keeps system and ship but excludes white text as pilot ID");
+            // 2.4.3-beta.2: OCR confusable matching (L/1, O/0) + spaced ID preservation + suspected dropper ID display.
+            var fuzzySig=new Signal{Text="L-VXTK* Black Meow Cat nv",Time=frame.At,Channel="wc.Vale",Pilot="Scout"};
+            wf.Rows.Clear();
+            wf.Rows.Add(new[]{gold("1-VXTK*"),gold("Black"),gold("Meow"),gold("Cat"),new ScreenWord("nv",LinkInk.Plain)});
+            var fuzzyRes=wf.Match(atlas,new[]{fuzzySig},new string[0])[fuzzySig];
+            Check(fuzzyRes.Colored && fuzzyRes.At==atlas.Find("L-VXTK") && fuzzyRes.Targets.SequenceEqual(new[]{"Black Meow Cat"}),"OCR confusable L/1 still matches color row and preserves 3-word spaced ID");
+            // Rewritten system/ship/spaced-ID parser checks (noise words inside names, unlinked surname Vale, 4-word names, underscore, suspected dropper ID).
+            Func<string,Signal> quickParse=txt=>{var s=new Signal{Text=txt,Time=frame.At,Channel="wc.Vale",Pilot="Scout"};ChannelIntel.Analyze(atlas,s,false,null,new string[0]);return s;};
+            var dropOnly=quickParse("Black Meow Cat Manticore");
+            Check(dropOnly.Kind=="危险" && dropOnly.Targets.SequenceEqual(new[]{"Black Meow Cat"}) && dropOnly.Hull=="蝎尾怪级" && dropOnly.WatchReason=="隐轰" && dropOnly.Summary.Contains("Black Meow Cat"),"suspected dropper without system still keeps spaced ID in Targets and Summary");
+            var locFollow=quickParse("L-VXTK Black Meow Cat nv");locFollow.Time=frame.At.AddSeconds(20);
+            ChannelIntel.ReconcileWithHistory(locFollow,new[]{dropOnly}.ToList());
+            Check(locFollow.At==atlas.Find("L-VXTK") && locFollow.Targets.SequenceEqual(new[]{"Black Meow Cat"}) && locFollow.Hull=="蝎尾怪级" && locFollow.WatchReason=="隐轰","subsequent system report carries forward earlier unlocated suspected-dropper hull and ID");
+            Check(quickParse("L-VXTK Black Out nv").Targets.SequenceEqual(new[]{"Black Out"}),"capitalized noise word Out preserved inside spaced ID");
+            var reaper=quickParse("L-VXTK The Reaper Manti");
+            Check(reaper.Targets.SequenceEqual(new[]{"The Reaper"}) && reaper.Hull=="蝎尾怪级" && reaper.WatchReason=="隐轰","leading The preserved inside spaced ID and Manti abbreviation recognized");
+            Check(quickParse("L-VXTK John In Space going north").Targets.SequenceEqual(new[]{"John In Space"}),"middle In preserved and trailing lowercase prose trimmed");
+            var noStarVale=quickParse("L-VXTK Kira Vale Sabre");
+            Check(noStarVale.At==atlas.Find("L-VXTK") && noStarVale.Targets.SequenceEqual(new[]{"Kira Vale"}) && noStarVale.Hull=="剑齿虎级","unlinked dashed system L-VXTK does not let surname Vale trigger multi-system drop");
+            Check(quickParse("L-VXTK Dark_Knight 蝎尾怪").Targets.SequenceEqual(new[]{"Dark_Knight"}),"underscore ID and stripped-grade Chinese ship name recognized");
+            Check(quickParse("L-VXTK Sir John Von Doom nv").Targets.SequenceEqual(new[]{"Sir John Von Doom"}),"4-word spaced pilot ID recognized");
+            var knownPair=new Signal{Text="L-VXTK 2 Vex Marlow Kira Vale nv",Time=frame.At,Channel="wc.Vale",Pilot="Scout"};
+            ChannelIntel.Analyze(atlas,knownPair,false,null,new string[0],null,null,false,null,new System.Collections.Generic.HashSet<string>(new[]{"Vex Marlow","Kira Vale"},StringComparer.OrdinalIgnoreCase));
+            Check(knownPair.Targets.SequenceEqual(new[]{"Vex Marlow","Kira Vale"}),"known spaced pilots split accurately even under multi-count");
             Check(frame.Match(atlas,new[]{data,new Signal{Text=data.Text,Pilot="Other"}},new string[0]).Count==0,"color: ambiguous rows ignored");
             Check(frame.Match(atlas,new[]{data},new[]{"forbidden"}).Count==0,"color: keyword filters respected");
             frame.Rows[0][0]=gold("Other");
@@ -99,6 +123,12 @@ namespace LocalWatch
             frame.Rows.Add(new[]{gold("T-ZWA1* Vex Marlow"),new ScreenWord("Kira Vale",LinkInk.Entity,true),gold("Vexor Navy Issue"),new ScreenWord("+2 nv",LinkInk.Plain)});
             book.Update(dir,"wc.Vale");book.Update(dir,"wc.Vale","",frame);
             Check(book.MatchedRows==1 && book.Intel.Single().Colored && book.Intel.Single().Targets.Length==2,"color: late frame reprocesses duplicate client files once");
+            // When colorMode is enabled but frame doesn't match a log line (e.g. scrolled/covered), unmatched log line still preserves recognizable pilot IDs.
+            File.WriteAllText(Path.Combine(dir,"wc.Vale_20261215_010200_333.txt"),
+                "[ "+frame.At.AddSeconds(5).ToString("yyyy.MM.dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)+" ] Scout > Black Meow Cat Manticore\r\n",System.Text.Encoding.Unicode);
+            book.Update(dir,"wc.Vale","",null,null,true);
+            Check(book.Intel.Any(x=>x.Targets.Contains("Black Meow Cat") && x.Hull=="蝎尾怪级" && x.WatchReason=="隐轰"),"colorMode enabled without OCR match still preserves suspected dropper ID from log");
+            File.Delete(Path.Combine(dir,"wc.Vale_20261215_010200_333.txt"));
             book.Update(dir,"wc.Vale");Check(!book.Intel.Single().Colored && book.MatchedRows==0,"color: pause returns to unmodified text analysis");
         }
         static void VerifySso()

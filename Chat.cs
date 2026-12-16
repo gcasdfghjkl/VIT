@@ -67,7 +67,7 @@ namespace LocalWatch
             public List<Signal> Entries=new List<Signal>();
         }
         public LogBook(Universe u){map=u;}
-        internal Signal Parse(string line,string actor,Star current,bool local,bool skipTextPilots=false)
+        internal Signal Parse(string line,string actor,Star current,bool local,bool skipTextPilots=false,HashSet<string> knownPilots=null)
         {
             var m=message.Match(line.TrimStart('\uFEFF',' ','\t'));
             DateTime time;
@@ -83,7 +83,7 @@ namespace LocalWatch
             }
             if(body.Length==0)return null;
             var entry=new Signal{Time=time,Pilot=who,Text=body,Local=local};
-            ChannelIntel.Analyze(map,entry,local,current,keywords,null,null,skipTextPilots);
+            ChannelIntel.Analyze(map,entry,local,current,keywords,null,null,skipTextPilots,null,knownPilots);
             return entry;
         }
         static Encoding Detect(FileStream stream)
@@ -93,7 +93,7 @@ namespace LocalWatch
             if((head[0]==255 && head[1]==254) || head[1]==0)return Encoding.Unicode;
             return Encoding.UTF8;
         }
-        void Read(FileInfo f,bool local,string channel,bool skipTextPilots)
+        void Read(FileInfo f,bool local,string channel,HashSet<string> knownPilots)
         {
             Session s;
             using(var stream=new FileStream(f.FullName,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
@@ -125,13 +125,14 @@ namespace LocalWatch
                 if(complete==0)return;
                 s.Offset+=complete;
                 foreach(var line in s.Encoding.GetString(buf,0,complete).Split('\n')){
-                    var entry=Parse(line,s.Actor,s.Position==null?null:s.Position.At,local,skipTextPilots);
+                    var entry=Parse(line,s.Actor,s.Position==null?null:s.Position.At,local,false,knownPilots);
                     if(entry==null)continue;
                     entry.Channel=channel;
                     if(!local && (keywords.Length==0 || entry.Kind=="安全" || entry.SpecialWatch || ChannelIntel.MatchAny(entry.Text,keywords))){
                         ChannelIntel.Context(entry,s.Entries);
                         ChannelIntel.ReconcileWithHistory(entry,s.Entries);
                     }
+                    if(knownPilots!=null && entry.Targets.Length>0)foreach(var tgt in entry.Targets)knownPilots.Add(tgt);
                     if(entry.Kind=="移动")s.Position=entry;
                     s.Entries.Add(entry);if(s.Entries.Count>800)s.Entries.RemoveRange(0,400);
                 }
@@ -169,10 +170,16 @@ namespace LocalWatch
                 .GroupBy(x=>x.Channel,StringComparer.OrdinalIgnoreCase)
                 .SelectMany(g=>g.OrderByDescending(x=>x.File.LastWriteTimeUtc).Take(14).Select((x,i)=>new{Item=x,Rank=i}))
                 .OrderBy(x=>x.Rank).ThenByDescending(x=>x.Item.File.LastWriteTimeUtc).Take(40).Select(x=>x.Item).ToList();
+            var knownPilots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if(marked!=null)foreach(var m in marked)if(!String.IsNullOrWhiteSpace(m))knownPilots.Add(m);
+            foreach(var sess in sessions.Values)foreach(var entry in sess.Entries){
+                if(!String.IsNullOrWhiteSpace(entry.Pilot))knownPilots.Add(entry.Pilot);
+                foreach(var tgt in entry.Targets)if(!String.IsNullOrWhiteSpace(tgt))knownPilots.Add(tgt);
+            }
             var current=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int errors=0;
             foreach(var pair in files){
-                try{Read(pair.File,pair.Local,pair.Channel,effectiveColor);current.Add(pair.File.FullName);}
+                try{Read(pair.File,pair.Local,pair.Channel,knownPilots);current.Add(pair.File.FullName);}
                 catch(IOException){errors++;}catch(UnauthorizedAccessException){errors++;}
             }
             foreach(string key in sessions.Keys.Where(k=>!current.Contains(k)).ToList())sessions.Remove(key);
@@ -180,21 +187,22 @@ namespace LocalWatch
             if(frame!=null && keys.Length>0){
                 var recent=sessions.Values.SelectMany(s=>s.Entries).Where(e=>!e.Local && e.Time>=frame.At.AddSeconds(-150) &&
                     e.Time<=frame.At.AddSeconds(5) && ChannelIntel.MatchAny(e.Channel,keys)).OrderByDescending(e=>e.Time).Take(120).ToArray();
-                var replacements=frame.Match(map,recent,keywords,marked);
+                var replacements=frame.Match(map,recent,keywords,knownPilots.ToArray());
                 MatchedRows=replacements.Keys.Select(e=>new{e.Channel,e.Time,e.Pilot,e.Text}).Distinct().Count();
                 foreach(var session in sessions.Values){
                     int first=session.Entries.FindIndex(e=>!e.Colored && replacements.ContainsKey(e));
                     if(first<0)continue;
                     // Replace rather than mutate published rows. Re-evaluate follow-ups such as 'clr'.
+                    // Color-matched rows strictly exclude white text from pilot IDs; unmatched log rows keep full text parser so IDs & suspected droppers are never dropped.
                     var history=session.Entries.Take(first).ToList();
                     foreach(var old in session.Entries.Skip(first)){
                         Signal next;
                         if(!replacements.TryGetValue(old,out next)){
                             if(old.Colored){history.Add(old);continue;}
                             next=new Signal{Time=old.Time,Channel=old.Channel,Pilot=old.Pilot,Text=old.Text};
-                            ChannelIntel.Analyze(map,next,false,null,keywords,null,null,effectiveColor);
+                            ChannelIntel.Analyze(map,next,false,null,keywords,null,null,false,null,knownPilots);
                         }
-                        if(keywords.Length==0 || next.Kind=="安全" || ChannelIntel.MatchAny(next.Text,keywords)){
+                        if(keywords.Length==0 || next.Kind=="安全" || next.SpecialWatch || ChannelIntel.MatchAny(next.Text,keywords)){
                             ChannelIntel.Context(next,history);
                             ChannelIntel.ReconcileWithHistory(next,history);
                         }

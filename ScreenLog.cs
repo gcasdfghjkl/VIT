@@ -26,31 +26,51 @@ namespace LocalWatch
     {
         internal readonly DateTime At=DateTime.UtcNow;
         internal readonly List<ScreenWord[]> Rows=new List<ScreenWord[]>();
-        static readonly Regex words=new Regex(@"[a-zA-Z0-9'.-]+|[\u4e00-\u9fff]+");
+        static readonly Regex words=new Regex(@"[a-zA-Z0-9'._-]+|[\u4e00-\u9fff]+");
         static string Key(string s){return new string(s.Where(Char.IsLetterOrDigit).Select(Char.ToUpperInvariant).ToArray());}
+        static string FuzzyKey(string key)
+        {
+            if(String.IsNullOrEmpty(key))return "";
+            var chars=key.ToCharArray();
+            for(int i=0;i<chars.Length;i++){
+                if(chars[i]=='O')chars[i]='0';
+                else if(chars[i]=='I' || chars[i]=='L')chars[i]='1';
+                else if(chars[i]=='S')chars[i]='5';
+                else if(chars[i]=='Z')chars[i]='2';
+            }
+            return new string(chars);
+        }
 
         internal Dictionary<Signal,Signal> Match(Universe map,Signal[] recent,string[] keywords,string[] marked=null)
         {
             var result=new Dictionary<Signal,Signal>();
-            var known=new HashSet<string>(recent.Select(e=>e.Pilot).Concat(marked??new string[0]),StringComparer.OrdinalIgnoreCase);
-            var bodies=recent.Select(e=>new{Entry=e,Body=Key(e.Text)}).Where(x=>x.Body.Length>=4).ToArray();
+            var known=new HashSet<string>(recent.Select(e=>e.Pilot).Concat(recent.SelectMany(e=>e.Targets)).Concat(marked??new string[0]).Where(s=>!String.IsNullOrEmpty(s)),StringComparer.OrdinalIgnoreCase);
+            var bodies=recent.Select(e=>new{Entry=e,Body=Key(e.Text),Fuzzy=FuzzyKey(Key(e.Text))}).Where(x=>x.Body.Length>=4).ToArray();
             foreach(var row in Rows){
                 var glyphs=new List<ScreenWord>();
                 foreach(var w in row)glyphs.AddRange(Enumerable.Repeat(w,Key(w.Text).Length));
                 string text=Key(String.Concat(row.Select(w=>w.Text)));
-                // Never match a substring in the sender/timestamp. Require a unique full-body suffix.
+                string fuzzyText=FuzzyKey(text);
+                // Never match a substring in the sender/timestamp. Require a unique full-body suffix (with OCR confusable fallback).
+                bool usedFuzzy=false;
                 var options=bodies.Where(x=>x.Body.Length<=text.Length && text.EndsWith(x.Body,StringComparison.Ordinal))
                     .OrderByDescending(x=>x.Body.Length).ToList();
+                if(options.Count==0){
+                    options=bodies.Where(x=>x.Fuzzy.Length<=fuzzyText.Length && fuzzyText.EndsWith(x.Fuzzy,StringComparison.Ordinal))
+                        .OrderByDescending(x=>x.Fuzzy.Length).ToList();
+                    usedFuzzy=options.Count>0;
+                }
                 if(options.Count==0)continue;
                 var best=options[0];var e=best.Entry;
                 int start=text.Length-best.Body.Length;
                 if(start>0){
                     if(glyphs[start-1]==glyphs[start] || String.IsNullOrEmpty(e.Pilot))continue;
-                    string prefix=text.Substring(0,start),sender=Key(e.Pilot);
+                    string prefix=usedFuzzy?fuzzyText.Substring(0,start):text.Substring(0,start);
+                    string sender=usedFuzzy?FuzzyKey(Key(e.Pilot)):Key(e.Pilot);
                     if(sender.Length==0 || !prefix.EndsWith(sender,StringComparison.Ordinal) ||
                         !prefix.Take(prefix.Length-sender.Length).All(Char.IsDigit))continue;
                 }
-                var ties=options.Where(x=>x.Body==best.Body).ToArray();
+                var ties=options.Where(x=>usedFuzzy?x.Fuzzy==best.Fuzzy:x.Body==best.Body).ToArray();
                 if(ties.Any(x=>x.Entry.Time!=e.Time || x.Entry.Pilot!=e.Pilot || x.Entry.Channel!=e.Channel || x.Entry.Text!=e.Text))continue;
                 var color=glyphs.Skip(start).ToArray();
                 if(color.Length==0)continue;
@@ -102,28 +122,16 @@ namespace LocalWatch
             if(keywords.Length>0 && !ChannelIntel.MatchAny(body,keywords) && source.Kind!="安全" && !ChannelIntel.IsHorkkisenText(body))return null;
             // Apply the user's rule to the original text, never to invented OCR words.
             // In enhanced recognition mode, white words are explicitly excluded and only color-verified amber links may become pilot IDs.
-            ChannelIntel.Analyze(map,entry,false,null,keywords,new string(mask),pilots.ToArray(),true,plainWords);
+            ChannelIntel.Analyze(map,entry,false,null,keywords,new string(mask),pilots.ToArray(),true,plainWords,known);
             return entry;
         }
         static void Hide(char[] mask,int start,int end){for(int i=start;i<end;i++)mask[i]='|';}
-        // Count complete segmentations (saturating at two). Accept only a unique
-        // cover by names already seen locally; never send guesses to a lookup API.
-        static int SplitKnown(string name,HashSet<string> known,List<string> pilots)
-        {
-            var parts=name.Split(' ');
-            if(parts.Length>12)return 0;
-            int n=parts.Length;var ways=new int[n+1];var next=new int[n];ways[n]=1;
-            for(int i=n-1;i>=0;i--){
-                for(int j=i+1;j<=Math.Min(n,i+3);j++){
-                    if(ways[j]==0 || !known.Contains(String.Join(" ",parts,i,j-i)))continue;
-                    ways[i]=Math.Min(2,ways[i]+ways[j]);next[i]=j;
-                }
-            }
-            if(ways[0]==1)for(int i=0;i<n;i=next[i])pilots.Add(String.Join(" ",parts,i,next[i]-i));
-            return ways[0];
-        }
         static void Classify(Universe map,string body,int begin,int end,char[] mask,List<string> pilots,HashSet<string> known)
         {
+            string fullSpan=body.Substring(begin,end-begin).Trim();
+            if(fullSpan.Length>=3 && known!=null && known.Contains(fullSpan) && !Ships.IsHull(fullSpan) && map.Find(fullSpan)==null){
+                pilots.Add(fullSpan);Hide(mask,begin,end);return;
+            }
             // Split only at vocabulary boundaries. A surname such as Vale and a hull such
             // as Vexor Navy Issue must survive spaces within the same amber run.
             var pieces=words.Matches(body.Substring(begin,end-begin)).Cast<Match>().ToArray();
@@ -141,8 +149,8 @@ namespace LocalWatch
                 if(i>pending){
                     int a=begin+pieces[pending].Index,b=begin+pieces[i-1].Index+pieces[i-1].Length;
                     string name=body.Substring(a,b-a);
-                    if(name.Length>=3 && Regex.IsMatch(name,@"^[A-Za-z0-9][A-Za-z0-9' .-]*$") && Regex.IsMatch(name,"[A-Za-z]")){
-                        if(SplitKnown(name,known,pilots)==0 && i-pending<=3 && name.Length<=37)pilots.Add(name);
+                    if(name.Length>=3 && Regex.IsMatch(name,@"^[A-Za-z0-9_][A-Za-z0-9'._ -]*$") && Regex.IsMatch(name,"[A-Za-z]")){
+                        if(ChannelIntel.SplitKnown(name,known,pilots)==0 && i-pending<=3 && name.Length<=37)pilots.Add(name);
                         Hide(mask,a,b);
                     }else if(i-pending>3)Hide(mask,a,b); // unresolved, don't invent several identities
                 }
@@ -224,10 +232,11 @@ namespace LocalWatch
                     foreach(var engine in new[]{english,chinese}.Where(t=>t!=null)){
                         foreach(var line in NameOcr.RecognizeImage(sheet,engine).Lines){
                             var row=new List<ScreenWord>();double prev=0;
+                            double lineH=line.Words.Count==0?12:line.Words.Max(w=>w.BoundingRect.Height);
                             foreach(var word in line.Words.OrderBy(w=>w.BoundingRect.X)){
                                 var box=word.BoundingRect;
                                 var ink=Vote(pixels,width,(int)(box.X/scale),(int)(box.Y/scale),(int)Math.Ceiling(box.Right/scale),(int)Math.Ceiling(box.Bottom/scale));
-                                row.Add(new ScreenWord(word.Text,ink,box.X-prev>box.Height*.52));prev=box.Right;
+                                row.Add(new ScreenWord(word.Text,ink,row.Count>0 && box.X-prev>lineH*.68));prev=box.Right;
                             }
                             if(row.Count>0)frame.Rows.Add(row.ToArray());
                         }

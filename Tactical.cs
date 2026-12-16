@@ -295,7 +295,7 @@ namespace LocalWatch
             try{
                 var frame=screenFrame;
                 bool colorEnabled=config.LogZone!=null && config.LogZone.Enabled;
-                var marked=frame==null?null:config.MarkedDroppers.Concat(config.PilotTags.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                var marked=config.MarkedDroppers.Concat(config.PilotTags.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 await Task.Run(()=>log.Update(path,channel,words,frame,marked,colorEnabled));
                 if(closed || version!=settingsRevision)return;
                 if(frame!=null && frame==screenFrame)ScreenState(frame.Rows.Count==0?"未见彩色链接":log.MatchedRows==0?"等待匹配日志":"已匹配 "+log.MatchedRows+" 行");

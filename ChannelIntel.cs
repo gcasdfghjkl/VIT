@@ -15,9 +15,18 @@ namespace LocalWatch
         static readonly Regex skip=new Regex(@"^(?:channel motd|motd|频道置顶|频道公告|频道主题)|主赏金池|main bank|https?://|zkillboard\.com",Flags);
         static readonly Regex kill=new Regex(@"(?:击杀|损失|kill|loss)\s*[:：]",Flags);
         static readonly Regex numbers=new Regex(@"(?<![\p{L}0-9.'-])(?<pre>\+|x\s*)?(?<number>[1-9]\d{0,3})(?<post>\+{1,3})?(?:人|个|艘|名)?(?![a-z0-9.-]|\s*(?:km|au|isk|秒|分|跳|万|米))",Flags);
-        static readonly Regex noise=new Regex(@"\b(?:on|gate|gates|jump|jumped|jumping|docked|local|at|out|here|in|to|from|heading|towards?|going|cloaked|cloaky|afk|still|new|now|blue|blues|plus|is|there|one|two|lots|many|seen|last|just|a|the|with|and|status|check|report|please|any|can|anyone|help|unknown|left|again|system|dscan|warp|warping|combat|probes|combat probes|fast|moving|south|north|east|west|all|only|small|large|near|gf|o7|o/|km|au|station|kill|dead|outbound|inbound|possible|likely|blue|scout|t[123]|hs|wh|tidi|docked)\b",Flags);
-        static readonly Regex person=new Regex(@"^[A-Za-z0-9][a-z0-9'.-]*(?: [a-z0-9][a-z0-9'.-]*){0,2}$",Flags);
-        static readonly Regex token=new Regex(@"[a-zA-Z0-9'-]+|[\u4e00-\u9fff]+");
+        static readonly Regex hardDelimWords=new Regex(@"(?<![a-z0-9'._-])(?:nv|neut(?:ral)?s?|hostiles?|gatecamp|camp(?:ed|ing)?|spike|spiking|tackle|cyno|bubble|dictor|fleet|gang|kos|hotdrop|dropper|blops|cloaked|cloaky|afk|dscan|docked|undocked|warping|jumping|jumped|moving|heading|headed|inbound|outbound|local|gate|gates|station|probes|combat|clr|clear(?:ed)?|safe|status|tidi|gf|o7|o/|t[123]|hs|wh)(?![a-z0-9'._-])|敌对|中立|堵门|泡泡|诱导|拦截|红名|白名|抓人|战斗探针|作战探针|隐身|过门|跳走|本地|星系|空间站|星门|出发|起飞|出动|离港|加人|集结|集合|增援|安全|已清|清空|无敌对|已走|还有|人数|左右|附近|方向",Flags);
+        static readonly Regex multiWordNoise=new Regex(@"(?<![a-z0-9])(?:on\s+gate|at\s+gate|in\s+local|at\s+station|warp(?:ing)?\s+to|head(?:ed|ing)\s+to|moving\s+to|going\s+to|gate\s+camp|jump\s+bridge|no\s+(?:neuts?|reds?|hostiles?)|not\s+(?:safe|clear|clr)|d[\s-]?scan|combat\s+probes?)(?![a-z0-9])",Flags);
+        static readonly HashSet<string> softWords=new HashSet<string>(new[]{
+            "on","at","in","to","from","by","of","with","and","or","the","a","an","is","are","was",
+            "here","there","out","up","down","now","still","just","seen","last","left","right","again",
+            "all","only","near","fast","slow","small","large","many","lots","one","two","new","blue","blues",
+            "red","reds","north","south","east","west","plus","some","more","maybe","please","pls","any",
+            "can","anyone","help","unknown","possible","likely","system","kill","dead","warp","jump","going",
+            "towards","toward","scout","check","report","into","onto","over","under","just","very"
+        },StringComparer.OrdinalIgnoreCase);
+        static readonly Regex person=new Regex(@"^[A-Za-z0-9_][A-Za-z0-9'._-]*(?: [A-Za-z0-9_][A-Za-z0-9'._-]*){0,3}$",Flags);
+        static readonly Regex token=new Regex(@"[a-zA-Z0-9'._-]+|[\u4e00-\u9fff]+");
         public const int HorkkisenId=30002741;
         static readonly Regex horkName=new Regex(@"(?<![a-z0-9])hork(?:kisen)?(?![a-z0-9])|霍尔吉森|霍尔|霍基森",Flags);
         static readonly Regex horkDepart=new Regex(@"(?<![a-z0-9])(?:depart(?:ed|ing)?|leaving|left|moving|moved|undock(?:ed|ing)?|jump(?:ed|ing)?|bridg(?:e|ed|ing)|cyno|hotdrop|drop(?:ping|ped)?|en\s*route|inbound|outbound|headed|heading|warp(?:ed|ing)?|gone|took\s+(?:bridge|gate)|out\s+of\s+hork)(?![a-z0-9])|出发|起飞|出动|离港|出站|跳走|桥接|诱导|投送|开投|已跳|过门|动身|开拔",Flags);
@@ -45,12 +54,57 @@ namespace LocalWatch
         {
             return keys.Any(k=>text.IndexOf(k,StringComparison.OrdinalIgnoreCase)>=0);
         }
-        static List<Star> Extract(Universe map,ref string body)
+        public static int SplitKnown(string name,HashSet<string> known,List<string> pilots)
         {
-            // A single linked system disambiguates pilot surnames such as Vale.
-            var linked=Regex.Matches(body,@"(?<![a-z0-9'-])([a-z0-9'-]+)\*",Flags).Cast<Match>()
+            if(known==null || known.Count==0 || String.IsNullOrWhiteSpace(name))return 0;
+            var parts=name.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
+            if(parts.Length==0 || parts.Length>12)return 0;
+            int n=parts.Length;var ways=new int[n+1];var next=new int[n];ways[n]=1;
+            for(int i=n-1;i>=0;i--){
+                for(int j=i+1;j<=Math.Min(n,i+4);j++){
+                    if(ways[j]==0 || !known.Contains(String.Join(" ",parts,i,j-i)))continue;
+                    ways[i]=Math.Min(2,ways[i]+ways[j]);next[i]=j;
+                }
+            }
+            if(ways[0]==1 && pilots!=null)for(int i=0;i<n;i=next[i])pilots.Add(String.Join(" ",parts,i,next[i]-i));
+            return ways[0];
+        }
+        static bool InsideKnownPilot(string body,int start,int len,HashSet<string> knownPilots)
+        {
+            if(knownPilots==null || knownPilots.Count==0)return false;
+            foreach(string pilot in knownPilots){
+                if(!pilot.Contains(" "))continue;
+                int idx=body.IndexOf(pilot,StringComparison.OrdinalIgnoreCase);
+                while(idx>=0){
+                    if(start>=idx && start+len<=idx+pilot.Length)return true;
+                    idx=body.IndexOf(pilot,idx+1,StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            return false;
+        }
+        static readonly HashSet<string> majorHubs=new HashSet<string>(new[]{
+            "Jita","Amarr","Dodixie","Rens","Hek","Tama","Perimeter","Uedama","Sivala","Ahbazon","Horkkisen","Zarzakh","Thera","Turnur"
+        },StringComparer.OrdinalIgnoreCase);
+        static bool PrecededBySingleSpaceWord(string body,int start)
+        {
+            if(start<2 || body[start-1]!=' ')return false;
+            int prevEnd=start-1;
+            if(prevEnd>0 && body[prevEnd-1]==' ')return false; // double-space is a hard delimiter
+            int p=prevEnd-1;
+            while(p>=0 && (Char.IsLetterOrDigit(body[p]) || body[p]=='\'' || body[p]=='.' || body[p]=='-' || body[p]=='_'))p--;
+            string prevWord=body.Substring(p+1,prevEnd-p-1);
+            if(prevWord.Length<2 || !Regex.IsMatch(prevWord,@"^[A-Za-z][A-Za-z0-9'._-]*$"))return false;
+            if(prevWord.Contains("-"))return false; // previous token is likely a nullsec system code
+            if(hardDelimWords.IsMatch(prevWord) || softWords.Contains(prevWord) || Ships.IsHull(prevWord))return false;
+            return true;
+        }
+        static List<Star> Extract(Universe map,ref string body,HashSet<string> knownPilots=null)
+        {
+            bool hasRouteCue=Regex.IsMatch(body,@"\b(to|from|via|towards?)\b|→|->",Flags);
+            // Stage 1A: Explicit EVE star links (e.g. L-VXTK*, T-ZWA1*) disambiguate pilot surnames such as Vale / Cat.
+            var linked=Regex.Matches(body,@"(?<![a-z0-9'._-])([a-z0-9'-]+)\*",Flags).Cast<Match>()
                 .Where(m=>map.Find(m.Groups[1].Value)!=null).ToArray();
-            if(linked.Length==1 && !Regex.IsMatch(body,@"\b(to|from|via|towards?)\b|→|->",Flags)){
+            if(linked.Length==1 && !hasRouteCue){
                 var link=linked[0];var at=map.Find(link.Groups[1].Value);
                 var rest=body.Remove(link.Index,link.Length).Insert(link.Index,"|");
                 if(!token.Matches(rest).Cast<Match>().Any(m=>m.Value.Contains("-") && map.Find(m.Value)!=null)){
@@ -59,20 +113,59 @@ namespace LocalWatch
             }
             var matches=token.Matches(body).Cast<Match>().Take(60).ToArray();
             var places=new List<Star>();var chars=body.ToCharArray();
+            // Stage 1B: Detect whether any explicit dashed nullsec/lowsec system (e.g. L-VXTK, 4-HWWF) is present.
+            bool hasDashedSystem=matches.Any(m=>m.Value.Contains("-") && map.Find(m.Value)!=null);
             for(int i=0;i<matches.Length;i++){
                 int start=matches[i].Index;
                 for(int k=Math.Min(3,matches.Length-i);k>0;k--){
                     var end=matches[i+k-1];
                     int len=end.Index+end.Length-start;
                     if(len<2)continue;
-                    var place=map.Find(body.Substring(start,len));
-                    if(place==null || (place.Name=="Naga" && places.Count>0 && !body.Substring(start+len).StartsWith("*")))continue;
+                    string candidate=body.Substring(start,len);
+                    var place=map.Find(candidate);
+                    if(place==null)continue;
+                    bool hasStarSuffix=start+len<body.Length && body[start+len]=='*';
+                    if(place.Name=="Naga" && places.Count>0 && !hasStarSuffix)continue;
+                    // Never let an unlinked single-word English system (like "Cat", "Vale", "Pain", "Odin", "Exit")
+                    // steal a word/surname out of a spaced pilot name (e.g. "Black Meow Cat Manticore", "Kira Vale").
+                    bool singleEnglishWord=k==1 && !candidate.Contains("-") && candidate[0]<128;
+                    if(singleEnglishWord && !hasStarSuffix){
+                        if(InsideKnownPilot(body,start,len,knownPilots))continue;
+                        if(hasDashedSystem && !hasRouteCue && places.Count>0)continue;
+                        if(!hasRouteCue && !majorHubs.Contains(place.Name) && candidate.Length<=5 && PrecededBySingleSpaceWord(body,start))continue;
+                    }
                     if(!places.Contains(place))places.Add(place);
-                    for(int j=start;j<start+len;j++)chars[j]=' ';
+                    int clearEnd=hasStarSuffix?start+len+1:start+len;
+                    for(int j=start;j<clearEnd;j++)chars[j]=' ';
                     chars[start]='|';i+=k-1;break;
                 }
             }
             body=new string(chars);return places;
+        }
+        static bool IsLowerSoft(string word)
+        {
+            if(!softWords.Contains(word))return false;
+            return word==word.ToLowerInvariant();
+        }
+        static string TrimSegmentSoftEdges(string segment,HashSet<string> knownPilots)
+        {
+            if(String.IsNullOrWhiteSpace(segment))return "";
+            if(knownPilots!=null && knownPilots.Contains(segment))return segment;
+            var words=segment.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries).ToList();
+            // Trim trailing lowercase soft words (e.g. "Vex Marlow going north", "Vex Marlow out", "Vex Marlow still here").
+            while(words.Count>0 && IsLowerSoft(words[words.Count-1])){
+                if(words.Count>1 && knownPilots!=null && knownPilots.Contains(String.Join(" ",words)))break;
+                words.RemoveAt(words.Count-1);
+            }
+            // Trim leading lowercase soft words (e.g. "still here Vex Marlow", "plus Vex Marlow").
+            while(words.Count>0 && IsLowerSoft(words[0])){
+                if(words.Count>1 && knownPilots!=null && knownPilots.Contains(String.Join(" ",words)))break;
+                words.RemoveAt(0);
+            }
+            if(words.Count==0)return "";
+            // Reject single-word soft words of any case (e.g. "Red", "Scout", "System", "North") and pure soft-word phrases (e.g. "Blue Scout").
+            if(words.All(w=>softWords.Contains(w)) && (knownPilots==null || !knownPilots.Contains(String.Join(" ",words))))return "";
+            return String.Join(" ",words);
         }
         static string Tags(string text)
         {
@@ -196,6 +289,22 @@ namespace LocalWatch
                     }
                 }
             }
+            // Carry forward unlocated suspected-dropper clues (e.g. "00:54 PilotX Manticore" followed by "00:55 L-VXTK PilotX nv").
+            if(entry.Targets.Length==1 && (entry.Hull=="" || entry.WatchReason=="")){
+                string targetName=entry.Targets[0];
+                for(int i=earlier.Count-1;i>=0;i--){
+                    var cand=earlier[i];
+                    if(cand.Channel!=entry.Channel || cand.At!=null || cand.Kind!="危险")continue;
+                    if(entry.Time<cand.Time || (entry.Time-cand.Time).TotalSeconds>180)break;
+                    if(cand.Targets.Length==1 && String.Equals(cand.Targets[0],targetName,StringComparison.OrdinalIgnoreCase)){
+                        if(entry.Hull=="" && cand.Hull!=""){entry.Hull=cand.Hull;entry.HighValue=entry.HighValue||cand.HighValue;}
+                        if(entry.WatchReason=="" && cand.WatchReason!="")entry.WatchReason=cand.WatchReason;
+                        if(entry.WatchReason!="" || entry.HighValue)entry.IsShuttle=false;
+                        entry.Summary=BuildSummary(entry,entry.Summary);
+                        break;
+                    }
+                }
+            }
             Signal prev=null;
             for(int i=earlier.Count-1;i>=0;i--){
                 var cand=earlier[i];
@@ -242,7 +351,7 @@ namespace LocalWatch
                 entry.Summary=BuildSummary(entry,entry.Summary);
             }
         }
-        public static void Analyze(Universe map,Signal e,bool local,Star current,string[] keywords,string masked=null,string[] linkedPilots=null,bool skipTextPilots=false,HashSet<string> excludedIdWords=null)
+        public static void Analyze(Universe map,Signal e,bool local,Star current,string[] keywords,string masked=null,string[] linkedPilots=null,bool skipTextPilots=false,HashSet<string> excludedIdWords=null,HashSet<string> knownPilots=null)
         {
             string original=masked??e.Text;
             e.Kind="发言";
@@ -261,12 +370,12 @@ namespace LocalWatch
             bool query=t.Contains("?")||t.Contains("？")||Regex.IsMatch(t,@"是否|情况如何|安全[吗么]|求问|\bstatus\b",Flags);
             // A pilot surname can itself be a system (e.g. Vale). Respect the
             // app's explicit "system count names nv" format before free-text matching.
-            var counted=Regex.Match(t,@"^(.+?)\*?\s+([1-9]\d{0,3}\+?\s+[a-z0-9'. -]+?\s+nv)\s*$",Flags);
+            var counted=Regex.Match(t,@"^(.+?)\*?\s+([1-9]\d{0,3}\+?\s+[a-z0-9'._ -]+?\s+nv)\s*$",Flags);
             Star leading=counted.Success?map.Find(counted.Groups[1].Value):null;
             List<Star> places;
             if(leading!=null && !Regex.IsMatch(counted.Groups[2].Value,@"\b(to|via|from|towards)\b",Flags)){
                 places=new List<Star>{leading};t=counted.Groups[2].Value;
-            }else places=Extract(map,ref t);
+            }else places=Extract(map,ref t,knownPilots);
             bool hork=places.Any(p=>p.Id==HorkkisenId) || IsHorkkisenText(e.Text);
             if(hork){
                 var horkStar=places.FirstOrDefault(p=>p.Id==HorkkisenId)??map.Find("Horkkisen");
@@ -297,40 +406,69 @@ namespace LocalWatch
                 else if(addCue)e.SpecialTag=e.Quantity.StartsWith("+")?"霍尔吉森 · 隐投队伍加人 ("+e.Quantity+")":"霍尔吉森 · 隐投队伍集结/加人";
                 else e.SpecialTag="霍尔吉森特别活动";
             }
-            text=noise.Replace(risk.Replace(numbers.Replace(unsafeText.Replace(text,"|"),"|"),"|"),"|");
+            // Strip only hard tactical delimiters & counts (never chop middle of spaced pilot names like "Black Out" or "The Reaper").
+            string cleaned=hardDelimWords.Replace(multiWordNoise.Replace(numbers.Replace(unsafeText.Replace(text,"|"),"|"),"|"),"|");
             if(excludedIdWords==null && e.PlainWords!=null && e.PlainWords.Length>0)
                 excludedIdWords=new HashSet<string>(e.PlainWords,StringComparer.OrdinalIgnoreCase);
             string[] candidates=new string[0];
+            string rawAmbiguous="";
             bool hasUnparsedText=false;
             if(skipTextPilots){
-                // Enhanced recognition enabled (#6): NEVER recognize pilot IDs from plain log text or white OCR words.
+                // Color-verified line: ONLY amber entity links become pilot IDs; white words are strictly excluded.
                 if(linkedPilots!=null && linkedPilots.Length>0){
                     e.Targets=linkedPilots.Where(p=>!IsExcludedWhiteId(p,excludedIdWords)).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
                     candidates=e.Targets;
                 }else{
                     e.Targets=new string[0];
-                    hasUnparsedText=Regex.IsMatch(text,@"[a-zA-Z0-9\u4e00-\u9fff]{2,}");
+                    hasUnparsedText=Regex.IsMatch(cleaned,@"[a-zA-Z0-9\u4e00-\u9fff]{2,}");
                 }
             }else{
-                candidates=Regex.Split(text,@"[\s]*[|*,，;；、:：\[\]()（）/!<>。]+[\s]*|\s{2,}")
-                    .Select(x=>x.Trim().Trim('+','-','^').Trim()).Where(x=>x.Length>=3 && x.Length<=37 && person.IsMatch(x)
-                     && Regex.IsMatch(x,@"[a-z]",Flags) && !Regex.IsMatch(x,@"^\d+\s|^\d+(km|au)$",Flags)
-                     && !IsExcludedWhiteId(x,excludedIdWords)
-                     && !keywords.Contains(x,StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
-                // An unseparated list of names cannot establish individual identities.
-                bool ambiguous=e.Quantity!="" && e.Quantity!="1" && candidates.Length==1 && candidates[0].Contains(" ");
-                e.Targets=ambiguous?new string[0]:candidates;
+                var foundPilots=new List<string>();
+                int qtyVal=ParseCount(e.Quantity);
+                bool multiQty=qtyVal>=2;
+                var segments=Regex.Split(cleaned,@"[\s]*[|*,，;；、:：\[\]()（）/!！?？<>。]+[\s]*|\s{2,}");
+                foreach(string rawSeg in segments){
+                    string seg=Regex.Replace(rawSeg.Trim().Trim('+','-','^','*').Trim(),@"\s+"," ");
+                    seg=TrimSegmentSoftEdges(seg,knownPilots);
+                    if(seg.Length<3 || !Regex.IsMatch(seg,@"[a-z]",Flags) || Regex.IsMatch(seg,@"^\d+\s|^\d+(?:km|au)$",Flags))continue;
+                    if(keywords.Contains(seg,StringComparer.OrdinalIgnoreCase) || IsExcludedWhiteId(seg,excludedIdWords))continue;
+                    int wordCount=seg.Split(' ').Length;
+                    // Check known-pilot DP split first for multi-word glued segments (e.g. "Vex Marlow Kira Vale").
+                    if(wordCount>=2 && knownPilots!=null && !knownPilots.Contains(seg)){
+                        var splitOut=new List<string>();
+                        if(SplitKnown(seg,knownPilots,splitOut)==1 && splitOut.Count>0){
+                            foreach(var p in splitOut)if(!IsExcludedWhiteId(p,excludedIdWords))foundPilots.Add(p);
+                            continue;
+                        }
+                    }
+                    if(wordCount<=4 && seg.Length<=37 && person.IsMatch(seg)){
+                        if(wordCount==4 && multiQty && (knownPilots==null || !knownPilots.Contains(seg))){
+                            if(rawAmbiguous=="")rawAmbiguous=seg;
+                        }else{
+                            foundPilots.Add(seg);
+                        }
+                    }else if(Regex.IsMatch(seg,@"^[a-z0-9_][a-z0-9'._ -]{2,75}$",Flags) && wordCount>=4){
+                        if(rawAmbiguous=="")rawAmbiguous=seg;
+                    }
+                }
+                candidates=foundPilots.Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
+                // Multi-pilot count (e.g. "2 Alpha Bravo") with a single unseparated spaced candidate is ambiguous
+                // unless that exact spaced name is already known.
+                bool ambiguous=multiQty && candidates.Length==1 && candidates[0].Contains(" ") &&
+                    (knownPilots==null || !knownPilots.Contains(candidates[0]));
+                if(ambiguous){
+                    if(rawAmbiguous=="")rawAmbiguous=candidates[0];
+                    e.Targets=new string[0];
+                }else{
+                    e.Targets=candidates;
+                }
                 if(linkedPilots!=null && linkedPilots.Length>0){
                     e.Targets=linkedPilots.Where(p=>!IsExcludedWhiteId(p,excludedIdWords)).Concat(e.Targets).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
                     candidates=e.Targets;
                 }
             }
-            string known=String.Join(" / ",candidates.Take(2));
-            if(known=="" && !skipTextPilots && e.Quantity!=""){
-                var rawNames=Regex.Split(text,@"[|*,，;；、:：/!<>。]+").Select(x=>x.Trim())
-                    .FirstOrDefault(x=>Regex.IsMatch(x,@"^[a-z0-9][a-z0-9'. -]{2,75}$",Flags) && x.Split(' ').Length>=4 && !IsExcludedWhiteId(x,excludedIdWords));
-                if(rawNames!=null)known=rawNames;
-            }
+            string known=String.Join(" / ",e.Targets.Take(2));
+            if(known=="" && !skipTextPilots && rawAmbiguous!="")known=rawAmbiguous;
             bool report=risky || custom || (!local && places.Count==1 && (known!=""||e.Quantity!=""||e.Hull!=""||hasUnparsedText));
             if(!report){e.Kind=places.Count>0?"提及":"发言";return;}
             e.Kind="危险";
