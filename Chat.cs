@@ -15,18 +15,28 @@ namespace LocalWatch
         public string Pilot,Text;
         public string Channel="",Tags="",Summary="",Hull="",Quantity="",WatchReason="";
         public string[] Targets=new string[0];
-        public bool Local,Inferred,HighValue;
+        public bool Local,Inferred,HighValue,Colored,IsShuttle;
+        public int Jumps=-1;
+        public DateTime SafeAt;
         public string KillKey;
         public string BubbleKey {get{return KillKey??String.Join("\u001f",Kind,Channel,Pilot,At==null?"":At.Id.ToString(),Time.Ticks.ToString(),Text);}}
         public bool Crowd {get{int n;return int.TryParse(Quantity.Trim('+'),out n)&&n>=10;}}
-        public string Explanation {get{return Channel+"  ·  "+DisplayTime.Both(Time)+"\n"+(Summary==""?Kind:Summary)+(Inferred?"  ·  星系根据同一人上一条报告推断":"")+"\n"+Detail;}}
-        public string Brief {get{return Summary==""?Detail:Summary;}}
+        public string JumpBadge {get{return Jumps<0?"":Jumps==0?"本地":Jumps+"跳";}}
+        public string JumpTint {get{return Jumps<0?"#71717A":Jumps<=2?"#FF8793":Jumps<=4?"#FFB460":"#A1A1AA";}}
+        public string Explanation {get{return Channel+"  ·  "+DisplayTime.Both(Time)+(Jumps>=0?"  ·  "+(Jumps==0?"当前星系":Jumps+" 跳"):"")+"\n"+(Summary==""?Kind:Summary)+(Inferred?"  ·  星系根据上下文推断":"")+"\n"+Detail;}}
+        public string Brief {get{return (Colored?"增强 · ":"")+(Summary==""?Detail:Summary);}}
         public string Kind {get;set;}
         public string ShortTime {get{return DisplayTime.Convert(Time).ToString("HH:mm");}}
         public string Clock {get{var t=DisplayTime.Convert(Time);return t.ToString(t.Date==DisplayTime.Convert(DateTime.UtcNow).Date?"HH:mm:ss":"MM/dd HH:mm");}}
         public string Place {get{return At==null?"—":At.Name+(Inferred?" *":"");}}
         public string Detail {get{return Pilot+"  ·  "+Text;}}
-        public string Tint {get{return Kind=="危险" && Crowd?"#FF697F":Kind=="危险" && HighValue?"#FFDA67":WatchReason!="" && Kind=="危险"?"#F098E8":Kind=="移动"?"#6BE8C5":Kind=="危险"?"#FF9178":Kind=="安全"?"#76C3FD":"#ABBED7";}}
+        public string Tint {get{return Kind=="危险" && Crowd?"#FF697F":Kind=="危险" && HighValue?"#FFDA67":WatchReason!="" && Kind=="危险"?"#F098E8":Kind=="危险" && IsShuttle?"#94A3B8":Kind=="去向不明"?"#EAB308":Kind=="移动"?"#6BE8C5":Kind=="危险"?"#FF9178":Kind=="安全"?"#6AE6C5":"#ABBED7";}}
+        public Signal Clone()
+        {
+            var copy=(Signal)MemberwiseClone();
+            copy.Targets=(string[])Targets.Clone();
+            return copy;
+        }
     }
 
     // Chat logs contain channel transitions and messages, not a membership roster.
@@ -54,7 +64,7 @@ namespace LocalWatch
             public List<Signal> Entries=new List<Signal>();
         }
         public LogBook(Universe u){map=u;}
-        internal Signal Parse(string line,string actor,Star current,bool local)
+        internal Signal Parse(string line,string actor,Star current,bool local,bool skipTextPilots=false)
         {
             var m=message.Match(line.TrimStart('\uFEFF',' ','\t'));
             DateTime time;
@@ -70,7 +80,7 @@ namespace LocalWatch
             }
             if(body.Length==0)return null;
             var entry=new Signal{Time=time,Pilot=who,Text=body,Local=local};
-            ChannelIntel.Analyze(map,entry,local,current,keywords);
+            ChannelIntel.Analyze(map,entry,local,current,keywords,null,null,skipTextPilots);
             return entry;
         }
         static Encoding Detect(FileStream stream)
@@ -80,7 +90,7 @@ namespace LocalWatch
             if((head[0]==255 && head[1]==254) || head[1]==0)return Encoding.Unicode;
             return Encoding.UTF8;
         }
-        void Read(FileInfo f,bool local,string channel)
+        void Read(FileInfo f,bool local,string channel,bool skipTextPilots)
         {
             Session s;
             using(var stream=new FileStream(f.FullName,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
@@ -112,10 +122,13 @@ namespace LocalWatch
                 if(complete==0)return;
                 s.Offset+=complete;
                 foreach(var line in s.Encoding.GetString(buf,0,complete).Split('\n')){
-                    var entry=Parse(line,s.Actor,s.Position==null?null:s.Position.At,local);
+                    var entry=Parse(line,s.Actor,s.Position==null?null:s.Position.At,local,skipTextPilots);
                     if(entry==null)continue;
                     entry.Channel=channel;
-                    if(!local && (keywords.Length==0 || entry.Kind=="安全" || ChannelIntel.MatchAny(entry.Text,keywords)))ChannelIntel.Context(entry,s.Entries);
+                    if(!local && (keywords.Length==0 || entry.Kind=="安全" || ChannelIntel.MatchAny(entry.Text,keywords))){
+                        ChannelIntel.Context(entry,s.Entries);
+                        ChannelIntel.ReconcileWithHistory(entry,s.Entries);
+                    }
                     if(entry.Kind=="移动")s.Position=entry;
                     s.Entries.Add(entry);if(s.Entries.Count>800)s.Entries.RemoveRange(0,400);
                 }
@@ -126,16 +139,24 @@ namespace LocalWatch
         {
             try{return new FileInfo(path).Length==offset;}catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
         }
-        public void Update(string path,string extra,string words="")
+        internal int MatchedRows;
+        ScreenFrame lastFrame;
+        bool lastColorMode;
+        public void Update(string path,string extra,string words="",ScreenFrame frame=null,string[] marked=null,bool colorMode=false)
         {
+            bool effectiveColor=colorMode || frame!=null;
+            bool changed=lastFrame!=frame || lastColorMode!=effectiveColor;
+            // A paused, cleared or toggled enhancement mode must reprocess logs cleanly.
+            if(changed && (frame==null || lastColorMode!=effectiveColor))sessions.Clear();
+            lastFrame=frame;lastColorMode=effectiveColor;
             if(cachedWords!=words || !String.Equals(cachedPath,path,StringComparison.OrdinalIgnoreCase) || cachedChannels!=extra){
                 sessions.Clear();keywords=ChannelIntel.Terms(words);cachedWords=words;cachedPath=path;cachedChannels=extra;
             }
             var keys=ChannelIntel.Terms(extra);
             var dir=new DirectoryInfo(path);
-            if(!dir.Exists){Status="未找到日志目录";Positions=new List<Signal>();Events=new List<Signal>();Intel=new List<Signal>();sessions.Clear();return;}
+            if(!dir.Exists){MatchedRows=0;Status="未找到日志目录";Positions=new List<Signal>();Events=new List<Signal>();Intel=new List<Signal>();sessions.Clear();return;}
             // Check byte lengths between directory scans. New channels or a rotated log force rediscovery.
-            if(sessions.Count>0 && DateTime.UtcNow<scanAfter && directoryTime==dir.LastWriteTimeUtc &&
+            if(!changed && sessions.Count>0 && DateTime.UtcNow<scanAfter && directoryTime==dir.LastWriteTimeUtc &&
                 sessions.All(p=>SameSize(p.Key,p.Value.Offset)))return;
             directoryTime=dir.LastWriteTimeUtc;scanAfter=DateTime.UtcNow.AddSeconds(4);
             var files=dir.EnumerateFiles("*.txt").Select(f=>new{File=f,Match=filePattern.Match(f.Name)})
@@ -148,10 +169,37 @@ namespace LocalWatch
             var current=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int errors=0;
             foreach(var pair in files){
-                try{Read(pair.File,pair.Local,pair.Channel);current.Add(pair.File.FullName);}
+                try{Read(pair.File,pair.Local,pair.Channel,effectiveColor);current.Add(pair.File.FullName);}
                 catch(IOException){errors++;}catch(UnauthorizedAccessException){errors++;}
             }
             foreach(string key in sessions.Keys.Where(k=>!current.Contains(k)).ToList())sessions.Remove(key);
+            MatchedRows=0;
+            if(frame!=null && keys.Length>0){
+                var recent=sessions.Values.SelectMany(s=>s.Entries).Where(e=>!e.Local && e.Time>=frame.At.AddSeconds(-150) &&
+                    e.Time<=frame.At.AddSeconds(5) && ChannelIntel.MatchAny(e.Channel,keys)).OrderByDescending(e=>e.Time).Take(120).ToArray();
+                var replacements=frame.Match(map,recent,keywords,marked);
+                MatchedRows=replacements.Keys.Select(e=>new{e.Channel,e.Time,e.Pilot,e.Text}).Distinct().Count();
+                foreach(var session in sessions.Values){
+                    int first=session.Entries.FindIndex(e=>!e.Colored && replacements.ContainsKey(e));
+                    if(first<0)continue;
+                    // Replace rather than mutate published rows. Re-evaluate follow-ups such as 'clr'.
+                    var history=session.Entries.Take(first).ToList();
+                    foreach(var old in session.Entries.Skip(first)){
+                        Signal next;
+                        if(!replacements.TryGetValue(old,out next)){
+                            if(old.Colored){history.Add(old);continue;}
+                            next=new Signal{Time=old.Time,Channel=old.Channel,Pilot=old.Pilot,Text=old.Text};
+                            ChannelIntel.Analyze(map,next,false,null,keywords,null,null,effectiveColor);
+                        }
+                        if(keywords.Length==0 || next.Kind=="安全" || ChannelIntel.MatchAny(next.Text,keywords)){
+                            ChannelIntel.Context(next,history);
+                            ChannelIntel.ReconcileWithHistory(next,history);
+                        }
+                        history.Add(next);
+                    }
+                    session.Entries=history;
+                }
+            }
             Positions=sessions.Values.Where(s=>s.Position!=null).Select(s=>s.Position).OrderByDescending(e=>e.Time)
                 .GroupBy(e=>e.Pilot).Select(g=>g.First()).Take(12).ToList();
             var events=sessions.Values.SelectMany(s=>s.Entries).OrderByDescending(e=>e.Time)

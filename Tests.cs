@@ -20,6 +20,76 @@ namespace LocalWatch
             if(!test)throw new Exception("Failed: "+name);
             passed++;
         }
+        static void VerifyColor(Universe atlas)
+        {
+            Check(atlas.Find("Zarzakh").Region=="雅斯纳·扎赫" && atlas.Find("Manifest").Region=="始源星域","CCP 20261211 region names");
+            Check(ScreenReader.Ink(0xD98D00)==LinkInk.Entity && ScreenReader.Ink(0x6868E1)==LinkInk.Channel && ScreenReader.Ink(0xBBBBBB)==LinkInk.Plain,"screen ink samples");
+            foreach(var file in new[]{"color-sample-fig1-amber.png","color-sample-fig2-indigo.png"}){
+                string path=Path.Combine(".agents/collab/research",file);
+                if(!File.Exists(path))continue;
+                using(var b=new Bitmap(path)){
+                    var pixels=Enumerable.Range(0,b.Width*b.Height).Select(i=>b.GetPixel(i%b.Width,i/b.Width).ToArgb()).ToArray();
+                    Check(ScreenReader.Vote(pixels,b.Width,0,0,b.Width,b.Height)==(file.Contains("amber")?LinkInk.Entity:LinkInk.Channel),"real chat sample "+file);
+                }
+            }
+            using(var sheet=new Bitmap(430,58,PixelFormat.Format32bppRgb))
+            using(var font=new Font("Segoe UI",21,System.Drawing.FontStyle.Regular,GraphicsUnit.Pixel))
+            using(var amber=new SolidBrush(Color.FromArgb(217,141,0)))
+            using(var blue=new SolidBrush(Color.FromArgb(104,104,225))){
+                using(var g=Graphics.FromImage(sheet)){
+                    g.Clear(Color.FromArgb(15,16,18));
+                    g.DrawString("Fleet",font,blue,8,12);g.DrawString("Jita",font,amber,76,12);
+                    g.DrawString("Vexor Navy Issue",font,amber,126,12);g.DrawString("nv",font,Brushes.White,307,12);
+                }
+                var ocr=new ScreenReader().ReadImage(sheet,null);
+                var sample=new Signal{Text="Fleet Jita Vexor Navy Issue nv",Pilot="Scout"};
+                Signal parsed;
+                Check(ocr.Rows.Any(row=>row.Any(w=>w.Ink==LinkInk.Channel) && row.Any(w=>w.Ink==LinkInk.Entity)),"WinRT returns both link colors in a synthetic chat row");
+                Check(ocr.Match(atlas,new[]{sample},new string[0]).TryGetValue(sample,out parsed) && parsed.At==atlas.Find("Jita") && parsed.Hull=="狂怒者级海军型" && !parsed.Tags.Contains("集结"),"WinRT chat image to file-backed intel");
+            }
+            var frame=new ScreenFrame();
+            Func<string,ScreenWord> gold=s=>new ScreenWord(s,LinkInk.Entity);
+            var data=new Signal{Text="wc.Vale+Tribute T-ZWA1* Vex Marlow Kira Vale Vexor Navy Issue +2 nv",Time=frame.At,Channel="wc.Vale",Pilot="Scout"};
+            frame.Rows.Add(new[]{gold("Scout"),new ScreenWord("wc.Vale+Tribute",LinkInk.Channel),gold("T-ZWA1"),gold("Vex"),gold("Marlow"),
+                new ScreenWord("Kira",LinkInk.Entity,true),gold("Vale"),gold("Vexor"),gold("Navy"),gold("Issue"),new ScreenWord("+2 nv",LinkInk.Plain)});
+            var match=frame.Match(atlas,new[]{data},new string[0])[data];
+            Check(match.Colored && match.Brief.StartsWith("增强 · ") && !match.Brief.Contains("色标") && match.At==atlas.Find("T-ZWA1") && match.Hull=="狂怒者级海军型" && match.Quantity=="+2" && match.Kind=="危险","color: mixed links, Chinese ship and enhanced label");
+            Check(match.Targets.SequenceEqual(new[]{"Vex Marlow","Kira Vale"}) && match.Text==data.Text,"color: pilot spaces, surname and channel masking");
+            // #6: When enhanced recognition is enabled, plain log text never extracts pilot IDs.
+            var logOnly=new Signal{Text="T-ZWA1* Vex Marlow nv",Time=frame.At,Channel="wc.Vale",Pilot="Scout"};
+            ChannelIntel.Analyze(atlas,logOnly,false,null,new string[0],null,null,true);
+            Check(logOnly.Kind=="危险" && logOnly.At==atlas.Find("T-ZWA1") && logOnly.Targets.Length==0,"enhanced mode disables plain-log pilot ID extraction");
+            Check(frame.Match(atlas,new[]{data,new Signal{Text=data.Text,Pilot="Other"}},new string[0]).Count==0,"color: ambiguous rows ignored");
+            Check(frame.Match(atlas,new[]{data},new[]{"forbidden"}).Count==0,"color: keyword filters respected");
+            frame.Rows[0][0]=gold("Other");
+            Check(frame.Match(atlas,new[]{data},new string[0]).Count==0,"color: wrong speaker cannot match a suffix");
+            frame.Rows[0][0]=gold("Scout");frame.Rows[0][5]=gold("Kira");
+            Check(frame.Match(atlas,new[]{data},new string[0])[data].Targets.Length==0,"color: do not guess four unknown words");
+            var senders=new[]{data,new Signal{Pilot="Vex Marlow",Text="Hello"}};
+            var split=frame.Match(atlas,senders,new string[0],new[]{"Kira Vale"})[data];
+            Check(split.Targets.SequenceEqual(new[]{"Vex Marlow","Kira Vale"}),"color: adjacent names from local context only");
+            Check(frame.Match(atlas,senders,new string[0],new[]{"Kira Vale","Vex","Marlow"})[data].Targets.Length==0,"color: reject competing name splits");
+            frame.Rows.Clear();frame.Rows.Add(new[]{gold("T-ZWA1"),gold("掘金者级")});data.Text="T-ZWA1* 掘金者级";
+            Check(frame.Match(atlas,new[]{data},new string[0])[data].Hull=="掘金者级","color: bilingual hull");
+            frame.Rows.Clear();frame.Rows.Add(new[]{gold("Kill: Vex Marlow (Sabre)")});data.Text="Kill: Vex Marlow (Sabre)";
+            Check(frame.Match(atlas,new[]{data},new string[0])[data].Kind=="战报","color: kill is not an active sighting");
+            frame.Rows.Clear();frame.Rows.Add(new[]{gold("T-ZWA1* Kill: Vex Marlow (Sabre)"),new ScreenWord("nv",LinkInk.Plain)});
+            data.Text="T-ZWA1* Kill: Vex Marlow (Sabre) nv";var live=frame.Match(atlas,new[]{data},new string[0])[data];
+            Check(live.Kind=="危险" && live.At==atlas.Find("T-ZWA1") && live.Targets.Length==0 && live.Hull=="","color: explicit live sighting excludes kill victim and hull");
+            frame.Rows.Clear();frame.Rows.Add(new[]{new ScreenWord("wc.Vale+Tribute",LinkInk.Channel)});data.Text="wc.Vale+Tribute";
+            Check(frame.Match(atlas,new[]{data},new string[0])[data].At==null,"color: channel link cannot set location");
+            var cfg=Settings.Parse("{\"LogZone\":{\"Device\":\"one\",\"Width\":320,\"Height\":180,\"Enabled\":false}}");
+            Check(cfg.LogZone!=null && !cfg.LogZone.Enabled && cfg.Zones.Count==0 && Settings.Parse("{}").LogZone==null,"log area independent, opt-in, persisted");
+            var dir=Directory.CreateDirectory("check/color-logs").FullName;
+            var book=new LogBook(atlas);frame.Rows.Clear();
+            string text="T-ZWA1* Vex Marlow Kira Vale Vexor Navy Issue +2 nv";
+            foreach(var client in new[]{"111","222"})File.WriteAllText(Path.Combine(dir,"wc.Vale_20261215_010200_"+client+".txt"),
+                "[ "+frame.At.ToString("yyyy.MM.dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)+" ] Scout > "+text+"\r\n",System.Text.Encoding.Unicode);
+            frame.Rows.Add(new[]{gold("T-ZWA1* Vex Marlow"),new ScreenWord("Kira Vale",LinkInk.Entity,true),gold("Vexor Navy Issue"),new ScreenWord("+2 nv",LinkInk.Plain)});
+            book.Update(dir,"wc.Vale");book.Update(dir,"wc.Vale","",frame);
+            Check(book.MatchedRows==1 && book.Intel.Single().Colored && book.Intel.Single().Targets.Length==2,"color: late frame reprocesses duplicate client files once");
+            book.Update(dir,"wc.Vale");Check(!book.Intel.Single().Colored && book.MatchedRows==0,"color: pause returns to unmodified text analysis");
+        }
         static void VerifySso()
         {
             Func<byte[],string> encode=b=>Convert.ToBase64String(b).TrimEnd('=').Replace('+','-').Replace('/','_');
@@ -253,16 +323,25 @@ namespace LocalWatch
             Check(poll(30000)==null&&poll(59999)==null&&poll(60000)==null,"no repeat on quota expiry");
             site.AddReport(new Signal{Targets=new[]{"One Pilot"},Quantity="3+"});
             Check(poll(61000).Cause=="人数增加","more pilots bypass rate limit");
-            site.AddReport(new Signal{Hull="Sabre",Tags="堵门"});
-            Check(poll(63000).Cue==Cue.Details,"new ship or tactic bypasses quota");
-            site.AddReport(new Signal{Hull="Sabre",Tags="堵门"});
-            Check(poll(65000)==null,"duplicate detail suppressed");
+            site.AddReport(new Signal{Hull="剑齿虎级",Tags="堵门"});
+            Check(poll(63000)==null,"5-second repeat threshold blocks same-type Details within 5s");
+            Check(poll(66000).Cue==Cue.Details,"new ship or tactic rings after 5-second type cooldown");
+            site.AddReport(new Signal{Hull="剑齿虎级",Tags="堵门"});
+            Check(poll(72000)==null,"duplicate detail suppressed");
             site.Suspects.Add("One Pilot");
-            Check(poll(66000).Cue==Cue.Suspected&&poll(67000)==null,"single discovery cue");
+            Check(poll(73000).Cue==Cue.Suspected&&poll(74000)==null,"single discovery cue");
             site.Confirmed.Add("One Pilot");
-            Check(poll(68000).Cue==Cue.Confirmed&&poll(69500)==null,"single confirmation cue");
-            site.Count=1;poll(70000);site.Count=3;
-            Check(poll(71000)==null,"count flapping cannot bypass quota");
+            Check(poll(75000).Cue==Cue.Confirmed&&poll(76500)==null,"single confirmation cue");
+            site.Count=1;poll(77000);site.Count=3;
+            Check(poll(78000)==null,"count flapping cannot bypass quota");
+            // #13: Verify 5-second per-type cooldown across Clear & KillBurst cues.
+            var typePolicy=new SoundPolicy();
+            Check(typePolicy.CanPlayCue(Cue.Clear,0),"clear initially playable");
+            typePolicy.RecordCue(Cue.Clear,1,0);
+            Check(!typePolicy.CanPlayCue(Cue.Clear,4999) && typePolicy.CanPlayCue(Cue.Clear,5000),"clear 5s repeat threshold");
+            Check(typePolicy.CanPlayCue(Cue.KillBurst,1500),"different cue type allowed after audio finishes");
+            typePolicy.RecordCue(Cue.KillBurst,2,1500);
+            Check(!typePolicy.CanPlayCue(Cue.KillBurst,6499) && typePolicy.CanPlayCue(Cue.KillBurst,6500),"killburst 5s repeat threshold");
             var replay=new SoundPolicy();
             var mc=new SoundSite("MC6O-F",4){Count=1};
             var times=new System.Collections.Generic.List<int>();
@@ -278,7 +357,7 @@ namespace LocalWatch
             replay.Next(config,new SoundSite[0],221000);
             Check(replay.Next(config,new[]{mc},230000)!=null,"new episode re-arms");
             var other=new SoundSite("7-K5EL",2){Count=1};
-            Check(policy.Next(config,new[]{site,other},73000).Site==other,"independent sites");
+            Check(policy.Next(config,new[]{site,other},80000).Site==other,"independent sites");
             var nearby=new SoundSite("Test",0);nearby.AddLocal(1);nearby.AddLocal(1);
             Check(nearby.Count==1,"same screen target is not summed");
             var quiet=new SoundPolicy();config.Repeat=0;
@@ -460,7 +539,9 @@ namespace LocalWatch
                 var atlas=tactical.Map;
                 Check(atlas.Stars.Count==8490 && atlas.Stars.Values.Count(s=>s.Plotted)==5485,"full SDE");
                 var jita=atlas.Find("Jita");var tama=atlas.Find("Tama");
-                Check(atlas.Find("吉他")==jita && jita.Id==30000142 && jita.Gates.Length==7,"SDE bilingual names");
+                Check(atlas.Find("吉他")==jita && jita.Id==30000142 && jita.Gates.Length==7 && jita.Region=="伏尔戈","SDE bilingual names and official Chinese region");
+                Check(atlas.Find("4-HWWF").Region=="静寂谷" && atlas.Find("W6VP-Y").Region=="特布特" && atlas.Find("FDZ4-A").Region=="对舞之域" &&
+                    atlas.Find("Amarr").Region=="多美" && atlas.Find("Dodixie").Region=="金纳泽" && atlas.Find("Tash-Murkon Prime").Region=="塔什蒙贡","official CCP Chinese region names");
                 var distances=atlas.Distances(jita);
                 var pairs=Routes.Parse(atlas,"Jita ↔ Tama\nTama -> Jita\n# note");
                 var transit=new Routes(atlas,jita,pairs);
@@ -491,6 +572,7 @@ namespace LocalWatch
                 Check(nfm.HasDot && h5.HasDot && nfm.DotX!=h5.DotX && atlas.Stars.Values.Count(a=>a.HasDot)>5000,"DOTLAN anchors");
                 Check(Math.Abs(nfm.LightYears(h5)-8.61)<.01 && h5.LightYears(nfm)==nfm.LightYears(h5),"SDE 3D light years");
                 Check(distances[atlas.Find("Perimeter").Id]==1 && distances[tama.Id]>1 && distances.Count>5000,"gate graph");
+                VerifyColor(atlas);
                 var logs=new LogBook(atlas);
                 var move=logs.Parse("\uFEFF[ 2026.12.15 01:02:17 ] EVE系统 > 频道更换为本地：吉他*","Test",null,true);
                 Check(move.At==jita && move.Kind=="移动","Chinese channel");
@@ -507,8 +589,8 @@ namespace LocalWatch
                 Check(parseReport("T-ZWA1* 10+ nv",1).Crowd && !parseReport("T-ZWA1* 9 nv",1).Crowd,"deep red threshold");
                 Check(parseReport("T-ZWA1*  Vex Marlow  Redeemer",1).HighValue && parseReport("T-ZWA1*  帕拉丁级",1).HighValue &&
                     !parseReport("T-ZWA1*  Vex Marlow Sabre",1).HighValue,"valuable reported hulls only");
-                Check(Ships.Name(33697)=="Prospect" && Ships.Description(33697).Contains("掘金者") && Ships.Name(0)==null,"embedded bilingual ship catalog");
-                Check(parseReport("T-ZWA1* Vex Marlow Vexor Navy Issue",0).Hull=="Vexor Navy Issue","longest ship first");
+                Check(Ships.Name(33697)=="掘金者级" && Ships.Description(33697).Contains("掘金者") && Ships.Name(0)==null,"embedded Chinese ship catalog");
+                Check(parseReport("T-ZWA1* Vex Marlow Vexor Navy Issue",0).Hull=="狂怒者级海军型","longest ship first translated to Chinese");
                 Check(parseReport("T-ZWA1* Vex Marlow  掘金者级",0).Hull=="掘金者级","SDE Chinese ship name");
                 foreach(var keyword in new[]{"dropper","投子","隐投","掘金","prospect","Prospect作战探针","combat scanner probes","战斗探针","blops"}){
                     var suspect=parseReport("T-ZWA1*  Vex Marlow  "+keyword,0);
@@ -538,7 +620,7 @@ namespace LocalWatch
                 var suspectReport=parseReport("T-ZWA1* Vex Marlow Prospect作战探针",100);
                 var again=parseReport("C-FP70* Vex Marlow nv",8);
                 var latestWatch=IntelFrame.Build(new[]{suspectReport,again},now,45,true);
-                Check(latestWatch.Watches.Single().Latest.At==again.At && latestWatch.Watches[0].Evidence.Hull=="Prospect" &&
+                Check(latestWatch.Watches.Single().Latest.At==again.At && latestWatch.Watches[0].Evidence.Hull=="掘金者级" &&
                     !latestWatch.Risk.Contains(suspectReport.At.Id),"watch transfer and evidence");
                 Check(IntelFrame.Build(new[]{suspectReport,again},now.AddSeconds(500),45,true).Watches.Count==0,"unconfirmed sightings do not renew suspicion");
                 Check(IntelFrame.Build(new[]{suspectReport,again,parseReport("C-FP70 clr",0)},now,45,true).Watches.Count==0,"clr releases watch");
@@ -556,15 +638,40 @@ namespace LocalWatch
                 Check(IntelFrame.Build(new[]{oldDanger,one},now,75,true).Strength[one.At.Id]>.5,"renew by new report");
                 var two=parseReport("C-FP70*  Vex Marlow  Sabre",28);
                 var three=parseReport("ZA0L-U*  Vex Marlow  Sabre",3);
-                Check(one.Targets.Single()=="Vex Marlow" && two.Targets.Single()==one.Targets.Single() && two.Hull=="Sabre","linked names before and after systems");
+                Check(one.Targets.Single()=="Vex Marlow" && two.Targets.Single()==one.Targets.Single() && two.Hull=="剑齿虎级","linked names before and after systems with Chinese ship");
+                // #8: Follow-up with only "pilot + ship" from another reporter attaches to the active system.
+                var pilotShipFollow=parseReport("Vex Marlow Sabre",10);pilotShipFollow.Pilot="SecondScout";
+                ChannelIntel.Context(pilotShipFollow,new[]{one}.ToList());
+                Check(pilotShipFollow.At==one.At && pilotShipFollow.Inferred && pilotShipFollow.Kind=="危险" && pilotShipFollow.Hull=="剑齿虎级","pilot+ship follow-up inferred across reporters");
+                // #11: New accurate ID replaces old inaccurate/ambiguous ID; already-identified spaced ID is never overwritten.
+                var oldBroken=parseReport("T-ZWA1* 2 Vex Marlow Kira Vale nv",30);
+                var newFixed=parseReport("T-ZWA1* Vex Marlow Sabre",5);
+                var fixedFrame=IntelFrame.Build(new[]{oldBroken,newFixed},now,75,true);
+                Check(fixedFrame.ActiveReports[one.At.Id].Targets.Single()=="Vex Marlow" && fixedFrame.ActiveReports[one.At.Id].Hull=="剑齿虎级","new accurate ID replaces old ambiguous entry");
+                var firstSpaced=parseReport("T-ZWA1* Vex Marlow nv",25);
+                var secondNoisy=parseReport("T-ZWA1* Vex Sabre",4);
+                var lockedFrame=IntelFrame.Build(new[]{firstSpaced,secondNoisy},now,75,true);
+                Check(lockedFrame.ActiveReports[one.At.Id].Targets.Single()=="Vex Marlow" && lockedFrame.ActiveReports[one.At.Id].Hull=="剑齿虎级","already-identified spaced ID preserved on second report");
+                // #14: Confirmed shuttle gets low-priority bubble; subsequent other hull restores normal priority.
+                var shuttleRep=parseReport("T-ZWA1* Vex Marlow Caldari Shuttle",20);
+                var shuttleFrame=IntelFrame.Build(new[]{shuttleRep},now,75,true);
+                Check(shuttleRep.IsShuttle && shuttleFrame.Shuttles.Contains(one.At.Id) && shuttleFrame.LowPriority.Contains(one.At.Id),"confirmed shuttle is low priority");
+                var upgradedHull=parseReport("T-ZWA1* Vex Marlow Sabre",2);
+                var restoredFrame=IntelFrame.Build(new[]{shuttleRep,upgradedHull},now,75,true);
+                Check(!restoredFrame.Shuttles.Contains(one.At.Id) && !restoredFrame.LowPriority.Contains(one.At.Id),"subsequent other hull restores normal priority");
                 var trip=new[]{one,two,three};
                 var plotted=IntelFrame.Build(trip,now,75,true);
                 Check(plotted.Tracks.Single().Stops.SequenceEqual(trip) && plotted.Bubbles.Single()==three && plotted.Risk.SetEquals(new[]{three.At.Id}),"latest pilot location with three stops");
                 Check(IntelFrame.Build(trip,now,75,false).Tracks.Count==0,"disable motion");
                 Check(IntelFrame.Build(trip,now.AddSeconds(72),75,true).Bubbles.Count==0 && IntelFrame.Build(trip,now.AddSeconds(72),75,true).Risk.Contains(three.At.Id),"timed bubbles leave risk marker");
                 Check(IntelFrame.Build(trip,now.AddMinutes(16),75,true).Risk.Count==0,"stale reports expire");
-                var cleared=IntelFrame.Build(trip.Concat(new[]{parseReport("ZA0L-U* clr",1)}),now,75,true);
-                Check(cleared.Tracks.Count==0 && cleared.Risk.Count==0 && cleared.Bubbles.Single().Kind=="安全","clr removes danger and motion");
+                var clrReport=parseReport("ZA0L-U* clr",1);
+                var cleared=IntelFrame.Build(trip.Concat(new[]{clrReport}),now,75,true);
+                Check(cleared.Tracks.Count==0 && cleared.Risk.Count==0 && cleared.Missing.Contains(three.At.Id) && cleared.Bubbles.Single().Kind=="去向不明","clr enters 3-minute missing state");
+                var safeAfter3Min=IntelFrame.Build(trip.Concat(new[]{clrReport}),now.AddSeconds(180),75,true);
+                Check(safeAfter3Min.Missing.Count==0 && safeAfter3Min.SafeConfirmed.ContainsKey(three.At.Id) && safeAfter3Min.Bubbles.Single().Kind=="安全" && safeAfter3Min.Bubbles.Single().Summary=="星系安全","3 minutes quiet after clr confirms system safe");
+                var resumedAfterClr=IntelFrame.Build(trip.Concat(new[]{clrReport,parseReport("ZA0L-U* Vex Marlow nv",0)}),now.AddSeconds(5),75,true);
+                Check(resumedAfterClr.Missing.Count==0 && resumedAfterClr.Risk.Contains(three.At.Id),"new intel cancels missing state");
                 Check(IntelFrame.Build(new[]{one,parseReport("C-FP70*  Drifter Two",2)},now,75,true).Tracks.Count==0,"reporter not a target");
                 Check(IntelFrame.Build(new[]{one,parseReport("Jita Vex Marlow nv",1)},now,75,true).Tracks.Count==0,"non-adjacent not joined");
                 Check(IntelFrame.Build(new[]{parseReport("T-ZWA1  Vex Marlow",200),three},now,75,true).Tracks.Count==0,"gap resets trail");
@@ -653,15 +760,31 @@ namespace LocalWatch
                 tactical.ShowLog(new System.Collections.Generic.List<Signal>{alerts,move},"模拟频道  ·  布局测试");
                 var shipLabels=new[]{"Rifter","Caracal","Venture","Capsule","Ishtar","Drake","Merlin","Manticore","Condor","Moa","Jackdaw"};
                 int counter=0;
-                foreach(var star in new[]{jita,tama,atlas.Find("Amarr"),atlas.Find("Uedama")}.Concat(jita.Gates.Select(id=>atlas.Stars[id]))){
-                    var testKill=new Battle{Id=100+counter,Time=DateTime.UtcNow.AddMinutes(-counter),SystemId=star.Id,Attackers=3+counter,
+                var hubVale=atlas.Find("4-HWWF");var hubTribute=atlas.Find("W6VP-Y");var hubGem=atlas.Find("FDZ4-A");
+                var branchStar=atlas.Stars.Values.First(a=>a.Region=="血脉" && a.Plotted);
+                var fadeStar=atlas.Stars.Values.First(a=>a.Region=="斐德" && a.Plotted);
+                foreach(var star in new[]{hubVale,hubTribute,hubGem,jita,tama,atlas.Find("Amarr")}){
+                    var testKill=new Battle{Id=100+counter,Time=DateTime.UtcNow.AddSeconds(-counter*10),SystemId=star.Id,Attackers=3+counter,
                         Value=(counter+1)*44620000,Ship=shipLabels[counter%shipLabels.Length]};
                     tactical.Add(testKill);tactical.Add(testKill);counter++;
                 }
-                tactical.PaintFeed();
+                tactical.PaintFeed(true);
                 var feed=tactical.Window.Get<ListBox>("Battles");
                 var visible=feed.Items.Cast<KillRow>().ToArray();
-                Check(visible.Length>0 && visible.Length<counter && visible.All(r=>atlas.Stars[r.Kill.SystemId].Region==jita.Region) && visible.Select(r=>r.Kill.Id).Distinct().Count()==visible.Length,"only selected region, duplicate kill IDs");
+                Check(visible.Length==3 && visible.All(r=>new[]{"静寂谷","特布特","对舞之域"}.Contains(atlas.Stars[r.Kill.SystemId].Region)) && visible.Select(r=>r.Kill.Id).Distinct().Count()==visible.Length,"default zKB tab shows Vale+Tribute+Geminate with deduplicated IDs");
+                // #3: Outer tabs show red dots on unseen kills and clear them when visited; burst >=5 triggers special sound.
+                var dotNorth=board.Main.Get<System.Windows.Shapes.Ellipse>("KbDotNorth");
+                var dotWest=board.Main.Get<System.Windows.Shapes.Ellipse>("KbDotWest");
+                Check(dotNorth.Visibility==Visibility.Collapsed && dotWest.Visibility==Visibility.Collapsed,"outer dots start hidden");
+                tactical.Add(new Battle{Id=201,Time=DateTime.UtcNow,SystemId=branchStar.Id,ShipId=585,Attackers=2});
+                Check(dotNorth.Visibility==Visibility.Visible && board.BurstCuesPlayed==0,"unseen North kill shows red dot without burst alarm");
+                board.Main.Get<Button>("KbTabNorth").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(dotNorth.Visibility==Visibility.Collapsed && feed.Items.Count==1 && ((KillRow)feed.Items[0]).Place==branchStar.Name,"visiting North tab clears red dot and shows Branch kill");
+                for(int k=0;k<5;k++)tactical.Add(new Battle{Id=300+k,Time=DateTime.UtcNow.AddSeconds(-k*5),SystemId=fadeStar.Id,ShipId=585,Attackers=4,Npc=false});
+                Check(dotWest.Visibility==Visibility.Visible && board.BurstCuesPlayed==1,"5 PvP kills in West outer group shows red dot and plays burst cue");
+                board.Main.Get<Button>("KbTabWest").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(dotWest.Visibility==Visibility.Collapsed && feed.Items.Count==5,"visiting West tab clears red dot");
+                board.Main.Get<Button>("KbTabCore").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Render(tactical.Window,"map");
                 Action<string> nav=key=>board.Main.Get<Button>(key).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 nav("All");Render(tactical.Window,"universe");
@@ -703,23 +826,30 @@ namespace LocalWatch
                 };
                 var firstReport=parseReport("Tama* Vex Marlow nv",9);
                 tactical.ShowLog(new[]{firstReport}.ToList(),"Test");
+                Check(firstReport.Jumps==1 && firstReport.JumpBadge=="1跳","channel intel stamped with jump distance");
                 Check(ring(0).Cue==Cue.Initial,"parsed pilot starts short cue");
                 var followUp=parseReport("Sabre",7);
                 ChannelIntel.Context(followUp,new[]{firstReport}.ToList());
                 tactical.ShowLog(new[]{firstReport,followUp}.ToList(),"Test");
                 Check(ring(2000).Cue==Cue.Details,"follow-up hull without repeated system triggers details");
                 tactical.ShowLog(new[]{parseReport("Tama* 4 nv",5)}.ToList(),"Test");
-                Check(ring(4000).Cause=="人数增加","parsed count growth bypasses quota");
+                Check(ring(4000)==null && ring(7000).Cause=="人数增加","5s cooldown defers same-type Details then plays count growth");
                 tactical.ShowLog(new[]{parseReport("Tama* Vex Marlow Helios",3)}.ToList(),"Test");
-                Check(ring(6000).Cue==Cue.Suspected,"parsed scout triggers distinct cue");
+                Check(ring(8000).Cue==Cue.Suspected,"parsed scout triggers distinct cue");
                 chart.Intel.Watches.Single().Blops=1;
-                Check(ring(8000).Cue==Cue.Confirmed && ring(10000)==null,"BLOPS change rings once");
-                tactical.ShowLog(new[]{parseReport("Tama* clr",1)}.ToList(),"Test");
-                Check(!board.ActiveSounds().Any(),"clear stops all channel cues");
+                Check(ring(9000).Cue==Cue.Confirmed && ring(10000)==null,"BLOPS change rings once");
+                var clrTama=parseReport("Tama* clr",1);
+                tactical.ShowLog(new[]{clrTama}.ToList(),"Test");
+                Check(!board.ActiveSounds().Any() && chart.Intel.Missing.Contains(tama.Id),"clear stops danger cues and enters missing state");
+                int clearsBefore=board.ClearCuesPlayed;
+                tactical.UpdateOverlay(now.AddSeconds(181),10000);
+                Check(board.ClearCuesPlayed==clearsBefore+1,"all-clear chime plays after 3 minutes quiet");
                 tactical.ShowLog(new[]{firstReport}.ToList(),"Test");
                 Check(ring(13000)==null,"rapid return does not reset quota");
                 var history=board.PrepareHistory();
-                Check(board.History.Count==0,"history starts empty");
+                Check(board.History.Count==2,"history recorded burst and all-clear cues");
+                history.Get<Button>("ClearHistory").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(board.History.Count==0,"history starts empty after clear");
                 board.RecordSound(3,1,false,"首次");
                 var stamp=new DateTime(2026,12,15,21,44,38,DateTimeKind.Utc);
                 board.History.First().Time=stamp;
@@ -747,7 +877,9 @@ namespace LocalWatch
                 Check(tactical.NearestJumps==0,"closest report wins");
                 tactical.ShowLog(new[]{parseReport("Jita* 1 nv",2),parseReport("Jita* clr",1)}.ToList(),"Test");
                 Check(tactical.NearestJumps==-1&&settings.RangeTone(tactical.NearestJumps)==0,"clear mutes channel alarm");
-                nav("Dotlan");Check(chart.Dotlan && chart.Regional,"enter DOTLAN");
+                // #4: Fit & Dotlan merged into single regional tab with icon toggle.
+                nav("Fit");Check(chart.Regional && !chart.Dotlan,"enter regional 2D via merged tab");
+                nav("Dotlan");Check(chart.Dotlan && chart.Regional,"toggle DOTLAN layout via icon button");
                 tactical.Select(nfm,true);nav("SetRally");
                 Check(chart.Rally==nfm && !chart.Reach.Contains(h5.Id) && chart.Reach.Count>10 && chart.Reach.All(id=>atlas.Stars[id].LightYears(nfm)<=6),"3D range overlay");
                 Render(board.Main,"range");
@@ -780,34 +912,55 @@ namespace LocalWatch
                 Check(chart.Projecting && chart.Selected==otherRegion && chart.Rally==hub && chart.Home==oldHome,"click across region retains projection");
                 nav("All");
                 Check(!chart.Projecting && !chart.Regional && chart.Rally==nfm && chart.Reach.Count==shortRange,"restore saved 6 ly after universe");
-                nav("Projection");nav("Projection");
+                nav("Projection");
+                nav("UmbrellaIslands");Render(board.Main,"umbrella-islands");
+                var islandProjected=atlas.Stars.Values.Where(chart.InProjection).ToArray();
+                Check(chart.Projecting && chart.UmbrellaIslands && settings.UmbrellaIslands && islandProjected.Length==152 &&
+                    islandProjected.All(a=>a.Region!="波赫文" && a.Region!="J7HZ-F" && a.Security<0.45),"Scheme B DOTLAN islands filters high-sec and Pochven clutter");
+                var positions=islandProjected.Select(chart.Project).ToArray();
+                Check(positions.Distinct().Count()==152 && positions.All(p=>p.X>0 && p.X<chart.ActualWidth && p.Y>0 && p.Y<chart.ActualHeight),"island nodes are distinct and on canvas");
+                Check(board.Main.Get<Button>("ScreenLogButton").ActualWidth==34 && board.Main.Get<TextBlock>("ScreenStatus").Visibility==Visibility.Collapsed,"rail and opt-in log status");
+                nav("LookupTab");Render(board.Main,"islands-drawer");
+                var searchBox=board.Main.Get<TextBox>("SystemSearch");var modeButton=board.Main.Get<Button>("Projection");
+                var bounds=searchBox.TransformToAncestor((FrameworkElement)board.Main.Content).TransformBounds(new Rect(searchBox.RenderSize));
+                Check(bounds.Width>=86 && bounds.Bottom<=modeButton.TranslatePoint(new System.Windows.Point(),(FrameworkElement)board.Main.Content).Y,"drawer stacks the map tools without shrinking search");
+                nav("LookupTab");
+                Check(Settings.Parse(codec.Serialize(settings)).UmbrellaIslands,"persist umbrella Scheme B choice");
+                nav("UmbrellaIslands");
+                Check(chart.Projecting && !chart.UmbrellaIslands && !settings.UmbrellaIslands && atlas.Stars.Values.Count(chart.InProjection)==199,"toggle back to concentric umbrella rings");
+                nav("Projection");
                 Check(!chart.Projecting&&chart.Dotlan&&chart.Rally==nfm && chart.Reach.Count==shortRange,"toggle back to previous regional layout");
-                tactical.Select(atlas.Stars.Values.First(a=>a.Region=="Pochven" && a.Plotted),true);
+                tactical.Select(atlas.Stars.Values.First(a=>a.Region=="波赫文" && a.Plotted),true);
                 Check(!chart.Dotlan && chart.Regional,"missing layout uses 2D fallback");
-                nav("Fit");Check(!settings.Dotlan && chart.Regional,"2D region");
+                tactical.Select(nfm,true);
+                nav("Dotlan");Check(!settings.Dotlan && !chart.Dotlan && chart.Regional,"toggle back to 2D via icon button");
                 var showRange=board.Main.Get<CheckBox>("Range");showRange.IsChecked=false;
                 showRange.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
                 Check(chart.Reach.Count==0 && chart.Rally==null,"turn range off");
                 tactical.Select(atlas.Find("Amarr"),true);
-                Check(feed.Items.Count==1 && ((KillRow)feed.Items[0]).Place=="Amarr" && tactical.Chart.Hits.Count==1,"change region removes old kill links");
+                Check(tactical.Chart.Hits.ContainsKey(atlas.Find("Amarr").Id),"selected map region displays its recent kill dot");
                 tactical.Select(atlas.Find("NFM-0V"),true);
-                Check(feed.Items.Count==0 && tactical.Chart.Hits.Count==0,"no hits in empty region");
+                Check(!tactical.Chart.Hits.ContainsKey(nfm.Id),"no hits in empty system");
                 tactical.Add(new Battle{Id=9001,SystemId=nfm.Id,ShipId=33697,Time=DateTime.UtcNow,Alliance="Example"});
+                tactical.Add(new Battle{Id=9002,SystemId=atlas.Find("T-ZWA1").Id,ShipId=33697,Time=DateTime.UtcNow.AddMinutes(-3),Alliance="Old"});
                 tactical.PaintFeed(true);
-                Check(((KillRow)feed.Items[0]).Type=="Prospect" && chart.Losses.Single().Hull=="Prospect" && chart.Intel.Watches.Count==0,"local zKB ship lookup and separate loss bubble");
+                Check(((KillRow)feed.Items[0]).Type=="掘金者级" && chart.Losses.First(l=>l.At==nfm).Hull=="掘金者级" && !chart.Losses.Any(l=>l.At==atlas.Find("T-ZWA1")) && chart.Intel.Watches.Count==0,"local zKB Chinese ship lookup and separate loss bubble");
+                Check(chart.Hits.ContainsKey(nfm.Id) && !chart.Hits.ContainsKey(atlas.Find("T-ZWA1").Id),"#7 kill red dot retained for 2 minutes only");
                 chart.ExpireKills(DateTime.UtcNow.AddSeconds(76));
-                Check(chart.Losses.Count==0 && chart.Hits[nfm.Id]==1,"loss bubble independent of historic hit count");
+                Check(chart.Losses.Count==0 && chart.Hits[nfm.Id]==1,"loss bubble independent of 2-minute hit dot");
                 foreach(int beaconId in new[]{60244,92183})tactical.Add(new Battle{Id=beaconId,SystemId=h5.Id,ShipId=beaconId,Time=DateTime.UtcNow});
                 tactical.PaintFeed(true);
-                Check(feed.Items.Count==3 && !chart.Hits.ContainsKey(h5.Id) && !chart.Losses.Any(k=>k.At==h5) && !chart.Newest.Contains(h5.Id),"both analysis beacons feed only");
+                Check(!chart.Hits.ContainsKey(h5.Id) && !chart.Losses.Any(k=>k.At==h5) && !chart.Newest.Contains(h5.Id),"both analysis beacons feed only");
                 tactical.ShowLog(new[]{parseReport("NFM-0V* Vex Marlow  Prospect",1),parseReport("H-5GUI* 10+ Paladin nv",3)}.ToList(),"Test");
                 Render(board.Main,"links");
                 var link=chart.PilotLinks.First(k=>k.Item2=="Vex Marlow");
                 Check(chart.PilotAt(new System.Windows.Point(link.Item1.Left+1,link.Item1.Top+1))=="Vex Marlow" && chart.PilotAt(new System.Windows.Point(1,1))==null,"bubble name bounds");
                 Check(chart.Intel.Crowds.Contains(h5.Id) && chart.Intel.Valuable.Contains(h5.Id),"simultaneous high value and large group");
+                // #15: 4-segment pilot tag bar (Dropper / Solo / Gang / Harmless).
+                Check(chart.TagButtons.Count(k=>k.Item2=="Vex Marlow")==4,"four-segment pilot tag button rendered");
                 var mark=chart.MarkButtons.Single(k=>k.Item2=="Vex Marlow");
                 var hit=new System.Windows.Point(mark.Item1.Left+3,mark.Item1.Top+3);
-                Check(chart.MarkAt(hit)=="Vex Marlow" && chart.PilotAt(hit)==null,"tag hit area separate from zKB");
+                Check(chart.MarkAt(hit)=="Vex Marlow" && chart.TagAt(hit).Item2==PilotTag.Dropper && chart.PilotAt(hit)==null,"tag hit area separate from zKB");
                 var focused=chart.Intel.Watches.Single().Latest;
                 var dismiss=chart.CloseButtons.Single(c=>c.Item2==focused.BubbleKey);
                 var crossPoint=new System.Windows.Point(dismiss.Item1.Left+12,dismiss.Item1.Top+12);
@@ -820,11 +973,22 @@ namespace LocalWatch
                 tactical.ShowLog(new[]{newer}.ToList(),"Test");Render(board.Main,"fresh-bubble");
                 Check(chart.CloseButtons.Any(c=>c.Item2==newer.BubbleKey)&&chart.PilotLinks.Any(c=>c.Item2=="Vex Marlow"),"new observation restores bubble");
                 chart.ToggleDropper("Vex Marlow");
-                Check(chart.Intel.Watches.Single().Manual && settings.MarkedDroppers.Single()=="Vex Marlow","bubble mark persists");
+                Check(chart.Intel.Watches.Single().Manual && settings.MarkedDroppers.Single()=="Vex Marlow" && chart.GetTag("Vex Marlow")==PilotTag.Dropper,"bubble mark persists");
                 tactical.ShowLog(new[]{parseReport("NFM-0V* Vex Marlow nv",1)}.ToList(),"Test");
                 Check(chart.Intel.Watches.Single().Manual&&chart.Intel.Watches.Single().Latest.At==nfm,"new report uses persistent tag");
-                chart.ToggleDropper("Vex Marlow");
-                Check(chart.Intel.Watches.Count==0 && settings.MarkedDroppers.Count==0,"manual unmark");
+                chart.SetPilotTag("Vex Marlow",PilotTag.Solo);
+                Check(chart.GetTag("Vex Marlow")==PilotTag.Solo && settings.MarkedDroppers.Count==0 && settings.PilotTags["Vex Marlow"]=="Solo","switch to Solo tag");
+                chart.SetPilotTag("Vex Marlow",PilotTag.Gang);
+                Check(chart.GetTag("Vex Marlow")==PilotTag.Gang,"switch to Gang tag");
+                chart.SetPilotTag("Vex Marlow",PilotTag.Harmless);
+                Check(chart.GetTag("Vex Marlow")==PilotTag.Harmless && chart.Intel.LowPriority.Contains(nfm.Id),"Harmless tag lowers priority");
+                chart.SetPilotTag("Vex Marlow",PilotTag.Harmless);
+                Check(chart.GetTag("Vex Marlow")==PilotTag.None && chart.Intel.Watches.Count==0 && settings.PilotTags.Count==0,"toggle off Harmless clears tag");
+                // #1 & #2: Pin icon color consistency, dark context menu style, and About dialog content.
+                Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
+                var aboutWin=board.CreateAboutDialog();
+                Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
+                Render(aboutWin,"about");
                 board.Main.Get<Button>("SoundLess").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(settings.SoundJumps==5,"range control applies to settings");
                 board.Main.Get<Button>("DefaultRange").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -972,7 +1136,7 @@ namespace LocalWatch
                     board.Poll(capture);
                     Check(strip.Children.Count==2 && tactical.Chart.Local.Count==2,"two simultaneous local groups");
                     ((Button)strip.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Check(tactical.Chart.Selected==atlas.Find("Amarr") && feed.Items.Count==1,"monitor group selects map and feed");
+                    Check(tactical.Chart.Selected==atlas.Find("Amarr") && board.Main.Get<Button>("SetPlace").Visibility==Visibility.Visible,"monitor group selects map and shows SetPlace");
                     Check(board.Main.Get<TextBox>("Message").Text.StartsWith("Amarr 4 "),"separate systems");
                     tactical.Select(jita,true);
                     Check(board.Main.Get<TextBox>("Message").Text.StartsWith("Amarr 4 "),"map browsing does not redirect copy target");

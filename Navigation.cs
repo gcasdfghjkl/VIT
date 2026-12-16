@@ -74,6 +74,8 @@ namespace LocalWatch
         {
             Chart.Pointed=star=>{pointer=star;ShowRoute(star);};
             Chart.Manual=()=>follow=false;
+            Chart.UmbrellaIslands=config.UmbrellaIslands;
+            Get<Button>("UmbrellaIslands").Click+=delegate{ToggleUmbrellaIslands();};
             Get<CheckBox>("UseBridges").IsChecked=config.UseBridges;
             Get<CheckBox>("UseBridges").Click+=delegate{
                 config.UseBridges=Get<CheckBox>("UseBridges").IsChecked==true;
@@ -117,8 +119,42 @@ namespace LocalWatch
         {
             var center=Map.Find("4-HWWF");
             if(center==null||!center.Plotted)return;
+            Chart.UmbrellaIslands=config.UmbrellaIslands;
             Chart.FitProjection(center);
             MapMode("Projection");Select(center,false);
+        }
+        void ToggleUmbrellaIslands()
+        {
+            config.UmbrellaIslands=Chart.UmbrellaIslands=!Chart.UmbrellaIslands;
+            var center=Map.Find("4-HWWF");
+            if(Chart.Projecting && center!=null){
+                Chart.FitProjection(center);
+                var target=Chart.Selected!=null && Chart.InProjection(Chart.Selected)?Chart.Selected:center;
+                MapMode("Projection");
+                Select(target,false);
+                Write("Hover",Chart.UmbrellaIslands?"DOTLAN 四星域分岛布局 · 已剥离纯高安与波赫文噪点":"以 4-HWWF 为中心距离分层 · 悬停查看三维距离");
+            }else UpdateUmbrellaButton();
+            board.Save();
+        }
+        void UpdateUmbrellaButton()
+        {
+            var btn=Get<Button>("UmbrellaIslands");
+            bool on=Chart.UmbrellaIslands;
+            Get<TextBlock>("UmbrellaLabel").Text=on?"环形分层":"DOTLAN 分岛";
+            btn.Background=UI.Ink(on?"#232329":"#18181C");
+            btn.BorderBrush=UI.Ink(on?"#38BDF8":"#3F3F46");
+            btn.Foreground=UI.Ink(on?"#7DD3FC":"#FAFAFA");
+        }
+        void UpdateDotlanButton()
+        {
+            var btn=Get<Button>("Dotlan");
+            bool on=Chart.Regional && Chart.Dotlan;
+            btn.Visibility=Chart.Regional?Visibility.Visible:Visibility.Collapsed;
+            Get<TextBlock>("DotlanLabel").Text=on?"2D 布局":"DOTLAN";
+            btn.Background=UI.Ink(on?"#232329":"#18181C");
+            btn.BorderBrush=UI.Ink(on?"#38BDF8":"#3F3F46");
+            btn.Foreground=UI.Ink(on?"#7DD3FC":"#FAFAFA");
+            btn.ToolTip=on?"当前为 DOTLAN 布局 · 点击切换 2D 星域布局":"当前为 2D 星域布局 · 点击切换 DOTLAN 布局";
         }
         void PickReach(int radius)
         {
@@ -140,8 +176,8 @@ namespace LocalWatch
             foreach(string name in new[]{"TitanRange","BlopsRange"}){
                 bool active=(name=="TitanRange"?6:8)==config.RangeLy;
                 var button=Get<Button>(name);
-                button.Background=UI.Ink(active?Chart.RangeColor:"#203147");
-                button.Foreground=UI.Ink(active?"#071520":"#CAD7EA");
+                button.Background=UI.Ink(active?Chart.RangeColor:"#18181C");
+                button.Foreground=UI.Ink(active?"#09090B":"#D4D4D8");
             }
             if(on && !config.RangeEnabled)Write("Hover","请先选择集结星系");
             ShowRoute(pointer);Chart.InvalidateVisual();if(persist)board.Save();
@@ -155,8 +191,8 @@ namespace LocalWatch
         void FitMap(Star s)
         {
             Chart.Dotlan=config.Dotlan;
-            Chart.FitRegion(s);MapMode(!Chart.Regional?"All":Chart.Dotlan?"Dotlan":"Fit");
-            Get<Button>("Dotlan").ToolTip=Chart.Dotlan?"DOTLAN 布局 · 少量缺失坐标按相邻星系补位":"按 DOTLAN 的星系位置排列";
+            Chart.FitRegion(s);MapMode(!Chart.Regional?"All":"Fit");
+            UpdateDotlanButton();
         }
         void MapMode(string key)
         {
@@ -170,16 +206,19 @@ namespace LocalWatch
                 Write("OuterCount","●  6–8 ly   "+(Chart.Reach.Count-Chart.InnerCount));
                 Write("EdgeCount","外围一跳   "+Chart.EdgeCount);
                 var legend=Get<TextBlock>("RangeLegend");
-                legend.Text="分层示意";legend.Foreground=UI.Ink("#C7D5EB");legend.ToolTip=tools.ToolTip;
-            }
+                legend.Text=Chart.UmbrellaIslands?"DOTLAN 分岛":"分层示意";
+                legend.Foreground=UI.Ink("#C7D5EB");legend.ToolTip=tools.ToolTip;
+                UpdateUmbrellaButton();
+            }else UpdateDotlanButton();
             if(leaving){
                 SetRange(config.RangeEnabled,false);
                 Write("SystemCount",Map.Stars.Values.Count(n=>n.Region==region && n.Plotted)+" 个星系");
             }
-            foreach(var k in new[]{"All","Nearby","Fit","Dotlan","Projection"}){
+            string activeKey=key=="Dotlan"?"Fit":key;
+            foreach(var k in new[]{"All","Nearby","Fit","Projection"}){
                 var b=Get<Button>(k);
-                b.Background=UI.Ink(k==key?"#57E2BC":"#203147");
-                b.Foreground=UI.Ink(k==key?"#09271F":"#DDE8F5");
+                b.Background=UI.Ink(k==activeKey?"#27272F":"Transparent");
+                b.Foreground=UI.Ink(k==activeKey?"#FAFAFA":"#A1A1AA");
             }
             if(Chart!=null){pointer=null;ShowRoute(null);}
         }
@@ -188,10 +227,11 @@ namespace LocalWatch
             List<Tuple<Star,Star>> links;
             try{links=Routes.Parse(Map,BridgeList());}
             catch(FormatException ex){links=new List<Tuple<Star,Star>>();Write("Hover",ex.Message);}
-            Get<Button>("Bridges").Content="跳桥 "+links.Count+" ▾";
+            Get<Button>("Bridges").ToolTip="跳桥数据源 · "+links.Count+" 条";
             Chart.Links=config.UseBridges?links:new List<Tuple<Star,Star>>();
             Network=new Routes(Map,Chart.Home,Chart.Links);jumps=Network.Distance;
             dirty=true;if(Chart.Selected!=null)Describe(Chart.Selected);
+            RefreshJumpDisplay();
             ShowRoute(pointer);UpdateNearest();Chart.InvalidateVisual();
         }
         Star ClosestReport()

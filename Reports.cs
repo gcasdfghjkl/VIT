@@ -32,8 +32,8 @@ namespace LocalWatch
         {
             CloseDeletion();
             Main.Get<StackPanel>("ZoneManager").Visibility=open?Visibility.Visible:Visibility.Collapsed;
-            Main.Get<Button>("ManageZones").Content=open?"收起选区 ▴":"选区管理 ▾";
-            Main.Get<Button>("ManageZones").Background=UI.Ink(open?"#215146":"#203147");
+            Main.Get<Button>("ManageZones").ToolTip=open?"收起选区管理":"选区管理 · 新增、校准或删除选区";
+            Main.Get<Button>("ManageZones").Background=UI.Ink(open?"#27272F":"Transparent");
             SizeRoster();
             Main.Get<Button>("NoAreas").Visibility=open||AnyZone()?Visibility.Collapsed:Visibility.Visible;
             Main.Get<Grid>("OptionsBar").Visibility=Visibility.Collapsed;
@@ -42,7 +42,8 @@ namespace LocalWatch
         void SetDrawer(bool visible)
         {
             Main.Get<Border>("Drawer").Visibility=visible?Visibility.Visible:Visibility.Collapsed;
-            Main.Get<Button>("LookupTab").Content=visible?"收起查询":"角色查询";
+            Main.Get<Button>("LookupTab").ToolTip=visible?"收起查询":"角色查询";
+            Main.Get<Button>("LookupTab").Background=UI.Ink(visible?"#27272F":"Transparent");
             Main.Get<Grid>("OptionsBar").Visibility=Visibility.Collapsed;
         }
         void SetUpIntel()
@@ -61,6 +62,11 @@ namespace LocalWatch
             Main.Get<Button>("Next").Click+=delegate{Step(1);};
             Main.Get<TextBox>("Message").TextChanged+=delegate{MessageState();};
             Main.Get<Button>("ResetMessage").Click+=delegate{Main.Get<TextBox>("Message").Text=originalMessage;};
+            Main.Get<Button>("SetPlace").Click+=delegate{
+                var target=Areas.FirstOrDefault(a=>a.Zone.Enabled && a.Zone.Id==pinnedArea)??Areas.FirstOrDefault(a=>a.Zone.Enabled)??Areas.FirstOrDefault();
+                if(target!=null)ConfigurePlace(target);
+                else SetZones(true);
+            };
             Main.Get<Button>("CopyAlert").Click+=delegate{CopyReport(false);};
             Main.Get<Button>("CopyNames").Click+=delegate{CopyReport(true);};
             Main.Get<Button>("UseNames").Click+=delegate{
@@ -175,7 +181,7 @@ namespace LocalWatch
                 labels.Children.Add(new TextBlock{Text="屏幕 "+devices+"  ·  本地 "+(report.PopulationConflict?"待核对":report.Population.HasValue?report.Population.ToString():"—"),FontSize=11,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=UI.Ink("#ABC0D4")});
                 content.Children.Add(labels);
                 content.Children.Add(new TextBlock{Text=value,FontSize=failed?13:22,FontWeight=FontWeights.Bold,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,0,9,0),Foreground=UI.Ink(color)});
-                var tile=new Border{Height=45,Background=UI.Ink(active?(hot?"#392533":"#1B343B"):"#19293D"),CornerRadius=new CornerRadius(1),BorderThickness=new Thickness(3,0,0,0),BorderBrush=UI.Ink(active?color:"#283D55"),Child=content};
+                var tile=new Border{Height=45,Background=UI.Ink(active?(hot?"#392533":"#27272F"):"#18181C"),CornerRadius=new CornerRadius(4),BorderThickness=new Thickness(2,0,0,0),BorderBrush=UI.Ink(active?color:"#3F3F46"),Child=content};
                 var button=new Button{Tag=key,Height=45,Padding=new Thickness(0),Background=System.Windows.Media.Brushes.Transparent,Margin=new Thickness(2,0,2,0),Content=tile,
                     ToolTip=key+"  非友善 "+value+"\n"+String.Join("\n",group.Select(a=>a.Label+"  "+a.Locator.Source(a.Zone.Location)+"  "+a.Card.Get<TextBlock>("Info").Text))};
                 button.SizeChanged+=(sender,args)=>tile.Width=Math.Max(1,args.NewSize.Width);
@@ -193,7 +199,7 @@ namespace LocalWatch
                 string sys=area.Locator.Value(place);
                 title.Text=sys==""?"待定位":sys;
                 title.ToolTip=area.Locator.Source(place)+"  "+z.Device+"   "+z.Width+" × "+z.Height+"   ("+z.X+", "+z.Y+")\n"+
-                    (place==null?"点击「星系」配置定位":place.Pilot+" "+area.Locator.Esi.Error+" "+area.Locator.ScreenError);
+                    (place==null?"点击「设星系」配置定位":place.Pilot+" "+area.Locator.Esi.Error+" "+area.Locator.ScreenError);
             }
             var groups=enabled.GroupBy(GroupKey,StringComparer.OrdinalIgnoreCase).ToList();
             choices=groups.Select(g=>g.Key).ToList();
@@ -210,6 +216,12 @@ namespace LocalWatch
             bool waitingForNames=views.Count>1 && current.Members.Any(c=>c.Name==null);
             string titleText=located?selected:selected==""?"未选择区域":selected+" 未定位";
             Main.Get<TextBlock>("SystemName").Text=titleText;
+            var setPlace=Main.Get<Button>("SetPlace");
+            setPlace.Visibility=views.Count>0?Visibility.Visible:Visibility.Collapsed;
+            setPlace.Content=located?"更改星系":"设置星系";
+            setPlace.Background=UI.Ink(located?"#18181C":"#1B2B38");
+            setPlace.BorderBrush=UI.Ink(located?"#3F3F46":"#38BDF8");
+            setPlace.Foreground=UI.Ink(located?"#A1A1AA":"#7DD3FC");
             Main.Get<Button>("Prev").IsEnabled=Main.Get<Button>("Next").IsEnabled=choices.Count>1;
             string hint=views.Count==0?"无图标按本人排除":
                 String.Join("  ",views.Select(a=>"#"+a.Zone.Id+" "+a.Locator.Source(a.Zone.Location)))+
@@ -232,7 +244,7 @@ namespace LocalWatch
             string display=String.Join("|",current.Members.Select(c=>c.Source+c.Label+c.Display));
             if(lastDisplay!=display){Main.Get<ListBox>("Roster").ItemsSource=current.Members;lastDisplay=display;}
             string preview=current.Message;
-            if(preview=="")preview=views.Count==0?"请先框选并启用本地名单":views.Any(a=>a.Failed)?views.First(a=>a.Failed).Card.Get<TextBlock>("Info").Text:!located?"点区域旁的「星系」设置地名":!available?"等待有效名单":waitingForNames?"正在识别名字并跨区去重":current.Incomplete?"等待名单稳定或恢复识别":
+            if(preview=="")preview=views.Count==0?"请先框选并启用本地名单":views.Any(a=>a.Failed)?views.First(a=>a.Failed).Card.Get<TextBlock>("Info").Text:!located?"点击上方「设置星系」配置地名":!available?"等待有效名单":waitingForNames?"正在识别名字并跨区去重":current.Incomplete?"等待名单稳定或恢复识别":
                 current.Members.Count==0?"当前无需预警":"等待识别至少一个角色名";
             var editor=Main.Get<TextBox>("Message");
             editor.IsReadOnly=current.Message=="" || !Fresh();

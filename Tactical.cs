@@ -34,6 +34,24 @@ namespace LocalWatch
         readonly List<Battle> battles=new List<Battle>();
         readonly Dictionary<long,string> ships=new Dictionary<long,string>();
         readonly HashSet<long> seen=new HashSet<long>();
+        readonly HashSet<string> announcedSafe=new HashSet<string>();
+        static readonly string[][] KbGroups={
+            new[]{"静寂谷","特布特","对舞之域"},
+            new[]{"血脉","特纳","维纳尔"},
+            new[]{"斐德","德克廉","黑渊"}
+        };
+        static readonly string[] KbGroupTitles={
+            "静寂谷 · 特布特 · 对舞之域",
+            "血脉 · 特纳 · 维纳尔",
+            "斐德 · 德克廉 · 黑渊"
+        };
+        const int OuterBurstThreshold=5;
+        const int OuterRefreshSeconds=30;
+        const int KillDotMinutes=2;
+        int kbTab;
+        readonly bool[] kbUnread=new bool[3];
+        readonly DateTime[] kbBurstAt=new DateTime[3];
+        DateTime nextOuterPaint,nextOuterResolve;
         readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
         readonly DispatcherTimer logTimer=new DispatcherTimer();
         readonly CancellationTokenSource lifetime=new CancellationTokenSource();
@@ -61,12 +79,19 @@ namespace LocalWatch
             Chart.Chosen=s=>Select(s,false);
             Chart.PilotChosen=OpenPilot;
             Chart.Marked.UnionWith(config.MarkedDroppers);
+            foreach(var kv in config.PilotTags){
+                PilotTag parsed;
+                if(Enum.TryParse(kv.Value,true,out parsed) && parsed!=PilotTag.None)Chart.PilotTags[kv.Key]=parsed;
+            }
+            foreach(string d in config.MarkedDroppers)if(!Chart.PilotTags.ContainsKey(d))Chart.PilotTags[d]=PilotTag.Dropper;
             Chart.ToggleDropper=ToggleDropper;
+            Chart.SetPilotTag=SetPilotTag;
             verifyWatches=interactive;
             if(interactive)LoadPersonal(PersonalPath);
             SetupNavigation();
             Chart.Hover=t=>Write("Hover",t);
             log=new LogBook(Map);
+            SetupScreenLog();
             folder=String.IsNullOrEmpty(config.LogPath)?LogBook.DefaultPath:config.LogPath;
             Get<Button>("Plus").Click+=delegate{follow=false;Chart.Scale(1.25);};
             Get<Button>("Minus").Click+=delegate{follow=false;Chart.Scale(1/1.25);};
@@ -81,7 +106,7 @@ namespace LocalWatch
             Get<Button>("Origin").Click+=delegate{
                 var anchor=Get<Button>("Origin");
                 var menu=new ContextMenu{PlacementTarget=anchor,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,
-                    Background=UI.Ink("#14243A"),BorderBrush=UI.Ink("#354D65"),Foreground=UI.Ink("#DDE8F5")};
+                    Background=UI.Ink("#18181C"),BorderBrush=UI.Ink("#3F3F46"),Foreground=UI.Ink("#DDE8F5")};
                 foreach(var location in sources)
                 {
                     var choice=location;
@@ -97,11 +122,14 @@ namespace LocalWatch
                 if(feed!=null){feed.Cancel();Get<Button>("Pause").IsEnabled=false;}
                 else StartFeed();
             };
-            Get<Button>("Fit").Click+=delegate{RegionMode(false);};
-            Get<Button>("Dotlan").Click+=delegate{RegionMode(true);};
+            Get<Button>("Fit").Click+=delegate{RegionMode(config.Dotlan);};
+            Get<Button>("Dotlan").Click+=delegate{RegionMode(!Chart.Regional?true:!config.Dotlan);};
+            Get<Button>("KbTabCore").Click+=delegate{SelectKbTab(0);};
+            Get<Button>("KbTabNorth").Click+=delegate{SelectKbTab(1);};
+            Get<Button>("KbTabWest").Click+=delegate{SelectKbTab(2);};
             Get<Button>("Region").Click+=delegate{
                 var menu=new ContextMenu{PlacementTarget=Get<Button>("Region"),Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,
-                    Background=UI.Ink("#14243A"),BorderBrush=UI.Ink("#354D65"),Foreground=UI.Ink("#DDE8F5"),MaxHeight=575};
+                    Background=UI.Ink("#18181C"),BorderBrush=UI.Ink("#3F3F46"),Foreground=UI.Ink("#DDE8F5"),MaxHeight=575};
                 foreach(var group in Map.Stars.Values.Where(a=>a.Plotted).GroupBy(a=>a.Region).OrderBy(a=>a.Key)){
                     var first=group.First();
                     var item=new MenuItem{Header=group.Key,IsChecked=group.Key==region,Padding=new Thickness(6,4,6,4)};
@@ -118,8 +146,8 @@ namespace LocalWatch
                 Get<ScrollViewer>("History").Visibility=Get<Button>("ClearLog").Visibility=history?Visibility.Visible:Visibility.Collapsed;
                 foreach(string key in new[]{"Intelligence","Records"}){
                     bool active=history==(key=="Records");
-                    Get<Button>(key).Background=UI.Ink(active?"#1B393A":"#101C2B");
-                    Get<Button>(key).Foreground=UI.Ink(active?"#6BE8C5":"#95AAC4");
+                    Get<Button>(key).Background=UI.Ink(active?"#27272F":"Transparent");
+                    Get<Button>(key).Foreground=UI.Ink(active?"#FAFAFA":"#A1A1AA");
                 }
             };
             Get<Button>("Records").Click+=delegate{showLog(true);};
@@ -138,12 +166,12 @@ namespace LocalWatch
             kb.MouseLeave+=delegate{dirty=true;};
             kb.SelectionChanged+=delegate{
                 var row=kb.SelectedItem as KillRow;Star s;
-                if(row!=null && Map.Stars.TryGetValue(row.Kill.SystemId,out s) && s.Region==region)Select(s,false);
+                if(row!=null && Map.Stars.TryGetValue(row.Kill.SystemId,out s))Select(s,s.Region!=region);
             };
             kb.AddHandler(Button.ClickEvent,new RoutedEventHandler((s,e)=>{
                 var button=e.OriginalSource as Button;
                 var row=button==null?null:button.DataContext as KillRow;
-                if(row!=null && InRegion(row.Kill))Open(row.Kill.Link);
+                if(row!=null)Open(row.Kill.Link);
             }));
             Get<ListBox>("ChannelLog").SelectionChanged+=delegate{
                 var entry=Get<ListBox>("ChannelLog").SelectedItem as Signal;
@@ -159,13 +187,14 @@ namespace LocalWatch
             logTimer.Interval=TimeSpan.FromMilliseconds(config.PollMs);
             logTimer.Tick+=delegate{Reload();};
             timer.Tick+=delegate{
+                PollScreen();
                 UpdateClock();
                 tick++;if(tick%300==0)SyncBridges();
                 if(tick%15==0 && !reading)ChooseHome(log.Positions,false);
                 if(reports.Count!=0){UpdateOverlay();if(filter)RefreshMessages();}
                 board.CheckChannelAudio();
                 Chart.ExpireKills(DateTime.UtcNow);
-                if(dirty || tick%12==0)PaintFeed();
+                if(dirty || tick%5==0)PaintFeed();
                 ResolveShips();
             };
             Window.ContentRendered+=OnReady;
@@ -180,12 +209,12 @@ namespace LocalWatch
         void ChooseChannel()
         {
             var prompt=new Window{Title="频道预警规则",Width=560,Height=550,Owner=Window,WindowStartupLocation=WindowStartupLocation.CenterOwner,
-                ResizeMode=ResizeMode.NoResize,Resources=Window.Resources,Background=UI.Ink("#101C2B"),Foreground=UI.Ink("#E1EAF8"),FontFamily=Window.FontFamily};
+                ResizeMode=ResizeMode.NoResize,Resources=Window.Resources,Background=UI.Ink("#18181C"),Foreground=UI.Ink("#E1EAF8"),FontFamily=Window.FontFamily};
             var panel=new StackPanel{Margin=new Thickness(22,16,22,12)};
             Func<string,string,string,TextBox> field=(caption,value,hint)=>{
                 panel.Children.Add(new TextBlock{Text=caption,FontSize=15,FontWeight=FontWeights.SemiBold});
                 var input=new TextBox{Text=value,Padding=new Thickness(8,6,8,6),Margin=new Thickness(0,6,0,5),
-                    Background=UI.Ink("#081525"),Foreground=UI.Ink("#F1F8FF"),CaretBrush=UI.Ink("#80E5CD"),BorderBrush=UI.Ink("#36546B"),MaxLength=280};
+                    Background=UI.Ink("#0D0D10"),Foreground=UI.Ink("#F1F8FF"),CaretBrush=UI.Ink("#7DD3FC"),BorderBrush=UI.Ink("#3F3F46"),MaxLength=280};
                 panel.Children.Add(input);
                 panel.Children.Add(new TextBlock{Text=hint,Foreground=UI.Ink("#9BB5CD"),FontSize=12,Margin=new Thickness(0,0,0,15)});
                 return input;
@@ -198,8 +227,8 @@ namespace LocalWatch
             Func<string,int,TextBox> timing=(title,value)=>{
                 var col=new StackPanel{Margin=new Thickness(0,0,8,0)};
                 col.Children.Add(new TextBlock{Text=title,FontSize=12});
-                var box=new TextBox{Text=value.ToString(),MaxLength=4,Foreground=UI.Ink("#F1F8FF"),Background=UI.Ink("#070F1B"),
-                    BorderBrush=UI.Ink("#36546B"),CaretBrush=Brushes.White,Padding=new Thickness(7,6,7,6),Margin=new Thickness(0,5,0,0)};
+                var box=new TextBox{Text=value.ToString(),MaxLength=4,Foreground=UI.Ink("#F1F8FF"),Background=UI.Ink("#0D0D10"),
+                    BorderBrush=UI.Ink("#3F3F46"),CaretBrush=Brushes.White,Padding=new Thickness(7,6,7,6),Margin=new Thickness(0,5,0,0)};
                 col.Children.Add(box);timings.Children.Add(col);return box;
             };
             var poll=timing("日志检查 · 毫秒",config.PollMs);
@@ -213,7 +242,7 @@ namespace LocalWatch
             var motion=new CheckBox{Content="同名角色在相邻星系连续被报告时显示移动轨迹",IsChecked=config.TrackReports};
             panel.Children.Add(motion);
             var row=new DockPanel{Margin=new Thickness(0,20,0,0)};
-            var save=new Button{Content="保存并应用",IsDefault=true,Background=UI.Ink("#236553"),Padding=new Thickness(14,0,14,0)};
+            var save=new Button{Content="保存并应用",IsDefault=true,Background=UI.Ink("#075985"),Padding=new Thickness(14,0,14,0)};
             DockPanel.SetDock(save,Dock.Right);row.Children.Add(save);
             var cancel=new Button{Content="取消",IsCancel=true,Margin=new Thickness(0,0,10,0)};
             DockPanel.SetDock(cancel,Dock.Right);row.Children.Add(cancel);
@@ -248,14 +277,33 @@ namespace LocalWatch
             int version=settingsRevision;
             var path=folder;var channel=config.EffectiveChannels();var words=config.IntelWords;
             try{
-                await Task.Run(()=>log.Update(path,channel,words));
+                var frame=screenFrame;
+                bool colorEnabled=config.LogZone!=null && config.LogZone.Enabled;
+                var marked=frame==null?null:config.MarkedDroppers.Concat(config.PilotTags.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                await Task.Run(()=>log.Update(path,channel,words,frame,marked,colorEnabled));
                 if(closed || version!=settingsRevision)return;
+                if(frame!=null && frame==screenFrame)ScreenState(frame.Rows.Count==0?"未见彩色链接":log.MatchedRows==0?"等待匹配日志":"已匹配 "+log.MatchedRows+" 行");
                 if(!Object.ReferenceEquals(reports,log.Intel) || logStatus!=log.Status){
                     ChooseHome(log.Positions,false);ShowLog(log.Events,log.Status,log.Intel);
                 }
             }
             catch(Exception e){Write("Logs","日志读取失败");Get<TextBlock>("Logs").ToolTip=e.Message;}
             finally{reading=false;if(version!=settingsRevision && !closed)Reload();}
+        }
+        void StampJump(Signal s)
+        {
+            int d;
+            s.Jumps=(s.At!=null && jumps.TryGetValue(s.At.Id,out d))?d:-1;
+        }
+        internal void RefreshJumpDisplay()
+        {
+            foreach(var s in reports)StampJump(s);
+            foreach(var s in messages)StampJump(s);
+            foreach(var s in Chart.Intel.Bubbles)StampJump(s);
+            foreach(var s in Chart.Intel.ActiveReports.Values)StampJump(s);
+            foreach(var s in Chart.Intel.MissingReports.Values)StampJump(s);
+            foreach(var s in Chart.Intel.SafeConfirmed.Values)StampJump(s);
+            RefreshMessages();
         }
         internal void ShowLog(List<Signal> entries,string status,List<Signal> alerts=null)
         {
@@ -271,56 +319,112 @@ namespace LocalWatch
             Get<Button>("Extra").ToolTip="频道关键词  "+(channels==""?"本地":channels)+"\n气泡停留 "+config.BubbleSeconds+" 秒";
             Get<Button>("Filter").Content=filter?"全部发言":"只看情报";
             var now=DateTime.UtcNow;
+            var latestDanger=reports.Where(c=>c.At!=null && c.Kind=="危险" && c.Time<=now)
+                .GroupBy(c=>c.At).ToDictionary(g=>g.Key,g=>g.Max(c=>c.Time));
             var cleared=reports.Where(c=>c.At!=null && c.Kind=="安全" && c.Time<=now)
                 .GroupBy(c=>c.At).ToDictionary(g=>g.Key,g=>g.Max(c=>c.Time));
-            var rows=(filter?reports.Where(e=>e.Time<=now && (now-e.Time).TotalSeconds<
-                (e.Kind=="安全"?Math.Min(12,config.BubbleSeconds):config.RiskSeconds) &&
-                (e.Kind=="安全" || e.At==null || !cleared.ContainsKey(e.At) || cleared[e.At]<=e.Time))
-                :messages).Take(150).ToArray();
+            var sourceRows=(filter?reports.Where(e=>{
+                if(e.Time>now)return false;
+                double age=(now-e.Time).TotalSeconds;
+                if(e.Kind=="安全"){
+                    if(e.At!=null && latestDanger.ContainsKey(e.At) && latestDanger[e.At]>e.Time)return false;
+                    return age<IntelFrame.ClearDelaySeconds+Math.Min(12,config.BubbleSeconds);
+                }
+                return age<config.RiskSeconds && (e.At==null || !cleared.ContainsKey(e.At) || cleared[e.At]<=e.Time);
+            }):messages).Take(150).ToArray();
+            var rows=sourceRows.Select(e=>{
+                var view=e;
+                if(e.Kind=="安全" && e.At!=null && e.Time<=now){
+                    double age=(now-e.Time).TotalSeconds;
+                    if(!latestDanger.ContainsKey(e.At) || latestDanger[e.At]<=e.Time){
+                        view=e.Clone();
+                        if(age<IntelFrame.ClearDelaySeconds){view.Kind="去向不明";view.Summary="去向不明";}
+                        else{view.Kind="安全";view.Summary="星系安全";}
+                    }
+                }
+                StampJump(view);
+                return view;
+            }).ToArray();
             if(filter && logStatus.Contains("条报告"))Write("Logs","近期报告  "+rows.Length+" 条");
             var list=Get<ListBox>("ChannelLog");
-            if(!list.Items.Cast<Signal>().SequenceEqual(rows))list.ItemsSource=rows;
+            bool same=list.Items.Count==rows.Length && list.Items.Cast<Signal>().Zip(rows,(a,b)=>a.BubbleKey==b.BubbleKey && a.Kind==b.Kind && a.Summary==b.Summary && a.Jumps==b.Jumps).All(x=>x);
+            if(!same)list.ItemsSource=rows;
             var empty=Get<TextBlock>("NoLog");
             empty.Visibility=rows.Length==0?Visibility.Visible:Visibility.Collapsed;
             empty.Text=filter?"等待预警 · 点击「预警规则」选择频道":"等待频道日志 · 请选择 Chatlogs 文件夹";
         }
         void ToggleDropper(string name)
         {
+            SetPilotTag(name,PilotTag.Dropper);
+        }
+        internal void SetPilotTag(string name,PilotTag tag)
+        {
             if(String.IsNullOrWhiteSpace(name))return;
-            bool added=Chart.Marked.Add(name);
-            if(!added)Chart.Marked.Remove(name);
+            var current=Chart.GetTag(name);
+            var next=current==tag?PilotTag.None:tag;
+            if(next==PilotTag.None){
+                Chart.PilotTags.Remove(name);
+                Chart.Marked.Remove(name);
+                config.PilotTags.Remove(name);
+            }else{
+                Chart.PilotTags[name]=next;
+                config.PilotTags[name]=next.ToString();
+                if(next==PilotTag.Dropper)Chart.Marked.Add(name);
+                else Chart.Marked.Remove(name);
+            }
             config.MarkedDroppers=Chart.Marked.OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToList();
             board.Save();UpdateOverlay();Chart.InvalidateVisual();
-            Write("Hover",(added?"已标记为投子号 · ":"已取消手动标记 · ")+name);
+            Write("Hover",(next==PilotTag.None?"已取消 "+StarChart.TagName(tag)+" 标记 · ":"已标记为 "+StarChart.TagName(next)+" · ")+name);
         }
         void OpenWatches()
         {
-            var menu=new ContextMenu{PlacementTarget=Get<Button>("Watchlist"),Background=UI.Ink("#14243A"),Foreground=UI.Ink("#F1D4ED")};
+            var menu=new ContextMenu{PlacementTarget=Get<Button>("Watchlist"),Background=UI.Ink("#18181C"),BorderBrush=UI.Ink("#3F3F46"),Foreground=UI.Ink("#FAFAFA")};
             foreach(var w in Chart.Intel.Watches){
                 var item=new MenuItem{Header=w.Detail+"    剩余 "+Math.Max(0,(int)(w.Until-DateTime.UtcNow).TotalSeconds)+" 秒",
                     ToolTip=w.Evidence.Explanation,Padding=new Thickness(8,5,8,5)};
                 item.Click+=delegate{Select(w.Latest.At,true);};menu.Items.Add(item);
             }
-            if(Chart.Marked.Count>0){
+            if(Chart.PilotTags.Count>0){
                 if(menu.Items.Count>0)menu.Items.Add(new Separator());
-                var list=new MenuItem{Header="管理手标投子号 · "+Chart.Marked.Count};
-                foreach(string name in config.MarkedDroppers){
-                    var remove=new MenuItem{Header="取消标记    "+name};
-                    remove.Click+=delegate{if(Chart.Marked.Contains(name))ToggleDropper(name);};
+                var list=new MenuItem{Header="管理角色标记 · "+Chart.PilotTags.Count};
+                foreach(var pair in Chart.PilotTags.OrderBy(kv=>kv.Value).ThenBy(kv=>kv.Key,StringComparer.OrdinalIgnoreCase)){
+                    string pilot=pair.Key;
+                    PilotTag tag=pair.Value;
+                    var remove=new MenuItem{Header="["+StarChart.TagName(tag)+"]  取消标记    "+pilot};
+                    remove.Click+=delegate{if(Chart.GetTag(pilot)==tag)SetPilotTag(pilot,tag);};
                     list.Items.Add(remove);
                 }
                 menu.Items.Add(list);
             }
             if(menu.Items.Count>0)menu.IsOpen=true;
         }
-        void UpdateOverlay()
+        internal void UpdateOverlay(DateTime? clockOverride=null,long? soundNowMs=null)
         {
+            var now=clockOverride??DateTime.UtcNow;
             var previous=Chart.Risk;
-            Chart.SetIntel(IntelFrame.Build(reports,DateTime.UtcNow,config.BubbleSeconds,config.TrackReports,config.RiskSeconds,config.WatchSeconds,Chart.Marked),config.BubbleSeconds);
+            var frame=IntelFrame.Build(reports,now,config.BubbleSeconds,config.TrackReports,config.RiskSeconds,config.WatchSeconds,Chart.Marked,Chart.PilotTags);
+            foreach(var s in frame.Bubbles)StampJump(s);
+            foreach(var s in frame.ActiveReports.Values)StampJump(s);
+            foreach(var s in frame.MissingReports.Values)StampJump(s);
+            foreach(var s in frame.SafeConfirmed.Values)StampJump(s);
+            Chart.SetIntel(frame,config.BubbleSeconds);
+            // #12: Play all-clear sound once when a system transitions from "去向不明" to "星系安全" after 3 minutes quiet.
+            foreach(var kv in frame.SafeConfirmed){
+                var safe=kv.Value;
+                string key=kv.Key+"|"+safe.SafeAt.Ticks;
+                if(announcedSafe.Contains(key))continue;
+                double sinceSafe=(now-safe.SafeAt).TotalSeconds;
+                if(sinceSafe>15){announcedSafe.Add(key);continue;}
+                int h;
+                if(config.ChannelSound && jumps.TryGetValue(kv.Key,out h) && config.RangeTone(h)>0){
+                    if(board.NotifyAllClear(safe.At.Name,h,soundNowMs))announcedSafe.Add(key);
+                }else announcedSafe.Add(key);
+            }
+            if(announcedSafe.Count>200)announcedSafe.Clear();
             var tracked=Chart.Intel.Watches;
             ApplyChecks(tracked);
-            var b=Get<Button>("Watchlist");b.Visibility=tracked.Count==0&&Chart.Marked.Count==0?Visibility.Collapsed:Visibility.Visible;
-            b.Content="隐投关注 "+tracked.Count+" · 确认 "+tracked.Count(w=>w.Blops>0)+(Chart.Marked.Count>0?" · 手标 "+Chart.Marked.Count:"")+"  ▴";
+            var b=Get<Button>("Watchlist");b.Visibility=tracked.Count==0&&Chart.PilotTags.Count==0?Visibility.Collapsed:Visibility.Visible;
+            b.Content="隐投关注 "+tracked.Count+" · 确认 "+tracked.Count(w=>w.Blops>0)+(Chart.PilotTags.Count>0?" · 标记 "+Chart.PilotTags.Count:"")+"  ▴";
             b.ToolTip=String.Join("\n",tracked.Take(8).Select(w=>w.Detail));
             if(verifyWatches && !checking && tracked.Any(w=>NeedsCheck(w.Name)))VerifyNext();
             if(!previous.SetEquals(Chart.Risk)){UpdateNearest();ShowRoute(pointer);}
@@ -394,14 +498,56 @@ namespace LocalWatch
             else Write("Hover",Chart.Projecting?"以 4-HWWF 为中心分层 · 悬停查看三维距离":config.Dotlan && Chart.Regional && !Chart.Dotlan?"此星域缺少 DOTLAN 数据，已使用 2D":"滚轮缩放    拖动平移    点击星系查看");
             Chart.InvalidateVisual();if(changed)PaintFeed(true);
         }
+        int KbGroupOf(Battle b)
+        {
+            Star s;
+            if(!Map.Stars.TryGetValue(b.SystemId,out s))return -1;
+            for(int g=0;g<KbGroups.Length;g++)
+                if(KbGroups[g].Contains(s.Region))return g;
+            return -1;
+        }
+        internal void SelectKbTab(int index)
+        {
+            kbTab=Math.Max(0,Math.Min(2,index));
+            kbUnread[kbTab]=false;
+            UpdateKbTabs();
+            nextOuterPaint=DateTime.MinValue;
+            PaintFeed(true);
+            ResolveShips();
+        }
+        void UpdateKbTabs()
+        {
+            string[] names={"KbTabCore","KbTabNorth","KbTabWest"};
+            for(int i=0;i<names.Length;i++){
+                var btn=Get<Button>(names[i]);
+                bool active=i==kbTab;
+                btn.Background=UI.Ink(active?"#27272F":"Transparent");
+                btn.Foreground=UI.Ink(active?"#FAFAFA":"#A1A1AA");
+            }
+            Get<System.Windows.Shapes.Ellipse>("KbDotNorth").Visibility=kbUnread[1]?Visibility.Visible:Visibility.Collapsed;
+            Get<System.Windows.Shapes.Ellipse>("KbDotWest").Visibility=kbUnread[2]?Visibility.Visible:Visibility.Collapsed;
+        }
         internal void Add(Battle battle)
         {
             if(!seen.Add(battle.Id))return;
-            battle.Ship=battle.ShipId==60244?"CONCORD Rogue Analysis Beacon":battle.ShipId==92183?"CONCORD-Carrier Rogue Analysis Beacon":Ships.Name(battle.ShipId)??battle.Ship;
+            battle.Ship=battle.ShipId==60244?"统合部流氓分析信标":battle.ShipId==92183?"统合部旗舰流氓分析信标":Ships.Name(battle.ShipId)??Ships.Translate(battle.Ship);
             battles.Insert(0,battle);
             if(battles.Count>1200)battles.RemoveAt(battles.Count-1);
             if(seen.Count>18000){seen.Clear();foreach(var k in battles)seen.Add(k.Id);}
-            dirty=true;
+            int grp=KbGroupOf(battle);
+            if(grp>0){
+                if(kbTab!=grp){kbUnread[grp]=true;UpdateKbTabs();}
+                // Outer region groups: silent unless a burst of PvP KMs arrives within 2 minutes.
+                var now=DateTime.UtcNow;
+                if(!battle.Npc && battle.ShipId!=60244 && battle.ShipId!=92183 && battle.Time>=now.AddMinutes(-2)){
+                    int burst=battles.Count(b=>KbGroupOf(b)==grp && !b.Npc && b.ShipId!=60244 && b.ShipId!=92183 && b.Time>=now.AddMinutes(-2) && b.Time<=now.AddMinutes(1));
+                    if(burst>=OuterBurstThreshold && (now-kbBurstAt[grp]).TotalSeconds>=60){
+                        kbBurstAt[grp]=now;
+                        board.NotifyKillBurst(KbGroupTitles[grp],burst);
+                    }
+                }
+            }
+            if(grp==0 || kbTab==grp || InRegion(battle))dirty=true;
         }
         void SetStatus(string message)
         {
@@ -426,55 +572,80 @@ namespace LocalWatch
         }
         async void ResolveShips()
         {
-            if(resolving || feed==null || DateTime.UtcNow<nextResolve)return;
-            var ids=battles.Where(InRegion).SelectMany(b=>new[]{String.IsNullOrEmpty(b.Ship)?b.ShipId:0,b.AllianceId}).Where(id=>id>0 && !ships.ContainsKey(id)).Distinct().Take(80).ToArray();
+            var now=DateTime.UtcNow;
+            if(resolving || feed==null || now<nextResolve)return;
+            if(kbTab>0 && now<nextOuterResolve)return;
+            var ids=battles.Where(InKbTab).SelectMany(b=>new[]{String.IsNullOrEmpty(b.Ship)?b.ShipId:0,b.AllianceId}).Where(id=>id>0 && !ships.ContainsKey(id)).Distinct().Take(80).ToArray();
             if(ids.Length==0)return;
-            resolving=true;nextResolve=DateTime.UtcNow.AddSeconds(6);
+            resolving=true;nextResolve=now.AddSeconds(kbTab>0?OuterRefreshSeconds:6);
+            if(kbTab>0)nextOuterResolve=now.AddSeconds(OuterRefreshSeconds);
             try{
                 var result=await Feed.ShipNames(ids,lifetime.Token);
                 if(result.Count==0){nextResolve=DateTime.UtcNow.AddMinutes(1);return;}
-                foreach(long id in ids)ships[id]=result.ContainsKey(id)?result[id]:"Type "+id;
+                foreach(long id in ids)ships[id]=result.ContainsKey(id)?Ships.Translate(result[id]):"Type "+id;
                 dirty=true;
             }catch{nextResolve=DateTime.UtcNow.AddMinutes(1);}
             finally{resolving=false;}
         }
+        bool InKbTab(Battle b){return KbGroupOf(b)==kbTab;}
         bool InRegion(Battle b)
         {
             Star system;
             return region!=null && Map.Stars.TryGetValue(b.SystemId,out system) && system.Region==region;
         }
+        bool OnCurrentMap(Battle b)
+        {
+            Star system;
+            if(!Map.Stars.TryGetValue(b.SystemId,out system))return false;
+            if(Chart.Projecting)return Chart.InProjection(system);
+            return InKbTab(b) || (region!=null && system.Region==region);
+        }
         internal void PaintFeed(bool force=false)
         {
-            dirty=false;
+            var now=DateTime.UtcNow;
             bool onlyPvp=Get<CheckBox>("Pvp").IsChecked==true;
-            var filtered=battles.Where(InRegion).Where(b=>!onlyPvp || !b.Npc).ToList();
-            var mapped=filtered.Where(b=>b.ShipId!=60244 && b.ShipId!=92183).ToList();
-            Chart.Hits=mapped.Where(b=>b.Time>=DateTime.UtcNow.AddMinutes(-30) && b.Time<=DateTime.UtcNow.AddMinutes(1))
+            // #7: Map kill red dots retained for 2 minutes (shortened from 30 minutes).
+            var mapKills=battles.Where(OnCurrentMap).Where(b=>!onlyPvp || !b.Npc)
+                .Where(b=>b.ShipId!=60244 && b.ShipId!=92183).ToList();
+            Chart.Hits=mapKills.Where(b=>b.Time>=now.AddMinutes(-KillDotMinutes) && b.Time<=now.AddMinutes(1))
               .GroupBy(b=>b.SystemId).ToDictionary(g=>g.Key,g=>g.Count());
             ShowRoute(pointer);
-            Chart.Newest=mapped.Where(b=>Chart.Hits.ContainsKey(b.SystemId) && b.Time>=DateTime.UtcNow.AddMinutes(-30)).Take(3).Select(b=>b.SystemId).ToArray();
-            var list=new List<KillRow>();
-            var losses=new List<Signal>();var now=DateTime.UtcNow;
-            foreach(var k in filtered){
-                Star s;Map.Stars.TryGetValue(k.SystemId,out s);
-                int dist;if(!jumps.TryGetValue(k.SystemId,out dist))dist=-1;
+            Chart.Newest=mapKills.Where(b=>Chart.Hits.ContainsKey(b.SystemId) && b.Time>=now.AddMinutes(-KillDotMinutes)).Take(3).Select(b=>b.SystemId).ToArray();
+            var losses=new List<Signal>();
+            foreach(var k in mapKills){
+                Star s;if(!Map.Stars.TryGetValue(k.SystemId,out s))continue;
                 string type,alliance;
-                if(!ships.TryGetValue(k.ShipId,out type))type=k.Ship??"Type "+k.ShipId;
+                if(!ships.TryGetValue(k.ShipId,out type))type=Ships.Translate(k.Ship??"Type "+k.ShipId);
                 if(!ships.TryGetValue(k.AllianceId,out alliance))alliance=k.Alliance??(k.AllianceId>0?"…":"—");
-                if(k.ShipId!=60244 && k.ShipId!=92183 && k.Time<=now && k.Time>now.AddSeconds(-config.BubbleSeconds) && !losses.Any(x=>x.At==s))
-                    losses.Add(new Signal{At=s,Time=k.Time,KillKey="kb/"+k.Id,Kind="击毁",Hull=type,Summary=type+" · "+alliance,Text=type});
-                list.Add(new KillRow{Kill=k,Place=s.Name,Type=type,Alliance=alliance,
-                    Details=s.Name+" · "+alliance+" · "+type+"   "+Ships.Description(k.ShipId)+"\n"+DisplayTime.Both(k.Time)+" · "+k.Amount+" ISK · "+k.Attackers+" 攻击者"+(dist<0?"":" · "+dist+" 跳")+(k.Npc?" · NPC":"")});
-                if(list.Count>=200)break;
+                if(k.Time<=now && k.Time>now.AddSeconds(-config.BubbleSeconds) && !losses.Any(x=>x.At==s)){
+                    var sig=new Signal{At=s,Time=k.Time,KillKey="kb/"+k.Id,Kind="击毁",Hull=type,Summary=type+" · "+alliance,Text=type};
+                    StampJump(sig);
+                    losses.Add(sig);
+                }
             }
             Chart.SetKills(losses,config.BubbleSeconds);
+            if(!force && kbTab>0 && now<nextOuterPaint){dirty=false;return;}
+            dirty=false;
+            if(kbTab>0)nextOuterPaint=now.AddSeconds(OuterRefreshSeconds);
+            var filtered=battles.Where(InKbTab).Where(b=>!onlyPvp || !b.Npc).ToList();
+            var list=new List<KillRow>();
+            foreach(var k in filtered){
+                Star s;if(!Map.Stars.TryGetValue(k.SystemId,out s))continue;
+                int dist;if(!jumps.TryGetValue(k.SystemId,out dist))dist=-1;
+                string type,alliance;
+                if(!ships.TryGetValue(k.ShipId,out type))type=Ships.Translate(k.Ship??"Type "+k.ShipId);
+                if(!ships.TryGetValue(k.AllianceId,out alliance))alliance=k.Alliance??(k.AllianceId>0?"…":"—");
+                list.Add(new KillRow{Kill=k,Place=s.Name,Type=type,Alliance=alliance,
+                    Details=s.Name+" ("+s.Region+") · "+alliance+" · "+type+"   "+Ships.Description(k.ShipId)+"\n"+DisplayTime.Both(k.Time)+" · "+k.Amount+" ISK · "+k.Attackers+" 攻击者"+(dist<0?"":" · "+dist+" 跳")+(k.Npc?" · NPC":"")});
+                if(list.Count>=200)break;
+            }
             var box=Get<ListBox>("Battles");
             if(force || !box.IsMouseOver || list.Count==0){box.SelectedIndex=-1;box.ItemsSource=list;}
             Write("Count",list.Count+" 条");
-            Write("FeedRegion",region==null?"未选择星域":"仅限  "+region);
+            Write("FeedRegion",KbGroupTitles[kbTab]+(kbTab>0?" · 低频":""));
             var empty=Get<TextBlock>("NoKills");
             empty.Visibility=list.Count==0?Visibility.Visible:Visibility.Collapsed;
-            empty.Text=region==null?"请先选择星域":"此星域暂无战报";
+            empty.Text=KbGroupTitles[kbTab]+" 暂无战报";
         }
     }
 }

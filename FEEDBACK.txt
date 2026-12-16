@@ -1,4 +1,4 @@
-Vale Intel Tool (VIT)    1.0.0-beta.1    测试反馈
+Vale Intel Tool (VIT)    2.4.1-beta.3    测试反馈
 
 问题概述
 发生时间与时区

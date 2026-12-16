@@ -37,9 +37,12 @@ namespace LocalWatch
         }
     }
 
+    public enum PilotTag { None = 0, Dropper = 1, Solo = 2, Gang = 3, Harmless = 4 }
+
     public class Settings
     {
         public List<Zone> Zones = new List<Zone>();
+        public Zone LogZone;
         public int Version = 3;
         public const int DefaultVolume = 30;
         public int NextId() { return Zones.Select(z=>z.Id).DefaultIfEmpty(0).Max()+1; }
@@ -48,11 +51,12 @@ namespace LocalWatch
         public int BubbleSeconds=75,RiskSeconds=150,WatchSeconds=600,PollMs=500;
         public bool TrackReports=true;
         public List<string> MarkedDroppers=new List<string>();
+        public Dictionary<string,string> PilotTags=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         public string ChannelKeys=null;
         public string EffectiveChannels(){return ChannelKeys??(String.IsNullOrWhiteSpace(IntelChannel)?"wc.Vale":IntelChannel);}
         public bool RedOnly;
         public bool AutoMonitor=true,LocalTime=true;
-        public bool UseBridges,Dotlan,RangeEnabled;
+        public bool UseBridges,Dotlan,RangeEnabled,UmbrellaIslands;
         public int RangeLy=6;
         public string Bridges="",Rally="",EsiBridges="";
         public Place BridgePilot=new Place();
@@ -90,8 +94,20 @@ namespace LocalWatch
             var s=codec.ConvertToType<Settings>(fields);
             s.MarkedDroppers=(s.MarkedDroppers??new List<string>()).Where(n=>!String.IsNullOrWhiteSpace(n)&&n.Length<=37)
                 .Select(n=>n.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var normalizedTags=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            if(s.PilotTags!=null){
+                foreach(var kv in s.PilotTags){
+                    PilotTag parsed;
+                    if(!String.IsNullOrWhiteSpace(kv.Key) && kv.Key.Trim().Length<=37 && Enum.TryParse(kv.Value,true,out parsed) && parsed!=PilotTag.None)
+                        normalizedTags[kv.Key.Trim()]=parsed.ToString();
+                }
+            }
+            foreach(var d in s.MarkedDroppers)if(!normalizedTags.ContainsKey(d))normalizedTags[d]=PilotTag.Dropper.ToString();
+            s.PilotTags=normalizedTags;
+            s.MarkedDroppers=s.PilotTags.Where(kv=>String.Equals(kv.Value,"Dropper",StringComparison.OrdinalIgnoreCase)).Select(kv=>kv.Key).OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToList();
             if(s.BridgePilot==null)s.BridgePilot=new Place();
             if(s.Zones==null) throw new InvalidDataException();
+            if(s.LogZone!=null && (!s.LogZone.Configured() || String.IsNullOrWhiteSpace(s.LogZone.Device)))s.LogZone=null;
             if(!fields.ContainsKey("Version") || s.Version<2)
             {
                 // Apply the quieter default once, including existing custom volumes.
@@ -348,11 +364,15 @@ namespace LocalWatch
             int[] start=level==1?new[]{523,659}:level==2?new[]{784,784,988}:new[]{1175,1568,1175,1568};
             if(cue==Cue.Suspected)return new[]{880,659,440,0,659};
             if(cue==Cue.Confirmed)return new[]{880,659,440,0,988,1319,988};
+            if(cue==Cue.Clear)return new[]{523,659,784,1047};
+            if(cue==Cue.KillBurst)return new[]{659,0,659,880,1047,0,880,1047};
             if(cue==Cue.Details)return start.Concat(new[]{0,start.Last(),start.First(),start.Last()}).ToArray();
             return start;
         }
         static int NoteLength(int level,Cue cue)
         {
+            if(cue==Cue.Clear)return rate/6;
+            if(cue==Cue.KillBurst)return rate/10;
             return rate/(cue==Cue.Suspected||cue==Cue.Confirmed?10:level==1?6:level==2?8:12);
         }
         public static int Duration(int level,Cue cue)
@@ -431,6 +451,7 @@ namespace LocalWatch
         Point? from;
         Rectangle selection;
         readonly bool multiple;
+        internal bool ChatArea;
         readonly SelectionBatch batch;
         string error="";
         public List<Zone> Result {get;private set;}
@@ -537,10 +558,10 @@ namespace LocalWatch
                 foreach(var s in Screen.AllScreens)
                 {
                     Point p=PointToClient(s.Bounds.Location);
-                    string guide=multiple?"连续拖框选择名单   ·   点 × 删除选框   ·   回车完成   ·   右键撤销   ·   Esc 取消":
+                    string guide=ChatArea?"框选 EVE 情报频道的聊天记录，松开即保存   ·   Esc 取消":multiple?"连续拖框选择名单   ·   点 × 删除选框   ·   回车完成   ·   右键撤销   ·   Esc 取消":
                         "拖动重新框选一个区域，松开后校准   ·   Esc 取消";
                     g.DrawString(guide,font,Brushes.White,p.X+26,p.Y+24);
-                    g.DrawString(error!=""?error:"框入顶部小人头人数、色标和名字，每个框限一块屏幕。",font,
+                    g.DrawString(error!=""?error:ChatArea?"保留完整消息和时间，避开频道标签、输入框及成员列表。仅增强匹配的文件日志。":"框入顶部小人头人数、色标和名字，每个框限一块屏幕。",font,
                         error!=""?Brushes.Orange:Brushes.Aquamarine,p.X+26,p.Y+55);
                     if(multiple && batch.Items.Count>0)
                     {

@@ -8,8 +8,9 @@ $common = @('/nologo','/optimize+','/platform:x64','/codepage:65001','/win32mani
 $common += $refs | ForEach-Object { "/reference:$fx\$_.dll" }
 $common += @('Foundation','Media','Graphics','Globalization','Storage') | ForEach-Object { "/reference:$env:windir\System32\WinMetadata\Windows.$_.winmd" }
 $common += @('/resource:Universe.tsv','Chart.cs','Projection.cs','/resource:Projection.tsv','Tactical.cs','Chat.cs','ChannelIntel.cs','IntelOverlay.cs','Space.cs','Reports.cs','Intel.cs','RosterCount.cs','Location.cs','/resource:Location.xaml','/resource:Main.xaml','/resource:Slot.xaml','/resource:Tune.xaml','/resource:Sample.xaml','App.cs','Splash.cs','Monitor.cs','Lookup.cs')
-$common += @('/resource:SoundHistory.xaml','SoundHistory.cs','SoundPolicy.cs','CaptureGuard.cs','PilotLinks.cs','Bridges.cs','World.cs','Navigation.cs','Threat.cs','Workspace.cs','/resource:Dotlan.tsv','Ships.cs','/resource:Ships.tsv')
+$common += @('/resource:SoundHistory.xaml','/resource:About.xaml','SoundHistory.cs','SoundPolicy.cs','CaptureGuard.cs','PilotLinks.cs','Bridges.cs','World.cs','Navigation.cs','Threat.cs','Workspace.cs','/resource:Dotlan.tsv','Ships.cs','/resource:Ships.tsv')
 $common += @('/win32icon:VIT.ico','/resource:VIT.ico','/resource:VIT.xaml','/resource:Wordmark.xaml','Desktop.cs')
+$common += 'ScreenLog.cs'
 $output='VIT.exe'
 if ($Staged) {
     New-Item -ItemType Directory -Force -Path 'dist\beta' | Out-Null

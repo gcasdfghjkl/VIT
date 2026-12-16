@@ -4,13 +4,14 @@ using System.Collections.Generic;
 
 namespace LocalWatch
 {
-    enum Cue { Initial, Details, Suspected, Confirmed }
+    enum Cue { Initial, Details, Suspected, Confirmed, Clear, KillBurst }
 
     // One observation per system, even if several screens or channels see it.
     sealed class SoundSite
     {
         public readonly string Place;
         public int Hops,Count,LocalCount;
+        public bool LowPriority;
         public bool Local {get{return LocalCount>0;}}
         public readonly HashSet<string> Facts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public readonly HashSet<string> Suspects=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -18,7 +19,7 @@ namespace LocalWatch
         public SoundSite(string place,int hops){Place=place;Hops=hops;}
         public void AddLocal(int n)
         {
-            Hops=0;LocalCount=Math.Max(LocalCount,n);Count=Math.Max(Count,n);
+            Hops=0;LocalCount=Math.Max(LocalCount,n);Count=Math.Max(Count,n);LowPriority=false;
         }
         public void AddReport(Signal e)
         {
@@ -32,6 +33,7 @@ namespace LocalWatch
         public void AddWatch(PilotWatch w)
         {
             AddReport(w.Latest);
+            LowPriority=false;
             Suspects.Add(w.Name);
             if(w.Blops>0)Confirmed.Add(w.Name);
         }
@@ -45,6 +47,8 @@ namespace LocalWatch
     }
     sealed class SoundPolicy
     {
+        // #13: All sound types share a 5-second per-type repeat playback cooldown.
+        public const long RepeatThresholdMs=5000;
         sealed class State
         {
             public readonly Queue<long> Played=new Queue<long>();
@@ -58,7 +62,19 @@ namespace LocalWatch
             public bool Active;
         }
         readonly Dictionary<string,State> states=new Dictionary<string,State>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<Cue,long> lastCue=new Dictionary<Cue,long>();
         long available;
+        public bool CanPlayCue(Cue cue,long now)
+        {
+            if(now<available)return false;
+            long prev;
+            return !lastCue.TryGetValue(cue,out prev) || now-prev>=RepeatThresholdMs;
+        }
+        public void RecordCue(Cue cue,int tone,long now)
+        {
+            lastCue[cue]=now;
+            available=now+Chime.Duration(tone,cue)+80;
+        }
         public Notice Next(Settings settings,IEnumerable<SoundSite> input,long now)
         {
             if(now<available)return null;
@@ -88,8 +104,9 @@ namespace LocalWatch
                     if(state.Plays>=2 || state.Played.Count>=2 || !(first||entered||tone!=state.Level||due))continue;
                 }
                 var cue=confirmed?Cue.Confirmed:suspected?Cue.Suspected:more||detail?Cue.Details:Cue.Initial;
+                if(!CanPlayCue(cue,now))continue;
                 int priority=(due&&!first&&!entered&&tone==state.Level&&cue==Cue.Initial?0:100)+
-                    (site.Local?45:0)+tone*10+(confirmed?35:suspected?30:more?10:detail?5:0);
+                    (site.Local?45:0)+(site.LowPriority?-30:0)+tone*10+(confirmed?35:suspected?30:more?10:detail?5:0);
                 if(best==null||priority>best.Priority)best=new Notice{Site=site,Tone=tone,Cue=cue,Priority=priority,
                     Cause=confirmed?"确认隐投":suspected?"疑似隐投":more?"人数增加":detail?"补充详情":
                         first?"首次":entered?"再现":tone!=state.Level?"换档":"重复"};
@@ -104,7 +121,7 @@ namespace LocalWatch
             state.Facts.UnionWith(site.Facts);state.Suspects.UnionWith(site.Suspects);state.Confirmed.UnionWith(site.Confirmed);
             state.Plays++;state.Played.Enqueue(now);
             while(state.Played.Count>2)state.Played.Dequeue();
-            available=now+Chime.Duration(notice.Tone,notice.Cue)+80;
+            RecordCue(notice.Cue,notice.Tone,now);
         }
     }
 
@@ -116,7 +133,7 @@ namespace LocalWatch
             foreach(int id in frame.Risk){
                 int hops;
                 if(!jumps.TryGetValue(id,out hops)||config.RangeTone(hops)==0)continue;
-                var site=new SoundSite(Map.Stars[id].Name,hops);
+                var site=new SoundSite(Map.Stars[id].Name,hops){LowPriority=frame.LowPriority.Contains(id)};
                 Signal e;
                 if(frame.ActiveReports.TryGetValue(id,out e))site.AddReport(e);
                 foreach(var w in frame.Watches.Where(w=>w.Latest.At.Id==id))site.AddWatch(w);
@@ -127,6 +144,34 @@ namespace LocalWatch
     partial class Dashboard
     {
         readonly SoundPolicy soundPolicy=new SoundPolicy();
+        internal int ClearCuesPlayed,BurstCuesPlayed;
+        internal bool NotifyAllClear(string systemName,int hops,long? nowMs=null)
+        {
+            long now=nowMs??watch.ElapsedMilliseconds;
+            if(!soundPolicy.CanPlayCue(Cue.Clear,now))return false;
+            if(!muted && interactive && !exiting && !editing){
+                if(!Play(1,Cue.Clear))return false;
+            }else if(muted)return false;
+            soundPolicy.RecordCue(Cue.Clear,1,now);
+            ClearCuesPlayed++;
+            var site=new SoundSite(systemName,hops);
+            RecordSound(1,hops,false,"解除警报",site);
+            return true;
+        }
+        internal bool NotifyKillBurst(string groupTitle,int count,long? nowMs=null)
+        {
+            long now=nowMs??watch.ElapsedMilliseconds;
+            if(!soundPolicy.CanPlayCue(Cue.KillBurst,now))return false;
+            if(!muted && interactive && !exiting && !editing){
+                if(!Play(2,Cue.KillBurst))return false;
+            }else if(muted)return false;
+            soundPolicy.RecordCue(Cue.KillBurst,2,now);
+            BurstCuesPlayed++;
+            var site=new SoundSite(groupTitle,-1);
+            RecordSound(2,-1,false,"战报激增 · "+count+" 条",site);
+            Log("zKB 外围战报激增 · "+groupTitle+"（2 分钟内 "+count+" 条）",true);
+            return true;
+        }
         internal List<SoundSite> ActiveSounds()
         {
             var sites=new Dictionary<string,SoundSite>(StringComparer.OrdinalIgnoreCase);

@@ -22,9 +22,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("1.0.0.1")]
-[assembly: AssemblyFileVersion("1.0.0.1")]
-[assembly: AssemblyInformationalVersion("1.0.0-beta.1")]
+[assembly: AssemblyVersion("2.4.1.3")]
+[assembly: AssemblyFileVersion("2.4.1.3")]
+[assembly: AssemblyInformationalVersion("2.4.1-beta.3")]
 
 namespace LocalWatch
 {
@@ -195,7 +195,7 @@ namespace LocalWatch
             var block=Card.Get<TextBlock>("Info");
             block.Text=text;block.ToolTip=text;
             block.Foreground=UI.Ink(hot?"#FFAB80":"#ACBFD7");
-            Card.BorderBrush=UI.Ink(hot?"#C87455":"#263448");
+            Card.BorderBrush=UI.Ink(hot?"#C87455":"#3F3F46");
         }
     }
 
@@ -219,6 +219,16 @@ namespace LocalWatch
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,out NativeRect rect);
         [StructLayout(LayoutKind.Sequential)] struct NativeRect { public int Left,Top,Right,Bottom; }
 
+        public static Window CreateAbout(Window main)
+        {
+            var win=UI.Read<Window>("About.xaml");
+            win.Resources=main.Resources;win.Icon=Brand.Mark;
+            if(main.IsVisible)win.Owner=main;
+            win.Get<Image>("AboutLogo").Source=Brand.Mark;
+            win.Get<Button>("CloseAbout").Click+=delegate{win.Close();};
+            return win;
+        }
+        internal Window CreateAboutDialog(){return CreateAbout(Main);}
         public static Window Sample(Window main)
         {
             var demo=UI.Read<Window>("Sample.xaml");
@@ -283,6 +293,8 @@ namespace LocalWatch
             Main.Get<Button>("TestDetails").Click+=delegate{Play(2,Cue.Details);};
             Main.Get<Button>("TestSuspect").Click+=delegate{Play(2,Cue.Suspected);};
             Main.Get<Button>("TestConfirmed").Click+=delegate{Play(2,Cue.Confirmed);};
+            Main.Get<Button>("TestClear").Click+=delegate{Play(1,Cue.Clear);};
+            Main.Get<Button>("TestBurst").Click+=delegate{Play(2,Cue.KillBurst);};
             Main.Get<Button>("TestWhite").Click+=delegate{Play(1);};
             Main.Get<Button>("TestOrange").Click+=delegate{Play(2);};
             Main.Get<Button>("TestRed").Click+=delegate{Play(3);};
@@ -310,16 +322,20 @@ namespace LocalWatch
                 demo.Left=Main.Left>area.Left+demo.Width && Main.Left<area.Right?Main.Left-demo.Width-4:area.Right-demo.Width;
                 demo.Top=area.Top+32;demo.Show();
             };
+            Main.Get<Button>("About").Click+=delegate{
+                var about=CreateAboutDialog();
+                about.ShowDialog();
+            };
             Main.Get<Button>("Help").Click+=delegate{
                 MessageBox.Show(Main,
                     "1. 在 EVE 本地频道打开紧凑成员列表。使用窗口化或无边框模式，保持名单可见。\n\n"+
-                    "2. 在「本地监控 → 选区管理」点「新增选区」，在各屏幕连续拖框，包含顶部小人头人数、色标和名字。右键撤销，回车完成，Esc 取消本批。逐个校准名字起点并保存。列表中可以重选、校准和移除。无图标的名字属于本账号，不计入预警。完整保留图标列，确保白色图标与空白区分开。蓝绿紫为友方，白黄橙红计入非友善。\n\n"+
+                    "2. 在「左侧栏 → 选区管理」点「新增选区」，在各屏幕连续拖框，包含顶部小人头人数、色标和名字。右键撤销，回车完成，Esc 取消本批。逐个校准名字起点并保存。列表中可以重选、校准和移除。无图标的名字属于本账号，不计入预警。完整保留图标列，确保白色图标与空白区分开。蓝绿紫为友方，白黄橙红计入非友善。\n\n"+
                     "3. 在同一选区列表点「删除」或「批量删除」，勾选后确认。可在列表上方关闭「启动时监控」。切窗或遮挡时自动暂缓，恢复后本地目标持续可见约 2.2 秒再响。颜色和文字识别可能误报或漏报，未显示的成员无法检测。\n\n"+
-                    "4. 点每个区域的「星系」授权 ESI，或框选星系名、手填。情报按星系分组，在底部编辑后点「复制预警」。请先核对地名和角色名。\n\n"+
+                    "4. 点每个区域的「星系」授权 ESI，或框选星系名、手填。情报按星系分组，在名单下方编辑后点「复制预警」。请先核对地名和角色名。\n\n"+
                     "5. 在游戏名单内 Ctrl+A、Ctrl+C，再按 Ctrl+Alt+L 查询。查询时向国际服 ESI 提交名字。点击数字复制 ID，点击 zKB 查看战绩。点击「分析名单」会在 LocalThreat 创建可通过链接查看的报告，并查询 zKB。\n\n"+
-                    "6. 点击左上监控星系切换名单和预警，地图跟随定位。战报只显示星图选定星域。从本地名单下方打开「角色查询」。\n\n"+
-                    "7. 左下角「预警规则」可填多个频道名片段和可选正文关键词，逗号分隔。气泡显示近期报告，星系名旁的 * 表示推断位置。悬停列表查看原文，箭头表示同名目标的连续报点。气泡名字可打开 zKB。隐投关注会自动查询 ESI 和 zKB，确认仅指 BLOPS 历史标签。\n\n"+
-                    "8. 星图悬停预览路线，单击固定。点「跳桥」可重读程序目录下的 JumpBridges.txt、授权 ESI 或订阅在线表，勾选「使用跳桥」加入寻路。选中星系点「设为集结点」，可选泰坦 6 光年或黑隐 8 光年。4-HWWF 专图按三维距离分层，外围显示相邻星门。气泡右上角可关闭本条提示。拖动模块分隔线调整布局。\n\n9. 声音设置可输入跳数，或试听补充情报和隐投音。同一轮普通预警最多响两次，新增情报单独提醒。点击顶部时钟切换本地时间与 UTC。最小化后点托盘图标恢复。右上角「响铃记录」可打开本次运行的置顶记录浮窗。\n\n"+
+                    "6. 点击左上监控星系切换名单和预警，地图跟随定位。战报只显示星图选定星域。从左侧第三个图标打开「角色查询」。\n\n"+
+                    "7. 左下角「预警规则」可填多个频道名片段和可选正文关键词，逗号分隔。左侧第二个图标可框选聊天正文，用链接颜色增强已匹配日志。气泡显示近期报告，星系名旁的 * 表示推断位置。悬停列表查看原文，箭头表示同名目标的连续报点。气泡名字可打开 zKB。隐投关注会自动查询 ESI 和 zKB，确认仅指 BLOPS 历史标签。\n\n"+
+                    "8. 星图悬停预览路线，单击固定。点「跳桥」可重读程序目录下的 JumpBridges.txt、授权 ESI 或订阅在线表，勾选「使用跳桥」加入寻路。选中星系点「设为集结点」，可选泰坦 6 光年或黑隐 8 光年。4-HWWF 专图可在环形分层和 DOTLAN 分岛间切换。气泡右上角可关闭本条提示。拖动模块分隔线调整布局。\n\n9. 声音设置可输入跳数，或试听补充情报和隐投音。同一轮普通预警最多响两次，新增情报单独提醒。点击顶部时钟切换本地时间与 UTC。最小化后点托盘图标恢复。左侧栏「响铃记录」可打开本次运行的置顶记录浮窗。\n\n"+
                     "自动读屏预警有账号风险，请先查看 CCP 第三方政策。查询功能无需启动监控。", "使用说明");
             };
             UpdateRule();
@@ -626,8 +642,8 @@ namespace LocalWatch
             muted=!muted;
             if(muted)sound.Dispose();
             else foreach(var area in Areas){area.Alarm=new Alarm();area.Delay.Reset();}
-            Main.Get<Button>("Mute").Content=muted?"恢复声音":"静音";
-            Main.Get<Button>("Mute").Background=UI.Ink(muted?"#92542D":"#203147");
+            Main.Get<Button>("Mute").Content=muted?"\uE74F":"\uE767";
+            Main.Get<Button>("Mute").Background=UI.Ink(muted?"#713428":"Transparent");
             Log(muted?"已静音，继续显示预警。":"已恢复声音。",muted);
         }
         bool AnyZone() {return config.Zones.Any(z=>z.Enabled && z.Configured());}
@@ -699,7 +715,7 @@ namespace LocalWatch
             foreach(var area in Areas)area.Clear();
             var b=Main.Get<Button>("Toggle");
             b.Content=running?"停止监控":"开始监控";
-            b.Background=UI.Ink(running?"#F7AF93":"#57E2BC");
+            b.Background=UI.Ink(running?"#FDA4AF":"#F4F4F5");
             ResetIntel();
             if(running){
                 if(interactive)timer.Start();
@@ -801,7 +817,7 @@ namespace LocalWatch
             string state=alertAreas>0?(highest==3?"红色":highest==2?"橙色":"白色")+"预警 · "+alertAreas+" 区":"监控中";
             if(bad>0)state=(alertAreas>0?state+"  ·  ":"")+bad+" 区待检查";
             if(paused>0)state=(alertAreas+bad>0?state+" · ":"")+paused+" 区暂缓";
-            SetState(state,highest==3?"#FF576B":highest==2?"#FF9B35":highest==1?"#E2EAF7":bad+paused>0?"#FFC16D":"#57E2BC");
+            SetState(state,highest==3?"#FF576B":highest==2?"#FF9B35":highest==1?"#E2EAF7":bad+paused>0?"#FFC16D":"#6EE7B7");
         }
 
         void SetUpLookup()

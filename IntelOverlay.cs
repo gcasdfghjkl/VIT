@@ -29,6 +29,13 @@ namespace LocalWatch
             return String.Join("   /   ",new[]{watch==null?"":watch.Detail,
                 item==null?"":item.Brief,loss==null?"":"zKB 损失 "+loss.Brief}.Where(t=>t!=""));
         }
+        void DrawMissing(DrawingContext d,Point p)
+        {
+            var pen=new Pen(Ink("#CA8A04"),1.5){DashStyle=DashStyles.Dash};
+            d.PushOpacity(0.75);
+            d.DrawEllipse(null,pen,p,11,11);
+            d.Pop();
+        }
         void Warning(DrawingContext d,Star a,Point p)
         {
             bool crowd=Intel.Crowds.Contains(a.Id),valuable=Intel.Valuable.Contains(a.Id);
@@ -53,18 +60,22 @@ namespace LocalWatch
             }
             if(crowd || valuable)return;
             double energy;if(!Intel.Strength.TryGetValue(a.Id,out energy))return;
-            d.PushOpacity(.16+.84*energy);
-            var warning=new Pen(Ink("#FFAA79"),1.3+energy);
+            bool low=Intel.LowPriority.Contains(a.Id);
+            d.PushOpacity(low?0.42:(.16+.84*energy));
+            var warning=new Pen(Ink(low?"#71717A":"#FFAA79"),low?1.2:1.3+energy);
             d.PushTransform(new RotateTransform(45,p.X,p.Y));
             d.DrawRectangle(null,warning,new Rect(p.X-10,p.Y-10,20,20));d.Pop();
-            d.DrawEllipse(Ink("#FF935E"),null,p,4.5,4.5);
+            d.DrawEllipse(Ink(low?"#94A3B8":"#FF935E"),null,p,low?3.8:4.5,low?3.8:4.5);
             d.Pop();
         }
         readonly Typeface uiFont=new Typeface("Microsoft YaHei UI");
         internal void SetIntel(IntelFrame next,int seconds)
         {
-            bool refresh=next.Watches.Count>0 || next.Strength.Count>0 || !Intel.Watches.Select(w=>w.Latest).SequenceEqual(next.Watches.Select(w=>w.Latest)) || duration!=seconds || !next.Risk.SetEquals(Risk) || !Intel.Bubbles.SequenceEqual(next.Bubbles)
-                || !Intel.Tracks.SelectMany(t=>t.Stops).SequenceEqual(next.Tracks.SelectMany(t=>t.Stops));
+            bool refresh=next.Watches.Count>0 || next.Strength.Count>0 || next.Missing.Count>0 || next.SafeConfirmed.Count>0 ||
+                !Intel.Watches.Select(w=>w.Latest).SequenceEqual(next.Watches.Select(w=>w.Latest)) || duration!=seconds ||
+                !next.Risk.SetEquals(Risk) || !Intel.Missing.SetEquals(next.Missing) || !Intel.LowPriority.SetEquals(next.LowPriority) ||
+                !Intel.Bubbles.SequenceEqual(next.Bubbles) ||
+                !Intel.Tracks.SelectMany(t=>t.Stops).SequenceEqual(next.Tracks.SelectMany(t=>t.Stops));
             Intel=next;Risk=next.Risk;duration=seconds;
             if(refresh && hovered!=null)RefreshHover();
             if(refresh || next.Bubbles.Any(b=>(b.Kind=="安全"?Math.Min(seconds,12):seconds)-(DateTime.UtcNow-b.Time).TotalSeconds<5))InvalidateVisual();
@@ -172,7 +183,8 @@ namespace LocalWatch
             var now=DateTime.UtcNow;
             if(dismissed.Count!=0)foreach(var expired in dismissed.Where(p=>p.Value<=now).Select(p=>p.Key).ToArray())dismissed.Remove(expired);
             var watches=Intel.Watches.Where(w=>VisibleBubble(w.Latest)).GroupBy(w=>w.Latest.At).Select(g=>g.First()).ToList();
-            var shown=watches.Select(w=>w.Latest).Take(3).Concat(Intel.Bubbles.Where(b=>VisibleBubble(b)&&!watches.Any(w=>w.Latest==b)).OrderByDescending(b=>b.Crowd?2:b.HighValue?1:0))
+            var shown=watches.Select(w=>w.Latest).Take(3).Concat(Intel.Bubbles.Where(b=>VisibleBubble(b)&&!watches.Any(w=>w.Latest==b))
+                .OrderByDescending(b=>b.Crowd?3:b.HighValue?2:(b.Kind=="安全"||b.Kind=="去向不明")?1:Intel.LowPriority.Contains(b.At.Id)?-1:0))
                 .Take(6).Concat(Losses.Where(VisibleBubble).Take(3)).ToList();
             var tracks=Intel.Tracks.Where(t=>OnMap(t.Stops.Last().At)).Take(6).ToList();
             foreach(var track in tracks)Trail(d,track,now);
@@ -193,41 +205,48 @@ namespace LocalWatch
             }
             foreach(var item in shown){
                 var watch=watches.FirstOrDefault(w=>w.Latest==item);
-                bool focus=watch!=null,loss=item.Kind=="击毁",clear=item.Kind=="安全";
+                bool focus=watch!=null,loss=item.Kind=="击毁",clear=item.Kind=="安全",missing=item.Kind=="去向不明";
                 double age=Math.Max(0,(now-item.Time).TotalSeconds);
-                double left=focus?(watch.Until-now).TotalSeconds:(loss?lossSeconds:clear?Math.Min(duration,12):duration)-age;
+                double clearAge=clear?Math.Max(0,(now-(item.SafeAt>DateTime.MinValue?item.SafeAt:item.Time)).TotalSeconds):age;
+                double left=focus?(watch.Until-now).TotalSeconds:missing?(IntelFrame.ClearDelaySeconds-age):
+                    clear?(Math.Min(duration,12)-clearAge):(loss?lossSeconds:duration)-age;
                 if(left<=0)continue;
                 var p=P(item.At);
                 var track=tracks.FirstOrDefault(t=>t.Stops.Last().At==item.At && item.Targets.Contains(t.Target,StringComparer.OrdinalIgnoreCase));
-                bool crowd=!loss&&!clear&&item.Crowd,valuable=!loss&&!clear&&item.HighValue;
-                string accent=crowd?"#FFE2E7":valuable?"#FFDE62":focus?"#FFB4EC":loss?"#FFB8A0":clear?"#6AE6C5":track!=null?"#FFD16F":"#FF9486";
-                string border=crowd?"#E33652":valuable?"#E9B532":focus?"#E475CA":loss?"#C06651":clear?"#3CA58F":track!=null?"#CD9341":"#CF6859";
-                string title=item.Place+"    "+(crowd?"大量敌对 "+item.Quantity:focus?watch.Level:valuable?"高价值舰型":loss?"zKB 损失":clear?"已报安全":track!=null?"连续报点":"危险报告");
+                bool crowd=!loss&&!clear&&!missing&&item.Crowd,valuable=!loss&&!clear&&!missing&&item.HighValue;
+                bool lowPri=!loss&&!clear&&!missing&&!focus&&!crowd&&!valuable&&Intel.LowPriority.Contains(item.At.Id);
+                string accent=crowd?"#FFE2E7":valuable?"#FFDE62":focus?"#FFB4EC":loss?"#FFB8A0":clear?"#6AE6C5":missing?"#EAB308":lowPri?"#A1A1AA":track!=null?"#FFD16F":"#FF9486";
+                string border=crowd?"#E33652":valuable?"#E9B532":focus?"#E475CA":loss?"#C06651":clear?"#3CA58F":missing?"#854D0E":lowPri?"#52525B":track!=null?"#CD9341":"#CF6859";
+                string jumpTag=item.Jumps>=0?" · "+item.JumpBadge:"";
+                string statusTitle=crowd?"大量敌对 "+item.Quantity:focus?watch.Level:valuable?"高价值舰型":loss?"zKB 损失":clear?"星系安全":missing?"去向不明":
+                    lowPri?(item.IsShuttle?"穿梭机 · 低优":"无威胁 · 低优"):track!=null?"连续报点":"危险报告";
+                string title=item.Place+jumpTag+"    "+statusTitle;
                 string hull=item.Hull;
                 if(focus && hull=="")hull=watch.Evidence.Hull;
-                string[] pilots=loss||clear?new string[0]:item.Targets;
-                string row=loss?item.Brief:focus?(hull==""&&watch.Manual?"手标 · "+watch.Name:hull==""?watch.Evidence.WatchReason:hull):
+                string[] pilots=loss||clear||missing?new string[0]:item.Targets;
+                string row=missing?"等待新情报 · "+(int)Math.Ceiling(left)+"s 后报安全":loss?item.Brief:focus?(hull==""&&watch.Manual?"手标 · "+watch.Name:hull==""?watch.Evidence.WatchReason:hull):
                     pilots.Length==0?item.Brief:String.Join(" · ",new[]{item.Quantity==""?"":item.Quantity+" 人",hull}.Where(v=>v!=""));
-                if(pilots.Length>0 && !focus){
+                if(pilots.Length>0 && !focus && !missing){
                     var tags=item.Brief.Split(new[]{" · "},StringSplitOptions.RemoveEmptyEntries)
                         .Where(t=>t!=hull&&!t.EndsWith(" 人")&&!pilots.Any(n=>t.IndexOf(n,StringComparison.OrdinalIgnoreCase)>=0));
                     row=String.Join(" · ",new[]{row,String.Join(" · ",tags)}.Where(v=>v!=""));
                 }
                 string detail=focus?(watch.Name==""?"星系线索":(item.Targets.Length>1?watch.Name+" · ":"")+watch.Verification)+"   ·   "+(int)Math.Ceiling(left)+"s":
                     track!=null?String.Join(" → ",track.Stops.Select(s=>s.At.Name)):"";
-                double width=Math.Min(ActualWidth-15,clear?188:crowd?256:focus||track!=null||pilots.Length>0?243:loss?214:222);
+                double width=Math.Min(ActualWidth-15,clear?224:missing?248:pilots.Length>0?306:crowd?272:focus||track!=null?264:lowPri?242:loss?250:254);
                 double height=clear?32:33+20*(pilots.Length+(row!=""?1:0)+(detail!=""?1:0));
                 Rect box=ChooseBox(p,width,height,taken,points);
                 if(box.IsEmpty)continue;
                 taken.Add(box);
                 var edge=new Point(Math.Min(box.Right-12,Math.Max(box.Left+12,p.X)),p.Y<box.Top?box.Top:box.Bottom);
                 if(p.Y>=box.Top && p.Y<=box.Bottom)edge=new Point(p.X<box.Left?box.Left:box.Right,Math.Min(box.Bottom-8,Math.Max(box.Top+8,p.Y)));
-                var line=new Pen(Ink(border),1.4);
+                var line=new Pen(Ink(border),lowPri?1.0:1.4);
                 Vector dir=edge-p;dir.Normalize();
-                d.PushOpacity(Math.Min(1,left/4));
+                double maxOpacity=lowPri?0.78:missing?0.88:1.0;
+                d.PushOpacity(Math.Min(maxOpacity,left/4));
                 d.DrawLine(line,p+dir*12,edge);
-                d.DrawRoundedRectangle(Ink("#85040C13"),null,new Rect(box.X+2,box.Y+3,width,height),8,8);
-                d.DrawRoundedRectangle(Ink(crowd?"#FB750E24":valuable?"#FB342A13":focus?"#FB321B39":loss?"#F9211823":clear?"#F60D3032":track!=null?"#FA282221":"#FA2C1F29"),line,box,7,7);
+                d.DrawRoundedRectangle(Ink("#96030810"),null,new Rect(box.X+2,box.Y+3,width,height),8,8);
+                d.DrawRoundedRectangle(Ink(crowd?"#FC6E0D22":valuable?"#FC2E2410":focus?"#FC2C1734":loss?"#FA1E1520":clear?"#F80B2B2D":missing?"#F51B1810":lowPri?"#EB141418":track!=null?"#FB241E1D":"#FB271B24"),line,box,7,7);
                 d.DrawText(Note(title,accent,13,width-77),new Point(box.X+10,box.Y+6));
                 d.DrawText(Note(item.ShortTime,"#C1C6CD",11,40),new Point(box.Right-63,box.Y+8));
                 var close=new Rect(box.Right-25,box.Top+1,24,24);
@@ -238,7 +257,7 @@ namespace LocalWatch
                 if(!clear){
                     double top=box.Y+27;
                     foreach(string name in pilots){DrawPilot(d,name,new Point(box.X+10,top),width-20);top+=20;}
-                    if(row!=""){d.DrawText(Note(row,valuable?"#FFDF6A":"#F6F2E9",13,width-20),new Point(box.X+10,top));top+=20;}
+                    if(row!=""){d.DrawText(Note(row,valuable?"#FFDF6A":lowPri?"#A1A1AA":missing?"#FDE68A":"#F6F2E9",13,width-20),new Point(box.X+10,top));top+=20;}
                     if(detail!="")d.DrawText(Note(detail,accent,11.5,width-20),new Point(box.X+10,top));
                 }
                 d.Pop();

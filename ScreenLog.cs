@@ -1,0 +1,284 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Windows.Controls;
+using Windows.Globalization;
+using Windows.Media.Ocr;
+
+namespace LocalWatch
+{
+    // A color is evidence of a link boundary, not of the entity type.
+    enum LinkInk { Plain, Entity, Channel }
+    sealed class ScreenWord
+    {
+        internal readonly string Text;
+        internal readonly LinkInk Ink;
+        internal readonly bool Gap;
+        internal ScreenWord(string text,LinkInk ink,bool gap=false){Text=text;Ink=ink;Gap=gap;}
+    }
+    sealed class ScreenFrame
+    {
+        internal readonly DateTime At=DateTime.UtcNow;
+        internal readonly List<ScreenWord[]> Rows=new List<ScreenWord[]>();
+        static readonly Regex words=new Regex(@"[a-zA-Z0-9'.-]+|[\u4e00-\u9fff]+");
+        static string Key(string s){return new string(s.Where(Char.IsLetterOrDigit).Select(Char.ToUpperInvariant).ToArray());}
+
+        internal Dictionary<Signal,Signal> Match(Universe map,Signal[] recent,string[] keywords,string[] marked=null)
+        {
+            var result=new Dictionary<Signal,Signal>();
+            var known=new HashSet<string>(recent.Select(e=>e.Pilot).Concat(marked??new string[0]),StringComparer.OrdinalIgnoreCase);
+            var bodies=recent.Select(e=>new{Entry=e,Body=Key(e.Text)}).Where(x=>x.Body.Length>=4).ToArray();
+            foreach(var row in Rows){
+                var glyphs=new List<ScreenWord>();
+                foreach(var w in row)glyphs.AddRange(Enumerable.Repeat(w,Key(w.Text).Length));
+                string text=Key(String.Concat(row.Select(w=>w.Text)));
+                // Never match a substring in the sender/timestamp. Require a unique full-body suffix.
+                var options=bodies.Where(x=>x.Body.Length<=text.Length && text.EndsWith(x.Body,StringComparison.Ordinal))
+                    .OrderByDescending(x=>x.Body.Length).ToList();
+                if(options.Count==0)continue;
+                var best=options[0];var e=best.Entry;
+                int start=text.Length-best.Body.Length;
+                if(start>0){
+                    if(glyphs[start-1]==glyphs[start] || String.IsNullOrEmpty(e.Pilot))continue;
+                    string prefix=text.Substring(0,start),sender=Key(e.Pilot);
+                    if(sender.Length==0 || !prefix.EndsWith(sender,StringComparison.Ordinal) ||
+                        !prefix.Take(prefix.Length-sender.Length).All(Char.IsDigit))continue;
+                }
+                var ties=options.Where(x=>x.Body==best.Body).ToArray();
+                if(ties.Any(x=>x.Entry.Time!=e.Time || x.Entry.Pilot!=e.Pilot || x.Entry.Channel!=e.Channel || x.Entry.Text!=e.Text))continue;
+                var color=glyphs.Skip(start).ToArray();
+                if(!color.Any(w=>w.Ink!=LinkInk.Plain))continue;
+                foreach(var x in ties){
+                    // Client histories can differ. Context inference must own its row.
+                    var enhanced=Analyze(map,x.Entry,keywords,color,known);
+                    if(enhanced!=null)result[x.Entry]=enhanced;
+                }
+            }
+            return result;
+        }
+        static Signal Analyze(Universe map,Signal source,string[] keywords,ScreenWord[] color,HashSet<string> known)
+        {
+            string body=source.Text;
+            var mask=body.ToCharArray();var pilots=new List<string>();
+            int n=0,begin=-1,last=-1;LinkInk ink=LinkInk.Plain;
+            for(int i=0;i<=body.Length;i++){
+                if(i<body.Length && !Char.IsLetterOrDigit(body[i]))continue;
+                var w=i==body.Length?null:color[n];
+                if(begin>=0 && (w==null || w.Ink!=ink || (w.Gap && color[n-1]!=w) ||
+                    Regex.IsMatch(body.Substring(last+1,i-last-1),@"\*|\s{2,}|[,，;；/|:：()（）]"))){
+                    if(ink==LinkInk.Channel)Hide(mask,begin,last+1);
+                    else Classify(map,body,begin,last+1,mask,pilots,known);
+                    begin=-1;
+                }
+                if(w!=null){
+                    ink=w.Ink;if(begin<0 && ink!=LinkInk.Plain)begin=i;
+                    last=i;n++;
+                }
+            }
+            var entry=new Signal{Pilot=source.Pilot,Text=body,Time=source.Time,Channel=source.Channel,Colored=true};
+            if(keywords.Length>0 && !ChannelIntel.MatchAny(body,keywords) && source.Kind!="安全")return null;
+            // Apply the user's rule to the original text, never to invented OCR words.
+            // In enhanced recognition mode, only color-verified amber links may become pilot IDs.
+            ChannelIntel.Analyze(map,entry,false,null,keywords,new string(mask),pilots.ToArray(),true);
+            return entry;
+        }
+        static void Hide(char[] mask,int start,int end){for(int i=start;i<end;i++)mask[i]='|';}
+        // Count complete segmentations (saturating at two). Accept only a unique
+        // cover by names already seen locally; never send guesses to a lookup API.
+        static int SplitKnown(string name,HashSet<string> known,List<string> pilots)
+        {
+            var parts=name.Split(' ');
+            if(parts.Length>12)return 0;
+            int n=parts.Length;var ways=new int[n+1];var next=new int[n];ways[n]=1;
+            for(int i=n-1;i>=0;i--){
+                for(int j=i+1;j<=Math.Min(n,i+3);j++){
+                    if(ways[j]==0 || !known.Contains(String.Join(" ",parts,i,j-i)))continue;
+                    ways[i]=Math.Min(2,ways[i]+ways[j]);next[i]=j;
+                }
+            }
+            if(ways[0]==1)for(int i=0;i<n;i=next[i])pilots.Add(String.Join(" ",parts,i,next[i]-i));
+            return ways[0];
+        }
+        static void Classify(Universe map,string body,int begin,int end,char[] mask,List<string> pilots,HashSet<string> known)
+        {
+            // Split only at vocabulary boundaries. A surname such as Vale and a hull such
+            // as Vexor Navy Issue must survive spaces within the same amber run.
+            var pieces=words.Matches(body.Substring(begin,end-begin)).Cast<Match>().ToArray();
+            int pending=0;
+            for(int i=0;i<=pieces.Length;){
+                int length=0;
+                for(int k=Math.Min(6,pieces.Length-i);k>0;k--){
+                    string term=String.Join(" ",pieces.Skip(i).Take(k).Select(p=>p.Value));
+                    bool hull=Ships.IsHull(term);
+                    if(!hull && map.Find(term)==null)continue;
+                    if(k==1 && i>pending && !term.Contains("-") && !hull && term[0]<128)continue;
+                    length=k;break;
+                }
+                if(i<pieces.Length && length==0){i++;continue;}
+                if(i>pending){
+                    int a=begin+pieces[pending].Index,b=begin+pieces[i-1].Index+pieces[i-1].Length;
+                    string name=body.Substring(a,b-a);
+                    if(name.Length>=3 && Regex.IsMatch(name,@"^[A-Za-z0-9][A-Za-z0-9' .-]*$") && Regex.IsMatch(name,"[A-Za-z]")){
+                        if(SplitKnown(name,known,pilots)==0 && i-pending<=3 && name.Length<=37)pilots.Add(name);
+                        Hide(mask,a,b);
+                    }else if(i-pending>3)Hide(mask,a,b); // unresolved, don't invent several identities
+                }
+                if(i==pieces.Length)break;
+                i+=length;pending=i;
+            }
+        }
+    }
+
+    sealed class ScreenReader
+    {
+        readonly WindowGuard guard=new WindowGuard();
+        readonly Stopwatch clock=Stopwatch.StartNew();
+        long hash;ScreenFrame cached;Zone last;
+        internal static LinkInk Ink(int rgb)
+        {
+            int r=(rgb>>16)&255,g=(rgb>>8)&255,b=rgb&255;
+            int v=Math.Max(r,Math.Max(g,b)),d=v-Math.Min(r,Math.Min(g,b));
+            if(v<89 || d<v*.28)return LinkInk.Plain;
+            if(v==r && d>=v*.42 && g>=b && (g-b)*60>=24*d && (g-b)*60<=52*d)return LinkInk.Entity;
+            if(v==b && (r-g)*60>=-25*d && (r-g)*60<=22*d)return LinkInk.Channel;
+            return LinkInk.Plain;
+        }
+        internal static LinkInk Vote(int[] pixels,int width,int x,int y,int right,int bottom)
+        {
+            int gold=0,blue=0,total=0;
+            for(int j=Math.Max(0,y);j<Math.Min(bottom,pixels.Length/width);j++)
+                for(int i=Math.Max(0,x);i<Math.Min(right,width);i++){
+                    int p=pixels[j*width+i];if(((p>>16)&255)<89 && ((p>>8)&255)<89 && (p&255)<89)continue;
+                    total++;var ink=Ink(p);if(ink==LinkInk.Entity)gold++;if(ink==LinkInk.Channel)blue++;
+                }
+            return gold>=3 && gold*2>total?LinkInk.Entity:blue>=3 && blue*2>total?LinkInk.Channel:LinkInk.Plain;
+        }
+        internal ScreenFrame Capture(Zone zone)
+        {
+            if(!zone.OnScreen())throw new InvalidOperationException("显示器已变，请重选");
+            var root=guard.Visible(zone);
+            if(root==IntPtr.Zero || guard.Switching(clock.ElapsedMilliseconds))throw new InvalidOperationException("请保持 EVE 频道可见");
+            using(var image=Reader.Capture(zone)){
+                if(guard.Visible(zone)!=root)throw new InvalidOperationException("窗口被遮挡");
+                return ReadImage(image,zone);
+            }
+        }
+        internal ScreenFrame ReadImage(Bitmap image,Zone zone)
+        {
+            int width=image.Width,height=image.Height;
+            var data=image.LockBits(new Rectangle(0,0,width,height),ImageLockMode.ReadOnly,PixelFormat.Format32bppRgb);
+            var pixels=new int[width*height];
+            try{Marshal.Copy(data.Scan0,pixels,0,pixels.Length);}finally{image.UnlockBits(data);}
+            long key=17;int links=0;
+            foreach(int p in pixels){var ink=Ink(p);if(ink!=LinkInk.Plain)links++;key=unchecked(key*31+(int)ink+(((p>>8)&255)>145?4:0));}
+            if(zone!=null && zone==last && cached!=null && hash==key && (DateTime.UtcNow-cached.At).TotalSeconds<15)return cached;
+            var frame=new ScreenFrame();
+            if(links>4){
+                var english=OcrEngine.TryCreateFromLanguage(new Language("en-US"));
+                var chinese=OcrEngine.TryCreateFromLanguage(new Language("zh-Hans-CN"));
+                if(english==null && chinese==null)throw new InvalidOperationException("请安装 Windows OCR");
+                int scale=Math.Min(3,(int)OcrEngine.MaxImageDimension/Math.Max(width,height));
+                if(scale<1)throw new InvalidOperationException("选区过大，请缩小");
+                // Preserve the original RGB pixels for voting. Max-channel contrast
+                // keeps the low-luminance indigo links visible to Windows OCR.
+                using(var bright=new Bitmap(width,height,PixelFormat.Format32bppRgb))
+                using(var sheet=new Bitmap(width*scale,height*scale,PixelFormat.Format32bppArgb)){
+                    var gray=new int[pixels.Length];
+                    for(int i=0;i<gray.Length;i++){
+                        int p=pixels[i],v=Math.Max((p>>16)&255,Math.Max((p>>8)&255,p&255));
+                        gray[i]=Math.Min(255,Math.Max(0,(v-32)*3/2))*0x010101;
+                    }
+                    var bits=bright.LockBits(new Rectangle(0,0,width,height),ImageLockMode.WriteOnly,PixelFormat.Format32bppRgb);
+                    try{Marshal.Copy(gray,0,bits.Scan0,gray.Length);}finally{bright.UnlockBits(bits);}
+                    using(var g=Graphics.FromImage(sheet))g.DrawImage(bright,0,0,sheet.Width,sheet.Height);
+                    foreach(var engine in new[]{english,chinese}.Where(t=>t!=null)){
+                        foreach(var line in NameOcr.RecognizeImage(sheet,engine).Lines){
+                            var row=new List<ScreenWord>();double prev=0;
+                            foreach(var word in line.Words.OrderBy(w=>w.BoundingRect.X)){
+                                var box=word.BoundingRect;
+                                var ink=Vote(pixels,width,(int)(box.X/scale),(int)(box.Y/scale),(int)Math.Ceiling(box.Right/scale),(int)Math.Ceiling(box.Bottom/scale));
+                                row.Add(new ScreenWord(word.Text,ink,box.X-prev>box.Height*.52));prev=box.Right;
+                            }
+                            if(row.Any(w=>w.Ink!=LinkInk.Plain))frame.Rows.Add(row.ToArray());
+                        }
+                    }
+                }
+            }
+            last=zone;hash=key;return cached=frame;
+        }
+    }
+
+    partial class Tactical
+    {
+        readonly ScreenReader screenReader=new ScreenReader();
+        ScreenFrame screenFrame;
+        bool capturing,picking;
+        string screenHint;
+        void ScreenState(string text)
+        {
+            if(screenHint==text)return;
+            screenHint=text;
+            var button=Get<Button>("ScreenLogButton");
+            button.Foreground=UI.Ink(config.LogZone!=null && config.LogZone.Enabled?"#7DD3FC":"#A1A1AA");
+            button.ToolTip="彩色频道识别 · "+text+"\n点击框选、暂停或清除。仅增强已匹配的频道日志。";
+            var label=Get<TextBlock>("ScreenStatus");label.Text=text;label.ToolTip=button.ToolTip;
+            label.Visibility=config.LogZone==null?System.Windows.Visibility.Collapsed:System.Windows.Visibility.Visible;
+        }
+        void SetupScreenLog()
+        {
+            ScreenState(config.LogZone==null?"未框选":config.LogZone.Enabled?"等待画面":"已暂停");
+            var button=Get<Button>("ScreenLogButton");
+            button.Click+=delegate{
+                var menu=new ContextMenu{PlacementTarget=button,Background=UI.Ink("#18181C"),Foreground=UI.Ink("#FAFAFA")};
+                menu.Items.Add(new MenuItem{Header="彩色频道  /  "+screenHint,IsEnabled=false});
+                var pick=new MenuItem{Header="框选 EVE 频道正文…"};pick.Click+=delegate{PickLog();};menu.Items.Add(pick);
+                var current=config.LogZone;
+                if(current!=null){
+                    var pause=new MenuItem{Header=current.Enabled?"暂停颜色增强":"恢复颜色增强"};
+                    pause.Click+=delegate{var z=current.Copy();z.Enabled=!z.Enabled;SetLogZone(z);};menu.Items.Add(pause);
+                    var clear=new MenuItem{Header="清除频道选区"};clear.Click+=delegate{SetLogZone(null);};menu.Items.Add(clear);
+                }
+                menu.IsOpen=true;
+            };
+        }
+        void SetLogZone(Zone z)
+        {
+            config.LogZone=z;screenFrame=null;board.Save();
+            ScreenState(z==null?"未框选":z.Enabled?"等待画面":"已暂停");ResetReports();
+        }
+        async void PickLog()
+        {
+            if(picking)return;
+            picking=true;
+            try{
+                Window.Hide();await Task.Delay(180);if(closed)return;
+                using(var picker=new Picker(false,new Zone[0]){ChatArea=true}){
+                    picker.ShowDialog();if(picker.Result!=null && !closed)SetLogZone(picker.Result[0]);
+                }
+            }catch(Exception ex){ScreenState(ex.Message);}
+            finally{picking=false;if(!closed){Window.Show();Window.Activate();}}
+        }
+        async void PollScreen()
+        {
+            var zone=config.LogZone;
+            if(closed || capturing || picking || zone==null || !zone.Enabled)return;
+            if(ChannelIntel.Terms(config.EffectiveChannels()).Length==0){
+                screenFrame=null;ScreenState("请先配置情报频道");return;
+            }
+            capturing=true;
+            try{
+                var frame=await Task.Run(()=>screenReader.Capture(zone));
+                if(closed || config.LogZone!=zone)return;
+                if(frame!=screenFrame){screenFrame=frame;Reload();}
+            }catch(Exception ex){
+                if(!closed && config.LogZone==zone){screenFrame=null;ScreenState(ex.GetBaseException().Message);}
+            }finally{capturing=false;}
+        }
+    }
+}

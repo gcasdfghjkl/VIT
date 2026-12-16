@@ -47,7 +47,7 @@ namespace LocalWatch
             var color=(Color)ColorConverter.ConvertFromString(hex);
             var brush=new RadialGradientBrush(color,Color.FromArgb(0,color.R,color.G,color.B));brush.Freeze();return brush;
         }
-        readonly Brush flare=Glow("#A4FF5844"),beacon=Glow("#8861FFD7"),nebula=Glow("#2F426CA3");
+        readonly Brush flare=Glow("#A8F43F5E"),beacon=Glow("#8E38BDF8");
         Brush Ink(string hex)
         {
             Brush brush;if(!palette.TryGetValue(hex,out brush)){brush=UI.Ink(hex);brush.Freeze();palette.Add(hex,brush);}
@@ -61,7 +61,7 @@ namespace LocalWatch
             MouseWheel+=(s,e)=>{Manual();Scale(Math.Pow(1.22,e.Delta/120.0),e.GetPosition(this));e.Handled=true;};
             MouseLeave+=delegate{ClearHover();if(overPilot!=null){overPilot=null;RefreshHover();}};
             Unloaded+=delegate{StopZoom();};
-            MouseLeftButtonDown+=(s,e)=>{StopZoom();down=e.GetPosition(this);pressedClose=CloseAt(down.Value);pressPilot=PilotAt(down.Value);pressMark=MarkAt(down.Value);sx=x;sy=y;moved=false;CaptureMouse();};
+            MouseLeftButtonDown+=(s,e)=>{StopZoom();down=e.GetPosition(this);pressedClose=CloseAt(down.Value);pressPilot=PilotAt(down.Value);pressTag=TagAt(down.Value);sx=x;sy=y;moved=false;CaptureMouse();};
             MouseMove+=(s,e)=>{
                 var point=e.GetPosition(this);
                 if(down.HasValue){
@@ -70,8 +70,12 @@ namespace LocalWatch
                     if(moved){x=sx-delta.X/zoom;y=sy-delta.Y/zoom;InvalidateVisual();}
                 }else{
                     if(CloseAt(point)!=null){ClearHover();overPilot="";Hover("关闭这条气泡，保留地图标记和声音预警");return;}
-                    var mark=MarkAt(point);
-                    if(mark!=null){ClearHover();overPilot=mark;Hover((Marked.Contains(mark)?"取消手动标记  ·  ":"标记为投子号  ·  ")+mark);return;}
+                    var tag=TagAt(point);
+                    if(tag!=null){
+                        ClearHover();overPilot=tag.Item1;
+                        bool same=GetTag(tag.Item1)==tag.Item2;
+                        Hover((same?"取消 "+TagName(tag.Item2)+" 标记  ·  ":"标记为 "+TagName(tag.Item2)+"  ·  ")+tag.Item1);return;
+                    }
                     string link=PilotAt(point);
                     if(link!=null){ClearHover();overPilot=link;Hover("打开 zKillboard  ↗  "+link);return;}
                     if(overPilot!=null){overPilot=null;RefreshHover();}
@@ -87,21 +91,25 @@ namespace LocalWatch
                     var at=e.GetPosition(this);var link=PilotAt(at);
                     var close=CloseAt(at);
                     if(pressedClose!=null||close!=null){if(close!=null&&close==pressedClose)DismissBubble(close);return;}
-                    var mark=MarkAt(at);
-                    if(pressMark!=null || mark!=null){if(mark!=null && mark==pressMark)ToggleDropper(mark);return;}
+                    var tag=TagAt(at);
+                    if(pressTag!=null || tag!=null){
+                        if(tag!=null && pressTag!=null && tag.Item1==pressTag.Item1 && tag.Item2==pressTag.Item2){
+                            if(SetPilotTag!=null)SetPilotTag(tag.Item1,tag.Item2);
+                            else if(tag.Item2==PilotTag.Dropper && ToggleDropper!=null)ToggleDropper(tag.Item1);
+                        }
+                        return;
+                    }
                     if(pressPilot!=null || link!=null){if(link!=null && link==pressPilot)PilotChosen(link);return;}
                     var found=Closest(at);if(found!=null)Chosen(found);
                 }
             };
             LostMouseCapture+=delegate{down=null;};
             using(var d=sky.Open()){
-                d.DrawRectangle(Ink("#070F1B"),null,new Rect(0,0,1100,650));
-                d.DrawEllipse(nebula,null,new Point(380,210),530,420);
-                d.DrawEllipse(nebula,null,new Point(830,480),450,270);
+                d.DrawRectangle(Ink("#09090B"),null,new Rect(0,0,1100,650));
                 var rng=new Random(14);
                 for(int i=0;i<380;i++){
                     double r=rng.NextDouble()*0.72;
-                    d.DrawEllipse(Ink(i%3==0?"#4E7998":"#30506F"),null,new Point(rng.Next(1100),rng.Next(650)),r,r);
+                    d.DrawEllipse(Ink(i%3==0?"#52525B":"#27272A"),null,new Point(rng.Next(1100),rng.Next(650)),r,r);
                 }
             }
             sky.Freeze();
@@ -130,7 +138,7 @@ namespace LocalWatch
             lastWidth=ActualWidth;lastHeight=ActualHeight;
             if(Projecting){
                 bends.Clear();layout.Clear();
-                foreach(var entry in atlasSlots)
+                foreach(var entry in ActiveSlots)
                     layout[entry.Key]=new Point(entry.Value.X*HalfW,entry.Value.Y*HalfH-5);
                 return;
             }
@@ -225,6 +233,7 @@ namespace LocalWatch
                 bool home=a==Home,active=a==Selected,danger=Risk.Contains(a.Id),hot=count>0,recent=hot&&Newest.Contains(a.Id);
                 if(hot || home)d.DrawEllipse(home?beacon:flare,null,p,recent?32:24,recent?32:24);
                 if(hot)d.DrawEllipse(null,new Pen(Ink(recent?"#FF7064":"#EC776B"),recent?2.6:1.65),p,11,11);
+                if(!danger && Intel.Missing.Contains(a.Id))DrawMissing(d,p);
                 if(danger && (home || hot))Warning(d,a,p);
                 if(home||active)d.DrawEllipse(null,new Pen(Ink(home?"#63F7C8":"#FFFFFF"),2.2),p,home?12:14,home?12:14);
                 bool within=Reach.Contains(a.Id),origin=a==Rally;
@@ -251,7 +260,7 @@ namespace LocalWatch
         }
         protected override void OnRender(DrawingContext d)
         {
-            PilotLinks.Clear();MarkButtons.Clear();CloseButtons.Clear();
+            PilotLinks.Clear();MarkButtons.Clear();TagButtons.Clear();CloseButtons.Clear();
             d.PushTransform(new ScaleTransform(ActualWidth/1100,ActualHeight/650));
             d.DrawDrawing(sky);d.Pop();
             if(ActualWidth<=0||ActualHeight<=0)return;
@@ -271,6 +280,7 @@ namespace LocalWatch
                     d.DrawEllipse(Ink("#FF7261"),new Pen(Ink("#FFA497"),1),p,r*.65,r*.65);
                 }
                 if(count>0 && Newest.Contains(a.Id))d.DrawEllipse(null,new Pen(Ink("#FF987D"),1.5),p,9,9);
+                if(!intel && Intel.Missing.Contains(a.Id))DrawMissing(d,p);
                 if(intel)Warning(d,a,p);
             }
             foreach(var a in ordered)

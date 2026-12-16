@@ -1,0 +1,48 @@
+# VIT UI ↔ Code-Behind Interface Contracts
+
+> **CRITICAL**: VIT compiles via `csc.exe` with XAML files embedded as `/resource:*.xaml` and loaded at runtime via `XamlReader` + `FindName("...")`. Renaming or removing any `Name` or `x:Key` below without a synchronized C# update in `App.cs` / `Tactical.cs` / `Splash.cs` / `SoundHistory.cs` / `Tests.cs` will cause runtime `NullReferenceException` failures.
+
+## 1. Resource Keys (`Main.xaml`)
+- `x:Key`: `Dim`, `Accent`, `Hint`, `Heading`, `Card`, `Well`, `FocusRing`, `Primary`, `Ghost`, `Rail`, `Seg`, `Compact`, `OnWideMap`, `ResizeX`, `ResizeY`
+
+## 2. Embedded XAML Control `Name` Contracts
+
+### `Main.xaml` (Main Window)
+- **Activity rail**: `ScreenLogButton` (Button) and channel feedback `ScreenStatus` (TextBlock); other rail actions keep their existing names and types. Preserve icon content when updating tooltips or active state.
+- **Templates / Chrome**: `Face`, `Mark`, `Check`, `PART_Track`, `Item`, `Bar`, `WindowArea`, `Viewport`, `Workspace`
+- **Top Bar & Navigation**: `Logo`, `Wordmark`, `MyStar`, `Source`, `Origin`, `Locate`, `TimeMode`, `Clock`, `SystemSearch`, `Find`, `HistoryToggle`, `Mute`, `SettingsBar`, `ResetLayout`, `Pin`, `Help`
+- **Layout Splitters**: `Modules`, `SideSize`, `RosterSize`, `FeedSize`, `LookupSize`
+- **Local Monitor & Zone Management**: `IntelPanel`, `Lamp`, `State`, `ManageZones`, `Toggle`, `ZoneManager`, `ZoneTools`, `AddZones`, `DeleteZones`, `AutoMonitor`, `DeletePanel`, `DeleteSummary`, `CancelDelete`, `ConfirmDelete`, `NoZones`, `ZoneScroll`, `ZoneList`, `ZoneCount`, `Demo`, `MonitorControls`
+- **Roster & Group Switching**: `Prev`, `Next`, `GroupStrip`, `NoAreas`, `Population`, `Total`, `Hostiles`, `Others`, `RosterHint`, `Roster`, `RosterEmpty`, `CopyNames`, `UseNames`, `LookupTab`
+- **zKillboard Feed**: `Led`, `Count`, `Pvp`, `Pause`, `FeedRegion`, `LinkState`, `Battles`, `NoKills`
+- **Channel Intelligence**: `Intelligence`, `Records`, `Filter`, `ClearLog`, `Channels`, `Logs`, `Extra`, `Browse`, `ChannelLog`, `NoLog`, `History`, `Log`
+- **Star Chart & Projection Controls**: `Fit`, `Dotlan`, `Projection`, `Nearby`, `All`, `Minus`, `Plus`, `Region`, `SystemCount`, `SystemKB`, `Selected`, `Nearest`, `UseBridges`, `Bridges`, `RangeTools`, `SetRally`, `TitanRange`, `BlopsRange`, `Range`, `ProjectionTools`, `InnerCount`, `OuterCount`, `EdgeCount`, `UmbrellaIslands`, `FocusLabels`, `ShowBubbles`, `CenterUmbrella`, `Plot`, `CopyRoute`, `RouteLine`, `RangeLegend`, `Watchlist`, `Hover`
+- **Drawer & Character Lookup**: `Drawer`, `KeysHelp`, `CloseDrawer`, `LookupPanel`, `ClearNames`, `Input`, `Paste`, `Search`, `Analyze`, `LookupState`, `Pilots`, `Empty`, `CopyAll`
+- **Alert Composer**: `Local`, `SystemName`, `Message`, `ResetMessage`, `CopyAlert`, `Feedback`
+- **Sound & Alert Settings Drawer**: `OptionsBar`, `Vol`, `VolLabel`, `TestWhite`, `TestOrange`, `TestRed`, `TestDetails`, `TestSuspect`, `TestConfirmed`, `Less`, `Delay`, `More`, `RedOnly`, `ChannelSound`, `UrgentLess`, `UrgentLimit`, `UrgentMore`, `MediumLess`, `MediumLimit`, `MediumMore`, `SoundLess`, `SoundLimit`, `SoundMore`, `DefaultRange`, `RangeInfo`
+
+### `Location.xaml` (Location & ESI Binding Dialog — 14 named elements)
+`Cancel`, `Save`, `Heading`, `Portal`, `Callback`, `Client`, `Connect`, `Pilot`, `Forget`, `Select`, `Box`, `ClearBox`, `Manual`, `Note`
+
+### `Sample.xaml` (Demo Roster Window — 10 named elements)
+`WithHeader`, `Roster`, `Tag`, `Symbol`, `Good`, `White`, `Missing`, `Yellow`, `Orange`, `Red`
+
+### `Slot.xaml` (Monitor Zone Card — 14 named elements)
+`Frame`, `MarkDelete`, `Number`, `Enable`, `Device`, `Title`, `Info`, `Actions`, `Shot`, `Select`, `Tune`, `Place`, `Remove`, `DeleteDetails`
+
+### `SoundHistory.xaml` (Sound Alert History Popup — 7 named elements)
+`HideHistory`, `ClearHistory`, `Grip`, `Count`, `HistoryRows`, `HistoryEmpty`, `HistoryTime`
+
+### `Tune.xaml` (Zone Calibration Dialog — 17 named elements)
+`Preview`, `NumberRect`, `Cancel`, `Done`, `Caption`, `CountHint`, `PickNumber`, `AutoNumber`, `NoNumber`, `SplitLabel`, `Split`, `LightLabel`, `Light`, `Summary`, `Unknown`, `ResetSelf`, `Note`
+
+### `VIT.xaml` & `Wordmark.xaml` (Vector Brand Assets)
+- No named controls; loaded as vector artwork resources for icons, splash, and top-bar branding.
+
+## 3. Contract Change Log
+| Date | Change ID | Proposed By | Affected XAML / C# | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| 2026-12-16 | CTR-000 | Coordinator | Baseline inventory extracted from commit `f400f5c` | Active |
+| 2026-12-16 | CTR-001 | Coordinator | Added `UmbrellaIslands` toggle button in `Main.xaml` (`ProjectionTools`) & wired in `Navigation.cs` for 4-H Scheme B DOTLAN regional islands view | Active |
+| 2026-12-16 | CTR-002 | Astra / lead | `Main.xaml`: add `ScreenLogButton` Button, `ScreenStatus` TextBlock (Tactical), `Rail` Button style. Move existing controls, preserve all lookup names, keys and types, including template-local Sheen (inert). Keep Modules and MonitorControls indices. | Active |
+| 2026-12-16 | CTR-003 | Lead | `About.xaml` added (`AboutLogo`, `AboutVersion`, `AboutAuthor`, `AboutGameId`, `CloseAbout`); `Main.xaml`: added dark `ContextMenu`/`MenuItem`/`Separator` styles, fixed `Pin` Rail template & `Watchlist` palette, added `About`, `SetPlace`, `KbTabCore`/`KbTabNorth`/`KbTabWest`, `KbDotNorth`/`KbDotWest`, `DotlanLabel`, `UmbrellaLabel`, `TestClear`, `TestBurst`; moved `Dotlan` into `RangeTools` as icon toggle. | Active |

@@ -1,0 +1,46 @@
+# Vale Intel Tool (VIT) — Workspace Rules & DSH Multi-Agent Collaboration
+
+## 1. Project Overview
+- **Project**: Vale Intel Tool (`VIT`), a Windows desktop EVE Online intelligence & local-threat tool targeting Windows 10/11 x64 and .NET Framework 4.8 (WPF + WinRT OCR).
+- **Origin**: Migrated from local Codex project `D:\localthreat` (commit `f400f5c`, `VIT 1.0.0-beta.1`). Legacy preview scripts/screenshots under `D:\localthreat\check\` are intentionally NOT copied.
+- **Build & Verify (Mandatory Gate)**:
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test
+  ```
+  - Builds `VIT.exe` directly with `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe` (no `.csproj` / MSBuild; C# 5 compatible).
+  - Runs `check\Tests.exe` (421+ checks + XAML render verification).
+  - Any UI or feature change MUST pass `build.ps1 -Test` before handoff or completion.
+
+## 2. Critical Architecture Constraint (XAML ↔ C# Contract)
+- All `.xaml` files (`Main.xaml`, `Location.xaml`, `Sample.xaml`, `Slot.xaml`, `SoundHistory.xaml`, `Tune.xaml`, `VIT.xaml`, `Wordmark.xaml`) are compiled as **embedded resources** (`/resource:*.xaml`) and loaded dynamically at runtime via `XamlReader` + `FindName("...")`.
+- **Rule**: UI redraws and layout changes MUST preserve every existing `Name="..."` element identifier and `x:Key="..."` resource key listed in `.agents/collab/CONTRACTS.md`, unless a synchronized contract change is explicitly agreed in `.agents/collab/CONTRACTS.md` and updated in C# by `feature-dev`.
+- Whenever a new `.cs`, `.xaml`, or `.tsv` file is added, `build.ps1` MUST be updated to include it.
+
+## 3. DSH Native Four-Role Subagent Allocation
+
+Under the **DeepSeek Harness (`DSH`)** `standard` preset, the coordinator MUST allocate subagents by role and target model using DSH's `subagent` tool. The lead can be Gemini, GPT, or DeepSeek; the four roles below are children, not restrictions on the lead.
+
+For Gemini via `agy-link`, use the current session's advertised `dsh-tools-*` MCP server for `list_subagent_models`, `subagent`, `list_agents`, `send_message` and `wait_agent`. Discover lazy MCP tools before declaring them missing. Never substitute AGY's `invoke_subagent` or its own messaging tools. If discovery or dispatch fails, report the actual error and stop.
+
+| Role ID | Target Model in DSH | Role Prompt Spec | Scope & Responsibilities | Primary Owned Paths |
+| :--- | :--- | :--- | :--- | :--- |
+| `ui-designer` | **Claude Opus 5.5** | `.agents/collab/roles/ui-designer.md` | UI redrawing, visual hierarchy, typography, spacing, themes, icon/splash visuals, responsive layout | `*.xaml`, `Splash.cs`, `Desktop.cs`, `MakeIcon.ps1`, `docs/` |
+| `feature-dev` | **GPT 6.3 Astra** | `.agents/collab/roles/feature-dev.md` | Core C# feature development, state management, OCR/screen monitoring, ESI/zKB/chat parsing, routing, unit tests | `App.cs`, `Monitor.cs`, `ChannelIntel.cs`, `Reports.cs`, `Intel.cs`, `Bridges.cs`, `Navigation.cs`, `Projection.cs`, `Tactical.cs`, `Threat.cs`, `SoundPolicy.cs`, `SoundHistory.cs`, `Location.cs`, `Lookup.cs`, `CaptureGuard.cs`, `Chat.cs`, `PilotLinks.cs`, `RosterCount.cs`, `Ships.cs`, `Space.cs`, `Workspace.cs`, `World.cs`, `Tests.cs`, `build.ps1` |
+| `intel-researcher` | **Gemini 4 Neon** | `.agents/collab/roles/intel-researcher.md` | Codebase exploration, CCP ESI / SDE / DOTLAN / zKillboard research, bug root-cause analysis, architecture briefs (read-only on source code) | Read-only across repo; writes briefs to `.agents/collab/research/` |
+| `fast-worker` | **DeepSeek V4.1 Flash** | `.agents/collab/roles/fast-worker.md` | Simple & repetitive work: data packing scripts, TSV updates, doc/changelog syncing, formatting, mechanical test runs, boilerplate | `Pack*.ps1`, `*.tsv`, `JumpBridges.txt`, `README.md`, `ReleaseNotes.md`, `BETA.txt`, `FEEDBACK.txt`, `.agents/collab/BOARD.md` |
+
+## 4. DSH Dispatch & Collaboration Rules
+1. **Model Discovery First (DSH Native)**: Before dispatching the first subagent in a DSH session, inspect the models exposed by DSH's `subagent` tool (`modelDiscovery: true`) and bind each role to the exact matching provider/model ID for Claude Opus 5.5, GPT 6.3 Astra, Gemini 4 Neon, and DeepSeek V4.1 Flash.
+2. **Never Silently Substitute Models**: If a requested model is missing or disabled in DSH's Subagent settings (or if running in an external adapter session such as `agy-link` without DSH's `subagent` tool), STOP and report the missing model/backend instead of silently substituting another model.
+3. **Coordinator-Led Dispatch**: The coordinator decomposes requests into `.agents/collab/BOARD.md`, passes the corresponding `.agents/collab/roles/<role>.md` spec in each `subagent` task prompt, enforces file-ownership boundaries, and runs the final integration check.
+4. **No Overlapping Edits**: Two active subagents must NEVER edit the same file concurrently. Shared boundary files (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) require explicit turn-taking recorded under `Active Locks` in `.agents/collab/BOARD.md`.
+5. **Contract-First UI ↔ Feature Handoffs**: Before renaming, adding, or removing any XAML `Name` or `x:Key`, log the proposal in `.agents/collab/CONTRACTS.md` and coordinate both `ui-designer` and `feature-dev`.
+6. **Structured Handoffs**: Every subagent finishes its slice by reporting changed files, contract impacts, verification results, and follow-ups per `.agents/collab/PROTOCOL.md`.
+
+## 5. Collaboration Workspace Files
+- Protocol & DSH dispatch workflow: `.agents/collab/PROTOCOL.md`
+- Role prompt specs: `.agents/collab/roles/*.md`
+- Active task board & locks: `.agents/collab/BOARD.md`
+- UI ↔ C# interface contracts: `.agents/collab/CONTRACTS.md`
+- Role & DSH model roster: `.agents/collab/agents.json`
+- Orchestration skill (auto-discovered by DSH `skill-filesystem` and Antigravity): `.agents/skills/vit-collab/SKILL.md`

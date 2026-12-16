@@ -76,14 +76,39 @@ namespace LocalWatch
     partial class StarChart
     {
         internal Action<string> PilotChosen,ToggleDropper;
+        internal Action<string,PilotTag> SetPilotTag;
         internal HashSet<string> Marked=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        internal Dictionary<string,PilotTag> PilotTags=new Dictionary<string,PilotTag>(StringComparer.OrdinalIgnoreCase);
         internal readonly List<Tuple<Rect,string>> MarkButtons=new List<Tuple<Rect,string>>();
+        internal readonly List<Tuple<Rect,string,PilotTag>> TagButtons=new List<Tuple<Rect,string,PilotTag>>();
+        internal static string TagName(PilotTag tag)
+        {
+            switch(tag){
+                case PilotTag.Dropper:return "投子";
+                case PilotTag.Solo:return "单浪";
+                case PilotTag.Gang:return "小队";
+                case PilotTag.Harmless:return "无威胁";
+                default:return "";
+            }
+        }
+        internal PilotTag GetTag(string name)
+        {
+            PilotTag tag;
+            if(!String.IsNullOrEmpty(name) && PilotTags.TryGetValue(name,out tag))return tag;
+            if(!String.IsNullOrEmpty(name) && Marked.Contains(name))return PilotTag.Dropper;
+            return PilotTag.None;
+        }
         internal string MarkAt(Point at)
         {
             foreach(var link in MarkButtons)if(link.Item1.Contains(at))return link.Item2;
             return null;
         }
-        string pressMark;
+        internal Tuple<string,PilotTag> TagAt(Point at)
+        {
+            foreach(var link in TagButtons)if(link.Item1.Contains(at))return Tuple.Create(link.Item2,link.Item3);
+            return null;
+        }
+        Tuple<string,PilotTag> pressTag;
         internal readonly List<Tuple<Rect,string>> PilotLinks=new List<Tuple<Rect,string>>();
         string pressPilot,overPilot;
         internal string PilotAt(Point at)
@@ -91,16 +116,35 @@ namespace LocalWatch
             foreach(var link in PilotLinks)if(link.Item1.Contains(at))return link.Item2;
             return null;
         }
+        static readonly PilotTag[] AllTags={PilotTag.Dropper,PilotTag.Solo,PilotTag.Gang,PilotTag.Harmless};
+        static readonly string[] TagLabels={"投子","单浪","小队","无威胁"};
+        static readonly double[] TagWidths={34,34,34,44};
+        static readonly string[] TagBg={"#863969","#854D0E","#991B1B","#065F46"};
+        static readonly string[] TagFg={"#FFE1F4","#FEF08A","#FECACA","#A7F3D0"};
         void DrawPilot(DrawingContext d,string name,Point at,double width)
         {
-            var button=new Rect(at.X+width-65,at.Y-1,65,18);
-            bool marked=Marked.Contains(name);
-            d.DrawRoundedRectangle(Ink(marked?"#863969":"#553E57"),null,button,3,3);
-            d.DrawText(Note(marked?"取消标记":"+ 投子号",marked?"#FFE1F4":"#FFC6EA",11.5,60),new Point(button.X+9,button.Y+1));
-            MarkButtons.Add(Tuple.Create(button,name));
-            width-=72;
-            var text=Note(name,"#93DBFF",13,width);
-            var hit=new Rect(at.X,at.Y,Math.Min(width,text.Width),18);
+            double barWidth=146;
+            double barX=at.X+width-barWidth;
+            var bar=new Rect(barX,at.Y-1,barWidth,18);
+            d.DrawRoundedRectangle(Ink("#18181C"),new Pen(Ink("#3F3F46"),0.8),bar,3,3);
+            var activeTag=GetTag(name);
+            double x=barX;
+            var divider=new Pen(Ink("#2E2E36"),0.8);
+            for(int i=0;i<AllTags.Length;i++){
+                double w=TagWidths[i];
+                var seg=new Rect(x,bar.Y,w,bar.Height);
+                bool active=activeTag==AllTags[i];
+                if(active)d.DrawRoundedRectangle(Ink(TagBg[i]),null,new Rect(seg.X+0.5,seg.Y+0.5,seg.Width-1,seg.Height-1),2.5,2.5);
+                if(i>0)d.DrawLine(divider,new Point(x,bar.Y+2),new Point(x,bar.Bottom-2));
+                var lbl=Note(TagLabels[i],active?TagFg[i]:"#A1A1AA",11,w-2);
+                d.DrawText(lbl,new Point(x+Math.Max(1,(w-lbl.Width)/2),bar.Y+1.5));
+                TagButtons.Add(Tuple.Create(seg,name,AllTags[i]));
+                if(AllTags[i]==PilotTag.Dropper)MarkButtons.Add(Tuple.Create(seg,name));
+                x+=w;
+            }
+            width-=barWidth+7;
+            var text=Note(name,"#93DBFF",13,Math.Max(20,width));
+            var hit=new Rect(at.X,at.Y,Math.Min(Math.Max(20,width),text.Width),18);
             d.DrawText(text,at);
             d.DrawLine(new Pen(Ink("#7893DBFF"),1),hit.BottomLeft,hit.BottomRight);
             PilotLinks.Add(Tuple.Create(hit,name));

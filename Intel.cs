@@ -58,6 +58,18 @@ namespace LocalWatch
         {
             var engine=OcrEngine.TryCreateFromLanguage(new Language("en-US"));
             if(engine==null) throw new InvalidOperationException("未安装 Windows 英语 OCR");
+            var result=RecognizeImage(sheet,engine);
+            var names=new string[rows];
+            foreach(var word in result.Lines.SelectMany(line=>line.Words).OrderBy(w=>w.BoundingRect.X))
+            {
+                var box=word.BoundingRect;
+                int i=(int)((box.Y+box.Height/2)*rows/sheet.Height);
+                if(i>=0 && i<rows)names[i]=((names[i]??"")+" "+word.Text).Trim();
+            }
+            return names;
+        }
+        internal static OcrResult RecognizeImage(Bitmap sheet,OcrEngine engine)
+        {
             var data=sheet.LockBits(new Rectangle(0,0,sheet.Width,sheet.Height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
             byte[] pixels=new byte[data.Stride*sheet.Height];
             try { Marshal.Copy(data.Scan0,pixels,0,pixels.Length); }
@@ -73,15 +85,7 @@ namespace LocalWatch
                     if(wait.ElapsedMilliseconds>6000) {operation.Cancel();throw new TimeoutException("OCR 超时");}
                     System.Threading.Thread.Sleep(10);
                 }
-                var result=operation.GetResults();
-                var names=new string[rows];
-                foreach(var word in result.Lines.SelectMany(line=>line.Words).OrderBy(w=>w.BoundingRect.X))
-                {
-                    var box=word.BoundingRect;
-                    int i=(int)((box.Y+box.Height/2)*rows/sheet.Height);
-                    if(i>=0 && i<rows)names[i]=((names[i]??"")+" "+word.Text).Trim();
-                }
-                return names;
+                return operation.GetResults();
             }
         }
     }
@@ -198,4 +202,3 @@ namespace LocalWatch
         }
     }
 }
-

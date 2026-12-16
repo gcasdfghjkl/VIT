@@ -11,8 +11,10 @@ namespace LocalWatch
     {
         static readonly Dictionary<long,string[]> table=new Dictionary<long,string[]>();
         static readonly Dictionary<string,string> aliases=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        static readonly Dictionary<string,string> toChinese=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         const RegexOptions Flags=RegexOptions.IgnoreCase|RegexOptions.CultureInvariant|RegexOptions.Compiled;
         static readonly HashSet<string> valuable=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static readonly HashSet<string> shuttles=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> groups=new HashSet<string>{"Black Ops","Marauder","Carrier","Command Carrier","Supercarrier",
             "Dreadnought","Lancer Dreadnought","Titan","Jump Freighter","Capital Industrial Ship","Force Auxiliary"};
         static readonly Regex pattern,negatedHull;
@@ -30,23 +32,30 @@ namespace LocalWatch
                 string line;
                 while((line=reader.ReadLine())!=null){
                     var f=line.Split('\t');table[long.Parse(f[0])]=f;
-                    if(groups.Contains(f[3])){valuable.Add(f[1]);if(f[2]!="")valuable.Add(f[2]);}
-                    aliases[f[1]]=f[1];if(f[2]!="")aliases[f[2]]=f[2];
+                    string canonical=String.IsNullOrEmpty(f[2])?f[1]:f[2];
+                    toChinese[f[1]]=canonical;
+                    if(f[2]!="")toChinese[f[2]]=canonical;
+                    if(groups.Contains(f[3])){valuable.Add(f[1]);if(f[2]!="")valuable.Add(f[2]);valuable.Add(canonical);}
+                    if(f[3]=="Shuttle"){shuttles.Add(f[1]);if(f[2]!="")shuttles.Add(f[2]);shuttles.Add(canonical);}
+                    aliases[f[1]]=canonical;if(f[2]!="")aliases[f[2]]=canonical;
                     if(f[3]=="Covert Ops"||f[3]=="Stealth Bomber"){
                         string role=f[3]=="Covert Ops"?"隐形特勤舰":"隐轰";
-                        Scout(f[1],f[1],role);
+                        Scout(f[1],canonical,role);
                         if(f[2]!=""){
-                            Scout(f[2],f[2],role);
-                            if(f[2].EndsWith("级"))Scout(f[2].Substring(0,f[2].Length-1),f[2],role);
+                            Scout(f[2],canonical,role);
+                            if(f[2].EndsWith("级"))Scout(f[2].Substring(0,f[2].Length-1),canonical,role);
                         }
                     }
                 }
             }
+            shuttles.Add("Shuttle");shuttles.Add("穿梭机");
             foreach(string item in new[]{"掘金者=Prospect","掘金=Prospect","剑齿虎=Sabre","埃拉兹=Arazu","咒逐=Anathema","异端=Heretic",
-                "戴莫斯=Deimos","戴莫斯级=Deimos","穿梭机=Shuttle","穿梭=Shuttle","太空舱=Capsule","Pod=Capsule","Interceptor=Interceptor",
-                "Shuttle=Shuttle","VNI=Vexor Navy Issue","SFI=Stabber Fleet Issue","ONI=Omen Navy Issue","ENI=Exequror Navy Issue",
+                "戴莫斯=Deimos","戴莫斯级=Deimos","穿梭机=穿梭机","穿梭=穿梭机","太空舱=Capsule","Pod=Capsule","Interceptor=截击舰",
+                "Shuttle=穿梭机","VNI=Vexor Navy Issue","SFI=Stabber Fleet Issue","ONI=Omen Navy Issue","ENI=Exequror Navy Issue",
                 "HFI=Hurricane Fleet Issue","CNI=Caracal Navy Issue","Falcons=Falcon","Sabres=Sabre","伊什塔=Ishtar"}){
-                var pair=item.Split('=');aliases[pair[0]]=pair[1];
+                var pair=item.Split('=');
+                string mapped;
+                aliases[pair[0]]=toChinese.TryGetValue(pair[1],out mapped)?mapped:pair[1];
             }
             foreach(string term in new[]{"隐形特勤舰","隐形特勤","隐秘特勤舰","隐秘特勤","隐特","covops","cov ops","cov-ops","covert ops","covert ops frigate"})
                 Scout(term,"隐形特勤舰","隐形特勤舰");
@@ -59,9 +68,21 @@ namespace LocalWatch
                 k[0]<128?@"(?<![a-z0-9'.-])"+Regex.Escape(k)+@"(?![a-z0-9'.-])":Regex.Escape(k));
             pattern=new Regex("(?:"+String.Join("|",options)+")",Flags);
         }
+        internal static bool IsHull(string phrase){return aliases.ContainsKey(phrase);}
+        internal static bool IsShuttleHull(string phrase){return shuttles.Contains(phrase);}
+        internal static string Translate(string name)
+        {
+            if(String.IsNullOrEmpty(name))return name;
+            string mapped;
+            if(toChinese.TryGetValue(name,out mapped))return mapped;
+            if(aliases.TryGetValue(name,out mapped))return mapped;
+            return name;
+        }
         public static string Name(long id)
         {
-            string[] row;return table.TryGetValue(id,out row)?row[1]:null;
+            string[] row;
+            if(!table.TryGetValue(id,out row))return null;
+            return String.IsNullOrEmpty(row[2])?row[1]:row[2];
         }
         public static string Description(long id)
         {
@@ -83,6 +104,7 @@ namespace LocalWatch
             bool prospect=found.Contains("Prospect")||found.Contains("掘金者级");
             var clues=found.Where(scoutHulls.ContainsKey).Select(h=>scoutHulls[h]).Distinct();
             e.WatchReason=String.Join(" · ",new[]{flagged?"隐投报点":"",prospect?"掘金者":"",probe?"作战探针":""}.Where(a=>a!="").Concat(clues));
+            e.IsShuttle=!e.Local && found.Count>0 && found.All(shuttles.Contains) && e.WatchReason=="" && !e.HighValue;
             return text;
         }
     }

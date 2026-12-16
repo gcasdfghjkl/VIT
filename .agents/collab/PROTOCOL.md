@@ -1,0 +1,81 @@
+# VIT Multi-Agent Collaboration Protocol (DSH Native)
+
+This protocol coordinates four specialized subagent roles in **DeepSeek Harness (`DSH`)** for **Vale Intel Tool (`VIT`)** in `D:\ValeIntelTool`.
+
+## 1. DSH Architecture & Role Topology
+
+DSH Desktop's `standard` preset automatically loads:
+- `D:\ValeIntelTool\AGENTS.md` (via `@deepseek-ai/dsh-agent-instructions`)
+- `D:\ValeIntelTool\.agents\skills\vit-collab\SKILL.md` (via `@deepseek-ai/dsh-skill-filesystem`)
+- Multi-model subagent dispatch (`@deepseek-ai/dsh-tool-subagent` with `modelSelection: true` & `modelDiscovery: true`, plus `@deepseek-ai/dsh-tool-agent-team`)
+
+```text
+                        ┌────────────────────────────────────┐
+                        │  DSH Coordinator (standard preset) │
+                        │  Model Discovery · Dispatch · Gate │
+                        └───────┬──────────┬──────────┬──────┘
+                                │ subagent │ subagent │ subagent
+          ┌─────────────────────┘          │          └─────────────────────┐
+          ▼                                ▼                                ▼
+┌───────────────────┐          ┌─────────────────────┐          ┌───────────────────────┐
+│ intel-researcher  │          │    ui-designer      │◄────────►│      feature-dev      │
+│  (Gemini 4 Neon)  │          │ (Claude Opus 5.5)   │          │   (GPT 6.3 Astra)     │
+│ roles/intel-...md │          │ roles/ui-designer.md│          │ roles/feature-dev.md  │
+└───────────────────┘          └──────────┬──────────┘          └───────────┬───────────┘
+                                          │          CONTRACTS.md           │
+                                          └────────────────┬────────────────┘
+                                                           ▼ subagent
+                                          ┌──────────────────────────┐
+                                          │       fast-worker        │
+                                          │ (DeepSeek V4.1 Flash)    │
+                                          │ roles/fast-worker.md     │
+                                          └──────────────────────────┘
+```
+
+## 2. Standard Task Lifecycle (5 Stages)
+
+The lead may use DSH directly or through the current `agy-link` session's `dsh-tools-*` MCP server. On the bridge, discover lazy tools and use that server for both delegation and follow-up messages. Verify children with DSH `list_agents`; an AGY worker or a local plan does not count as a DSH child.
+
+1. **Stage 1 — Model Discovery & Board Intake (DSH Coordinator)**
+   - Verify the 4 target models exist in DSH's `subagent` model catalog (`modelDiscovery: true`): Claude Opus 5.5, GPT 6.3 Astra, Gemini 4 Neon, DeepSeek V4.1 Flash.
+   - Decompose the user request into atomic tasks in `.agents/collab/BOARD.md`, specifying `Owner Role`, exact file scope, and dependencies.
+2. **Stage 2 — Research & Specification (`intel-researcher` / Gemini 4 Neon)**
+   - Spawn `subagent` with model **Gemini 4 Neon** and instructions from `.agents/collab/roles/intel-researcher.md`.
+   - Inspect existing code, external API specs (ESI / SDE / DOTLAN / zKB), and contract risks before any edit starts.
+3. **Stage 3 — Contract Alignment (`CONTRACTS.md`)**
+   - If a task adds, renames, or removes any XAML `Name="..."` or `x:Key="..."`, update `.agents/collab/CONTRACTS.md` FIRST so `ui-designer` and `feature-dev` code against the exact same identifiers.
+4. **Stage 4 — Parallel Execution via DSH `subagent` / `agent-team`**
+   - Spawn `ui-designer` (**Claude Opus 5.5**, `.agents/collab/roles/ui-designer.md`) for `*.xaml` / visual layout edits.
+   - Spawn `feature-dev` (**GPT 6.3 Astra**, `.agents/collab/roles/feature-dev.md`) for core `*.cs` / `Tests.cs` / `build.ps1` edits.
+   - Spawn `fast-worker` (**DeepSeek V4.1 Flash**, `.agents/collab/roles/fast-worker.md`) for repetitive updates, `Pack*.ps1`, TSV/doc syncing, and `BOARD.md` maintenance.
+   - **Shared-file lock**: `Chart.cs`, `IntelOverlay.cs`, and `build.ps1` may only be edited by ONE role at a time, recorded under `Active Locks` in `BOARD.md`.
+5. **Stage 5 — Integration & Verification Gate**
+   - Run the mandatory build + test gate:
+     ```powershell
+     powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test
+     ```
+   - Confirm `PASSED ... checks + XAML render` and `Built VIT.exe`.
+   - Release all shared-file locks and update `BOARD.md` & `CONTRACTS.md`.
+
+## 3. Standard Subagent Prompt Envelope (for DSH `subagent` Calls)
+
+When the DSH Coordinator spawns any role via `subagent`, include:
+1. Role spec path: `Read and strictly follow D:\ValeIntelTool\.agents\collab\roles\<role>.md`
+2. Relevant contracts/briefs: `.agents/collab/CONTRACTS.md` (and `.agents/collab/research/<topic>.md` if applicable)
+3. Exact task ID, allowed files to modify, and explicit forbidden files
+4. Expected verification command (`powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test`) and Handoff output format
+
+## 4. Handoff Message Format
+
+```markdown
+### Handoff — <Task ID> (<Role> / <Model>)
+- **Status**: Done | Blocked | Needs Contract Change
+- **Files Changed**: `<relative paths>`
+- **Contract Impact**: None | Updated `CONTRACTS.md` (<details>)
+- **Verification**: `build.ps1 -Test` (<pass/fail or N/A for read-only>)
+- **Next Action / Notes**: <concise handoff note for downstream role>
+```
+
+## 5. Escalation & Honesty Rules
+- **Out-of-Scope Edit Prohibition**: Never silently edit files owned by another role; return `Status: Needs Contract Change` or report the exact change to the Coordinator.
+- **No Silent Model Fallback**: If a required DSH tool or target route is unavailable, stop and report which tool, provider/model, or permission failed. Do not switch models or use an AGY-native worker instead.

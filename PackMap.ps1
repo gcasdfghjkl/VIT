@@ -11,7 +11,7 @@ if($Download) {
 $regions=@{};$regionalOwners=@{};$constOwners=@{};$factions=@{}
 Get-Content check/factions.jsonl | ConvertFrom-Json -AsHashtable | ForEach-Object { $factions[$_.factionID]=$_.name.zh }
 Get-Content check/constellations.jsonl | ConvertFrom-Json -AsHashtable | ForEach-Object { $constOwners[$_.constellationID]=$_.factionID }
-Get-Content check/regions.jsonl | ConvertFrom-Json -AsHashtable | ForEach-Object { $regions[[string]$_.regionID]=$_.name.en; $regionalOwners[$_.regionID]=$_.factionID }
+Get-Content check/regions.jsonl | ConvertFrom-Json -AsHashtable | ForEach-Object { $regions[[string]$_.regionID]=$_.name.zh ?? $_.name.en; $regionalOwners[$_.regionID]=$_.factionID }
 $edges=@{}
 Get-Content check/gates.jsonl | ConvertFrom-Json -AsHashtable | ForEach-Object {
     $id=[string]$_.solarSystemID
