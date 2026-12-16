@@ -1,4 +1,4 @@
-Vale Intel Tool (VIT)    2.4.4    Windows x64    Tranquility
+Vale Intel Tool (VIT)    2.4.5    Windows x64    Tranquility
 
 首次公开测试 · 请先阅读
 
@@ -7,6 +7,11 @@ Vale Intel Tool (VIT)    2.4.4    Windows x64    Tranquility
 本版未做代码签名。请在 GitHub Release 页面下载并核对 ZIP 的 SHA-256。
 本版本沿用本机已有设置。升级前建议退出程序，备份
 %LOCALAPPDATA%\LocalWatch\settings.json。请勿将配置文件发给他人。
+
+2.4.5 重点验证
+• `Likely` / `Probably` / `Maybe` 等不确定词翻译为「疑似」且不再混入人物 ID：如 `LZ-6SU Lockenfeller Likely Heron` 会自动提取纯净人物 ID `Lockenfeller`，并将船型标注为「疑似苍鹭级」；`LZ-6SU Lockenfeller Likely` 标注为 `Lockenfeller 疑似`（且后续补报船型时自动继承为「疑似XX级」），避免同一角色因带 `Likely` 被拆成两个不同 ID。
+• 配色方案菜单精简为统一平铺列表，不再强行区分深色/亮色两类。
+• 升级至 9 套精选配色方案：在 5 套暗色方案基础上，精调低饱和亮色「晨雾灰蓝」、稍高饱和亮色「晴空蔚蓝」，新增专为 HDR 显示器调校的低峰值零纯白护眼亮色「柔光宣纸 (HDR)」，以及软萌可爱的樱花粉奶霜方案「樱桃奶昔」。
 
 2.4.4 重点验证
 • 全局精简分隔点 `·` 与 UI 细节打磨：全面移除界面文本、气泡、日志、战报与提示中的多余 `·` 分隔符；修复左上角「当前位置 + 上次进入」文字截断显示不全问题；定位按钮名称恢复为「我的位置」；频道情报行更紧凑以完整展示识别出的船型。

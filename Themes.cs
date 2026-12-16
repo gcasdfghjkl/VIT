@@ -64,30 +64,38 @@ namespace LocalWatch
                 "#FAF6F0","#B0A494","#DDD3C5",
                 "#F59E0B","#FCD34D","#F59E0B","#181104",
                 "#0C0A08","#635748","#2D2720","#665643"),
-            new ThemePalette("paper","极简瓷白","高对比清爽纯白亮色方案",true,
-                "#F4F6F9","#E9EEF5","#FFFFFF","#F1F5F9","#DCE7F5","#F8FAFC",
-                "#CBD5E1","#E2E8F0","#E2E8F0",
-                "#0F172A","#475569","#334155",
-                "#0284C7","#0369A1","#0F172A","#FFFFFF",
-                "#F1F5F9","#94A3B8","#CBD5E1","#64748B"),
-            new ThemePalette("mist","晨雾冰蓝","柔和冰蓝日光战术亮色方案",true,
-                "#EAF2FA","#DDE9F5","#F7FBFF","#E5F0FA","#CFE2F5","#EFF6FC",
-                "#B6CEE6","#D1E1F0","#D7E5F2",
-                "#0C1E33","#45627F","#244260",
-                "#0369A1","#0284C7","#0C4A6E","#FFFFFF",
-                "#E8F1FA","#7EA2C4","#BDD3E8","#4E79A3"),
-            new ThemePalette("sand","暖纸米白","低蓝光护眼羊皮纸亮色方案",true,
-                "#F3EFE6","#E9E2D4","#FCFBF7","#EFEAD9","#E2D9C5","#F7F4EC",
-                "#C9BFA9","#DFD7C5","#E5DEC9",
-                "#1F1A14","#6B5E4E","#3D352B",
-                "#B45309","#9A3412","#78350F","#FFFBEB",
-                "#F2ECE0","#B3A48C","#D9CEBC","#8C7A62")
+            new ThemePalette("mist","晨雾灰蓝","低饱和柔和莫兰迪灰蓝亮色",true,
+                "#ECF0F4","#E2E8EF","#F6F8FA","#E8EEF4","#D7E2EC","#F1F4F8",
+                "#BFCAD6","#D6DFE8","#DDE4EC",
+                "#1E293B","#64748B","#475569",
+                "#4B7BA3","#3B6991","#365878","#F8FAFC",
+                "#E8EDF3","#8FA3B8","#C5D2DF","#5A7894"),
+            new ThemePalette("azure","晴空蔚蓝","稍高饱和明快清爽亮色方案",true,
+                "#EEF6FF","#DCEEFF","#FFFFFF","#E3F1FF","#C2E2FF","#F5FAFF",
+                "#93C5FD","#BFDBFE","#DBEAFE",
+                "#0C1E3A","#47648A","#1E3A5F",
+                "#0284C7","#0369A1","#0284C7","#FFFFFF",
+                "#E6F2FF","#60A5FA","#B8D8FA","#0284C7"),
+            new ThemePalette("hdrlight","柔光宣纸 (HDR)","低峰值零纯白，HDR 显示器护眼亮色",true,
+                "#D2D6DC","#C6CCD4","#DCE0E5","#CFD5DC","#BCC6D2","#D6DBE1",
+                "#A5B0BC","#B8C1CC","#C0C8D2",
+                "#161B22","#4B5563","#2D3748",
+                "#1D6F96","#155E75","#1E4E68","#E8EDF2",
+                "#CDD3DA","#7E8E9E","#B4BFC9","#3E5F78"),
+            new ThemePalette("sakura","樱桃奶昔","软萌樱花粉奶霜可爱配色方案",true,
+                "#FCEFF5","#F8E1EC","#FFF8FB","#FCE8F1","#F9CEE2","#FDF2F7",
+                "#F2B4D1","#F7CFE2","#F9DCE9",
+                "#3B1D2E","#8C5773","#5E334B",
+                "#EC4899","#DB2777","#E11D74","#FFF5F9",
+                "#FAF0F5","#E09EC0","#F2D4E4","#C95B95")
         };
 
         public static ThemePalette Current=All[0];
 
         public static ThemePalette Find(string id)
         {
+            if(String.Equals(id,"paper",StringComparison.OrdinalIgnoreCase))id="azure";
+            else if(String.Equals(id,"sand",StringComparison.OrdinalIgnoreCase))id="hdrlight";
             return All.FirstOrDefault(t=>String.Equals(t.Id,id,StringComparison.OrdinalIgnoreCase))??All[0];
         }
 

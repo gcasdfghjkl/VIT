@@ -1065,23 +1065,39 @@ namespace LocalWatch
                 var aboutWin=board.CreateAboutDialog();
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");
-                // Theme switching: 8 curated themes (5 dark + 3 light), persisted cleanly.
-                Check(Themes.All.Length==8 && Themes.All.Count(t=>t.Light)==3 && settings.Theme=="carbon","eight themes (5 dark + 3 light) with carbon default");
+                // Theme switching: 9 curated themes (5 dark + 4 light: mist low-sat, azure vibrant, hdrlight HDR-friendly, sakura cute), persisted cleanly.
+                Check(Themes.All.Length==9 && Themes.All.Count(t=>t.Light)==4 && settings.Theme=="carbon","nine themes (5 dark + 4 light) with carbon default");
+                Check(Themes.Find("paper").Id=="azure" && Themes.Find("sand").Id=="hdrlight","legacy paper/sand theme ids upgrade gracefully");
                 board.ApplyTheme("teal",false);
                 Check(Themes.Current.Id=="teal" && !Themes.Current.Light && settings.Theme=="teal" && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["Accent"]).Color.ToString()=="#FF57E2BC","switch to refined teal theme");
                 Render(board.Main,"theme-teal");
-                board.ApplyTheme("paper",false);
-                Check(Themes.Current.Id=="paper" && Themes.Current.Light && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["CanvasBg"]).Color.ToString()=="#FFF4F6F9","switch to paper light theme");
-                Render(board.Main,"theme-paper");
                 board.ApplyTheme("mist",false);
-                Check(Themes.Current.Id=="mist" && Themes.Current.Light,"switch to mist light theme");
-                board.ApplyTheme("sand",false);
-                Check(Themes.Current.Id=="sand" && Themes.Current.Light,"switch to sand light theme");
+                Check(Themes.Current.Id=="mist" && Themes.Current.Light && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["CanvasBg"]).Color.ToString()=="#FFECF0F4","switch to low-saturation mist light theme");
+                Render(board.Main,"theme-mist");
+                board.ApplyTheme("azure",false);
+                Check(Themes.Current.Id=="azure" && Themes.Current.Light && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["CanvasBg"]).Color.ToString()=="#FFEEF6FF","switch to higher-saturation azure light theme");
+                Render(board.Main,"theme-azure");
+                board.ApplyTheme("hdrlight",false);
+                Check(Themes.Current.Id=="hdrlight" && Themes.Current.Light && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["CanvasBg"]).Color.ToString()=="#FFD2D6DC","switch to HDR-friendly soft light theme");
+                Render(board.Main,"theme-hdrlight");
+                board.ApplyTheme("sakura",false);
+                Check(Themes.Current.Id=="sakura" && Themes.Current.Light && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["Accent"]).Color.ToString()=="#FFEC4899","switch to sakura cute theme");
+                Render(board.Main,"theme-sakura");
                 board.ApplyTheme("graphite",false);
                 Check(Themes.Current.Id=="graphite" && settings.Theme=="graphite" && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["CanvasBg"]).Color.ToString()=="#FF16181D","switch to deep graphite theme");
                 Render(board.Main,"theme-graphite");
                 Check(Settings.Parse(codec.Serialize(settings)).Theme=="graphite","theme preference persists");
                 board.ApplyTheme("carbon",false);
+                // 2.4.5: Capitalized/lowercase Likely/Probably/Maybe translated as 疑似 and stripped from pilot IDs.
+                var likelyHull=parseReport("LZ-6SU Lockenfeller Likely Heron",1);
+                Check(likelyHull.Likely && likelyHull.Targets.SequenceEqual(new[]{"Lockenfeller"}) && likelyHull.Hull=="苍鹭级" && likelyHull.Summary=="Lockenfeller 疑似苍鹭级","Likely Heron strips Likely from pilot ID and renders 疑似苍鹭级");
+                var likelyOnly=new Signal{Text="LZ-6SU Lockenfeller Likely",Time=DateTime.UtcNow.AddSeconds(-25),Channel="wc.Vale",Pilot="ScoutL"};
+                ChannelIntel.Analyze(atlas,likelyOnly,false,null,new string[0]);
+                Check(likelyOnly.Likely && likelyOnly.Targets.SequenceEqual(new[]{"Lockenfeller"}) && likelyOnly.Summary=="Lockenfeller 疑似","standalone Likely strips from pilot ID and renders 疑似");
+                var followHull=new Signal{Text="Heron",Time=DateTime.UtcNow.AddSeconds(-15),Channel="wc.Vale",Pilot="ScoutL"};
+                ChannelIntel.Analyze(atlas,followHull,false,null,new string[0]);
+                ChannelIntel.Context(followHull,new[]{likelyOnly}.ToList(),atlas);
+                Check(followHull.At==atlas.Find("LZ-6SU") && followHull.Likely && followHull.Targets.SequenceEqual(new[]{"Lockenfeller"}) && followHull.Summary=="Lockenfeller 疑似苍鹭级","follow-up hull inherits Likely and renders 疑似苍鹭级");
                 // 2.4.4: nv -> 船型不明, jump h-5 prefix context, Russian bounty bank, ESS theft countdown bubble, GitHub updater.
                 var nvSig=parseReport("4-HWWF* Pilot Alpha nv",1);
                 Check(nvSig.Summary.Contains("船型不明") && !nvSig.Summary.Contains("nv") && !nvSig.Summary.Contains("·"),"standalone nv displays as 船型不明 without middle dots");

@@ -1,3 +1,23 @@
+### 2.4.5
+
+Vale Intel Tool 2.4.5 正式版，适用于 EVE Online 国际服 Tranquility。
+
+### 下载与运行
+
+下载 **VIT-2.4.5-win-x64.zip**，将全部文件解压到同一目录，运行 `VIT.exe`。需要 Windows 10 或 11 x64、.NET Framework 4.8 和 Windows 英语 OCR。旧版用户请先退出程序并备份自行修改过的跳桥表。
+
+### 2.4.5 更新内容
+
+- **`Likely` 等不确定词识别为「疑似」并彻底剥离人名噪声**：修复 `LZ-6SU Lockenfeller Likely Heron` / `LZ-6SU Lockenfeller Likely` 将首字母大写的 `Likely`（及 `Probably` / `Maybe` / `Possibly` 等词）误拼入人物 ID 的问题；自动剥离为纯净 ID `Lockenfeller` 并将情报标注为「`疑似苍鹭级`」或「`疑似`」，保证跨星系追踪连续不断裂。
+- **配色菜单取消分类分组**：调色盘弹出菜单改为统一平铺列表，切换更直观。
+- **亮色配色升级 + HDR 护眼亮色 + 可爱配色（共 9 套方案）**：
+  - **晨雾灰蓝**：低饱和度莫兰迪灰蓝亮色，柔和克制耐看；
+  - **晴空蔚蓝**：稍高饱和度明快晴空蓝亮色，层次鲜明清爽；
+  - **柔光宣纸 (HDR)**：专为 HDR 显示器调校的中明度零纯白浅色方案，避免纯白高亮刺眼；
+  - **樱桃奶昔**：软萌樱花粉奶霜可爱配色方案，柔粉底色搭配樱桃粉高亮，清晰又治愈。
+
+---
+
 ### 2.4.4
 
 Vale Intel Tool 2.4.4 正式版，适用于 EVE Online 国际服 Tranquility。

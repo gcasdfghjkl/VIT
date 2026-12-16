@@ -140,6 +140,7 @@ namespace LocalWatch
                 int length=0;
                 for(int k=Math.Min(6,pieces.Length-i);k>0;k--){
                     string term=String.Join(" ",pieces.Skip(i).Take(k).Select(p=>p.Value));
+                    if(k==1 && ChannelIntel.IsHedgeWord(term)){length=1;break;}
                     bool hull=Ships.IsHull(term);
                     if(!hull && map.Find(term)==null)continue;
                     if(k==1 && i>pending && !term.Contains("-") && !hull && term[0]<128)continue;

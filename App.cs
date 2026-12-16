@@ -22,9 +22,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.4.4.0")]
-[assembly: AssemblyFileVersion("2.4.4.0")]
-[assembly: AssemblyInformationalVersion("2.4.4")]
+[assembly: AssemblyVersion("2.4.5.0")]
+[assembly: AssemblyFileVersion("2.4.5.0")]
+[assembly: AssemblyInformationalVersion("2.4.5")]
 
 namespace LocalWatch
 {
@@ -625,7 +625,7 @@ namespace LocalWatch
             var wmBadge=Main.FindName("WordmarkBadge") as Border;
             if(wmBadge!=null)wmBadge.Background=palette.Light?UI.Ink("#18181B"):System.Windows.Media.Brushes.Transparent;
             var themeBtn=Main.Get<Button>("ThemeButton");
-            themeBtn.ToolTip="界面配色 当前："+palette.Name+"\n点击切换 8 套深/亮色配色方案";
+            themeBtn.ToolTip="界面配色 当前："+palette.Name+"\n点击切换 "+Themes.All.Length+" 套配色方案";
             var toggle=Main.Get<Button>("Toggle");
             toggle.Background=UI.Ink(running?"#FDA4AF":palette.PrimaryBg);
             toggle.Foreground=UI.Ink(running?"#09090B":palette.PrimaryFg);
@@ -644,7 +644,10 @@ namespace LocalWatch
         {
             var anchor=Main.Get<Button>("ThemeButton");
             var menu=new ContextMenu{PlacementTarget=anchor,Placement=System.Windows.Controls.Primitives.PlacementMode.Right};
-            Action<ThemePalette> addChoice=choice=>{
+            menu.Items.Add(new MenuItem{Header="界面配色方案",IsEnabled=false});
+            menu.Items.Add(new Separator());
+            foreach(var theme in Themes.All){
+                var choice=theme;
                 var row=new StackPanel{Orientation=Orientation.Horizontal};
                 var swatch=new Border{Width=16,Height=16,CornerRadius=new CornerRadius(3),Margin=new Thickness(0,0,8,0),
                     Background=UI.Ink(choice.Card),BorderBrush=UI.Ink(choice.Accent),BorderThickness=new Thickness(1.5),
@@ -655,12 +658,7 @@ namespace LocalWatch
                 var item=new MenuItem{Header=row,IsChecked=String.Equals(config.Theme,choice.Id,StringComparison.OrdinalIgnoreCase)};
                 item.Click+=delegate{ApplyTheme(choice.Id,true);Log("已切换界面配色 "+choice.Name,false);};
                 menu.Items.Add(item);
-            };
-            menu.Items.Add(new MenuItem{Header="深色配色方案",IsEnabled=false});
-            foreach(var theme in Themes.All.Where(t=>!t.Light))addChoice(theme);
-            menu.Items.Add(new Separator());
-            menu.Items.Add(new MenuItem{Header="亮色配色方案",IsEnabled=false});
-            foreach(var theme in Themes.All.Where(t=>t.Light))addChoice(theme);
+            }
             menu.IsOpen=true;
         }
         void SetupSpikeSettings()

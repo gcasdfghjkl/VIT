@@ -20,7 +20,10 @@ namespace LocalWatch
         static readonly Regex jumpPrefix=new Regex(@"(?<![a-z0-9])(?:jump(?:ed|ing)?|into|headed|heading|moving|going|to|跳[了入向去]?|过门[到去]?)\s+(?<sys>[a-z0-9]{1,3}-[a-z0-9]{1,4})(?![a-z0-9-])",Flags);
         static readonly Regex kill=new Regex(@"(?:击杀|损失|kill|loss)\s*[:：]",Flags);
         static readonly Regex numbers=new Regex(@"(?<![\p{L}0-9.'-])(?<pre>\+|x\s*)?(?<number>[1-9]\d{0,3})(?<post>\+{1,3})?(?:人|个|艘|名)?(?![a-z0-9.-]|\s*(?:km|au|isk|秒|分|跳|万|米))",Flags);
-        static readonly Regex hardDelimWords=new Regex(@"(?<![a-z0-9'._-])(?:nv|neut(?:ral)?s?|hostiles?|gatecamp|camp(?:ed|ing)?|spike|spiking|tackle|cyno|bubble|dictor|fleet|gang|kos|hotdrop|dropper|blops|cloaked|cloaky|afk|dscan|docked|undocked|warping|jumping|jumped|moving|heading|headed|inbound|outbound|local|gate|gates|station|probes|combat|clr|clear(?:ed)?|safe|status|tidi|gf|o7|o/|t[123]|hs|wh)(?![a-z0-9'._-])|敌对|中立|堵门|泡泡|诱导|拦截|红名|白名|抓人|战斗探针|作战探针|隐身|过门|跳走|本地|星系|空间站|星门|出发|起飞|出动|离港|加人|集结|集合|增援|安全|已清|清空|无敌对|已走|还有|人数|左右|附近|方向",Flags);
+        static readonly Regex likelyCue=new Regex(@"(?<![a-z0-9'._-])(?:likely|probably|prob|maybe|possibly|possible|presumably|looks\s+like|might\s+be|suspected)(?![a-z0-9'._-])",Flags);
+        static readonly Regex hardDelimWords=new Regex(@"(?<![a-z0-9'._-])(?:nv|neut(?:ral)?s?|hostiles?|gatecamp|camp(?:ed|ing)?|spike|spiking|tackle|cyno|bubble|dictor|fleet|gang|kos|hotdrop|dropper|blops|cloaked|cloaky|afk|dscan|docked|undocked|warping|jumping|jumped|moving|heading|headed|inbound|outbound|local|gate|gates|station|probes|combat|clr|clear(?:ed)?|safe|status|tidi|gf|o7|o/|t[123]|hs|wh|likely|probably|prob|maybe|possibly|possible|presumably|suspected)(?![a-z0-9'._-])|敌对|中立|堵门|泡泡|诱导|拦截|红名|白名|抓人|战斗探针|作战探针|隐身|过门|跳走|本地|星系|空间站|星门|出发|起飞|出动|离港|加人|集结|集合|增援|安全|已清|清空|无敌对|已走|还有|人数|左右|附近|方向",Flags);
+        public static bool IsHedgeWord(string word){return !String.IsNullOrWhiteSpace(word) && likelyCue.IsMatch(word.Trim());}
+        static string CleanLinkedPilot(string p){return Regex.Replace(p??"",@"(?:^|\s+)(?:likely|probably|prob|maybe|possibly|possible|presumably|suspected)(?=\s+|$)"," ",Flags).Trim();}
         static readonly Regex multiWordNoise=new Regex(@"(?<![a-z0-9])(?:on\s+gate|at\s+gate|in\s+local|at\s+station|warp(?:ing)?\s+to|head(?:ed|ing)\s+to|moving\s+to|going\s+to|gate\s+camp|jump\s+bridge|no\s+(?:neuts?|reds?|hostiles?)|not\s+(?:safe|clear|clr)|d[\s-]?scan|combat\s+probes?)(?![a-z0-9])",Flags);
         static readonly HashSet<string> softWords=new HashSet<string>(new[]{
             "on","at","in","to","from","by","of","with","and","or","the","a","an","is","are","was",
@@ -256,7 +259,7 @@ namespace LocalWatch
         {
             string known=String.Join("/",e.Targets.Take(2));
             string essPart=e.EssTheft?("ESS 正在被窃取"+(e.EssDurationSeconds>0?" "+FormatCountdown(e.EssDurationSeconds):"")+(e.EssBank!=""?" "+e.EssBank:"")):"";
-            string hullPart=e.Hull!=""?e.Hull:(!e.EssTheft && Regex.IsMatch(e.Text??"",@"(?<![a-z0-9])nv(?![a-z0-9])",Flags)?"船型不明":"");
+            string hullPart=e.Hull!=""?(e.Likely?"疑似"+e.Hull:e.Hull):(!e.EssTheft && Regex.IsMatch(e.Text??"",@"(?<![a-z0-9])nv(?![a-z0-9])",Flags)?"船型不明":(e.Likely?"疑似":""));
             var parts=new[]{e.SpecialTag,essPart,e.Quantity==""?"":e.Quantity+"人",known,hullPart,e.WatchReason==""?e.Tags:"疑隐投 "+e.WatchReason};
             string summary=String.Join(" ",parts.Where(p=>!String.IsNullOrEmpty(p)));
             return summary!=""?summary:fallback;
@@ -335,6 +338,7 @@ namespace LocalWatch
             if(previous==null)return;
             message.At=previous.At;message.Inferred=true;
             message.Kind="危险";
+            message.Likely=message.Likely || previous.Likely;
             // Merge targets while protecting already-identified spaced IDs (#11).
             if(message.Targets.Length==0)message.Targets=(string[])previous.Targets.Clone();
             else if(previous.Targets.Any(t=>t.Contains(" "))){
@@ -443,6 +447,7 @@ namespace LocalWatch
             string original=masked??e.Text;
             e.Kind="发言";
             if(skip.IsMatch(e.Text))return;
+            e.Likely=likelyCue.IsMatch(e.Text);
             bool essDetected=essCue.IsMatch(e.Text);
             var bankMatch=bankPhrase.Match(original);
             if(bankMatch.Success){
@@ -537,7 +542,7 @@ namespace LocalWatch
             if(skipTextPilots){
                 // Color-verified line: ONLY amber entity links become pilot IDs; white words are strictly excluded.
                 if(linkedPilots!=null && linkedPilots.Length>0){
-                    e.Targets=linkedPilots.Where(p=>!IsExcludedWhiteId(p,excludedIdWords)).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
+                    e.Targets=linkedPilots.Select(CleanLinkedPilot).Where(p=>p.Length>=3 && !IsExcludedWhiteId(p,excludedIdWords)).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
                     candidates=e.Targets;
                 }else{
                     e.Targets=new string[0];
@@ -584,7 +589,7 @@ namespace LocalWatch
                     e.Targets=candidates;
                 }
                 if(linkedPilots!=null && linkedPilots.Length>0){
-                    e.Targets=linkedPilots.Where(p=>!IsExcludedWhiteId(p,excludedIdWords)).Concat(e.Targets).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
+                    e.Targets=linkedPilots.Select(CleanLinkedPilot).Where(p=>p.Length>=3 && !IsExcludedWhiteId(p,excludedIdWords)).Concat(e.Targets).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
                     candidates=e.Targets;
                 }
             }
@@ -596,7 +601,7 @@ namespace LocalWatch
             e.Tags=Tags(original);
             if(jumpedIn)e.Tags=String.Join(" ",new[]{"跳入",e.Tags}.Where(x=>!String.IsNullOrEmpty(x)).Distinct());
             string essPart=e.EssTheft?("ESS 正在被窃取"+(e.EssDurationSeconds>0?" "+FormatCountdown(e.EssDurationSeconds):"")+(e.EssBank!=""?" "+e.EssBank:"")):"";
-            string hullPart=e.Hull!=""?e.Hull:(!e.EssTheft && Regex.IsMatch(e.Text??"",@"(?<![a-z0-9])nv(?![a-z0-9])",Flags)?"船型不明":"");
+            string hullPart=e.Hull!=""?(e.Likely?"疑似"+e.Hull:e.Hull):(!e.EssTheft && Regex.IsMatch(e.Text??"",@"(?<![a-z0-9])nv(?![a-z0-9])",Flags)?"船型不明":(e.Likely?"疑似":""));
             var parts=new[]{e.SpecialTag,essPart,e.Quantity==""?"":e.Quantity+"人",known,hullPart,e.WatchReason==""?e.Tags:"疑隐投 "+e.WatchReason};
             e.Summary=String.Join(" ",parts.Where(p=>!String.IsNullOrEmpty(p)));
             if(e.Summary=="")e.Summary=negative?"尚未安全":original;

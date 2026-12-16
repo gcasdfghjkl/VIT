@@ -16,7 +16,7 @@ namespace LocalWatch
         public string Channel="",Tags="",Summary="",Hull="",Quantity="",WatchReason="";
         public string[] Targets=new string[0];
         public string[] PlainWords=new string[0];
-        public bool Local,Inferred,HighValue,Colored,IsShuttle,SpecialWatch,EssTheft;
+        public bool Local,Inferred,HighValue,Colored,IsShuttle,SpecialWatch,EssTheft,Likely;
         public string SpecialTag="",EssBank="";
         public int EssDurationSeconds;
         public DateTime EssEndUtc;
