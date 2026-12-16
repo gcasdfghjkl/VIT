@@ -53,6 +53,7 @@ namespace LocalWatch
         public List<string> MarkedDroppers=new List<string>();
         public Dictionary<string,string> PilotTags=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         public string Theme="carbon";
+        public bool CuteFont;
         public bool SpikeAlert=true,ExcludedMuteAll;
         public int SpikeThreshold=10,ExcludedSpikeThreshold=20;
         public List<string> ExcludedSystems=new List<string>{"4-HWWF"};

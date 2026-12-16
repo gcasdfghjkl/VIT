@@ -37,13 +37,15 @@ namespace LocalWatch
         }
         public Action<Star> Chosen;
         public Action<string> Hover;
-        readonly Typeface font=new Typeface("Segoe UI Semibold");
+        Typeface font=new Typeface("Segoe UI Semibold");
         readonly Dictionary<string,Brush> palette=new Dictionary<string,Brush>();
         readonly Pen line=new Pen(UI.Ink("#34506B"),0.85),dim=new Pen(UI.Ink("#283D56"),0.55),near=new Pen(UI.Ink("#638DB9"),1.35);
         readonly Star[] nodes;
         DrawingGroup sky=new DrawingGroup();
         internal void ApplyTheme(ThemePalette p)
         {
+            font=Themes.ActiveMapTypeface;
+            uiFont=Themes.ActiveUiTypeface;
             var next=new DrawingGroup();
             using(var d=next.Open()){
                 d.DrawRectangle(Ink(p.ChartSky),null,new Rect(0,0,1100,650));

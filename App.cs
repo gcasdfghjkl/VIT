@@ -22,9 +22,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.4.5.0")]
-[assembly: AssemblyFileVersion("2.4.5.0")]
-[assembly: AssemblyInformationalVersion("2.4.5")]
+[assembly: AssemblyVersion("2.4.6.0")]
+[assembly: AssemblyFileVersion("2.4.6.0")]
+[assembly: AssemblyInformationalVersion("2.4.6")]
 
 namespace LocalWatch
 {
@@ -621,11 +621,12 @@ namespace LocalWatch
             var palette=Themes.Find(id);
             Themes.Current=palette;
             config.Theme=palette.Id;
-            Themes.ApplyResources(Main.Resources,palette);
+            Themes.ApplyResources(Main.Resources,palette,config.CuteFont);
+            Main.FontFamily=Themes.ActiveUiFontFamily;
             var wmBadge=Main.FindName("WordmarkBadge") as Border;
             if(wmBadge!=null)wmBadge.Background=palette.Light?UI.Ink("#18181B"):System.Windows.Media.Brushes.Transparent;
             var themeBtn=Main.Get<Button>("ThemeButton");
-            themeBtn.ToolTip="界面配色 当前："+palette.Name+"\n点击切换 "+Themes.All.Length+" 套配色方案";
+            themeBtn.ToolTip="界面配色 当前："+palette.Name+(config.CuteFont?" / 可爱字体":"")+"\n点击切换 "+Themes.All.Length+" 套配色方案与字体";
             var toggle=Main.Get<Button>("Toggle");
             toggle.Background=UI.Ink(running?"#FDA4AF":palette.PrimaryBg);
             toggle.Foreground=UI.Ink(running?"#09090B":palette.PrimaryFg);
@@ -639,6 +640,11 @@ namespace LocalWatch
             stripStamp=null;
             if(intelReady)RefreshReport();
             if(persist)Save();
+        }
+        internal void ApplyCuteFont(bool enabled,bool persist=true)
+        {
+            config.CuteFont=enabled;
+            ApplyTheme(config.Theme,persist);
         }
         void OpenThemeMenu()
         {
@@ -656,9 +662,23 @@ namespace LocalWatch
                 row.Children.Add(new TextBlock{Text=choice.Name,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,8,0)});
                 row.Children.Add(new TextBlock{Text=choice.Description,FontSize=11.5,Foreground=UI.Ink(Themes.Current.Dim)});
                 var item=new MenuItem{Header=row,IsChecked=String.Equals(config.Theme,choice.Id,StringComparison.OrdinalIgnoreCase)};
-                item.Click+=delegate{ApplyTheme(choice.Id,true);Log("已切换界面配色 "+choice.Name,false);};
+                item.Click+=delegate{
+                    if(choice.Cute)config.CuteFont=true;
+                    ApplyTheme(choice.Id,true);
+                    Log("已切换界面配色 "+choice.Name+(config.CuteFont?" / 可爱字体":""),false);
+                };
                 menu.Items.Add(item);
             }
+            menu.Items.Add(new Separator());
+            var cuteRow=new StackPanel{Orientation=Orientation.Horizontal};
+            cuteRow.Children.Add(new TextBlock{Text="可爱字体",FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,8,0)});
+            cuteRow.Children.Add(new TextBlock{Text="圆润手绘风，可自由搭配任意配色",FontSize=11.5,Foreground=UI.Ink(Themes.Current.Dim)});
+            var cuteItem=new MenuItem{Header=cuteRow,IsChecked=config.CuteFont};
+            cuteItem.Click+=delegate{
+                ApplyCuteFont(!config.CuteFont,true);
+                Log(config.CuteFont?"已开启可爱字体。":"已恢复默认字体。",false);
+            };
+            menu.Items.Add(cuteItem);
             menu.IsOpen=true;
         }
         void SetupSpikeSettings()

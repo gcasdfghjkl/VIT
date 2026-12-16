@@ -1065,8 +1065,8 @@ namespace LocalWatch
                 var aboutWin=board.CreateAboutDialog();
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");
-                // Theme switching: 9 curated themes (5 dark + 4 light: mist low-sat, azure vibrant, hdrlight HDR-friendly, sakura cute), persisted cleanly.
-                Check(Themes.All.Length==9 && Themes.All.Count(t=>t.Light)==4 && settings.Theme=="carbon","nine themes (5 dark + 4 light) with carbon default");
+                // Theme switching: 10 curated themes (6 dark including berry cute + 4 light: mist low-sat, azure vibrant, hdrlight HDR-friendly, sakura cute) + cute font toggle.
+                Check(Themes.All.Length==10 && Themes.All.Count(t=>t.Light)==4 && Themes.All.Count(t=>t.Cute)==2 && settings.Theme=="carbon" && !settings.CuteFont,"ten themes (6 dark + 4 light, 2 cute) with carbon default");
                 Check(Themes.Find("paper").Id=="azure" && Themes.Find("sand").Id=="hdrlight","legacy paper/sand theme ids upgrade gracefully");
                 board.ApplyTheme("teal",false);
                 Check(Themes.Current.Id=="teal" && !Themes.Current.Light && settings.Theme=="teal" && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["Accent"]).Color.ToString()=="#FF57E2BC","switch to refined teal theme");
@@ -1080,9 +1080,16 @@ namespace LocalWatch
                 board.ApplyTheme("hdrlight",false);
                 Check(Themes.Current.Id=="hdrlight" && Themes.Current.Light && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["CanvasBg"]).Color.ToString()=="#FFD2D6DC","switch to HDR-friendly soft light theme");
                 Render(board.Main,"theme-hdrlight");
+                board.ApplyCuteFont(true,false);
+                board.ApplyTheme("berry",false);
+                Check(Themes.Current.Id=="berry" && !Themes.Current.Light && Themes.Current.Cute && Themes.CuteFont && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["Accent"]).Color.ToString()=="#FFFF7EB6" && board.Main.FontFamily.Source.Contains("Comic Sans MS"),"switch to dark cute berry theme with cute font");
+                Render(board.Main,"theme-berry");
                 board.ApplyTheme("sakura",false);
-                Check(Themes.Current.Id=="sakura" && Themes.Current.Light && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["Accent"]).Color.ToString()=="#FFEC4899","switch to sakura cute theme");
+                Check(Themes.Current.Id=="sakura" && Themes.Current.Light && Themes.Current.Cute && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["Accent"]).Color.ToString()=="#FFEC4899","switch to sakura cute theme with cute font");
                 Render(board.Main,"theme-sakura");
+                Check(Settings.Parse(codec.Serialize(settings)).CuteFont,"cute font preference persists");
+                board.ApplyCuteFont(false,false);
+                Check(!Themes.CuteFont && board.Main.FontFamily.Source==Themes.DefaultUiFont,"disabling cute font restores default UI font");
                 board.ApplyTheme("graphite",false);
                 Check(Themes.Current.Id=="graphite" && settings.Theme=="graphite" && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["CanvasBg"]).Color.ToString()=="#FF16181D","switch to deep graphite theme");
                 Render(board.Main,"theme-graphite");

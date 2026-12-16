@@ -72,7 +72,7 @@ namespace LocalWatch
             d.DrawEllipse(Ink(low?"#94A3B8":"#FF935E"),null,p,low?3.8:4.5,low?3.8:4.5);
             d.Pop();
         }
-        readonly Typeface uiFont=new Typeface("Microsoft YaHei UI");
+        Typeface uiFont=new Typeface("Microsoft YaHei UI");
         internal void SetIntel(IntelFrame next,int seconds)
         {
             bool refresh=next.Watches.Count>0 || next.EssAlerts.Count>0 || next.Strength.Count>0 || next.Missing.Count>0 || next.SafeConfirmed.Count>0 ||
