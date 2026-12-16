@@ -1,0 +1,905 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Markup;
+using System.Drawing;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Reflection;
+using Brush=System.Windows.Media.Brush;
+using Image=System.Windows.Controls.Image;
+using Color=System.Windows.Media.Color;
+using Rectangle=System.Drawing.Rectangle;
+
+[assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
+[assembly: AssemblyTitle("Vale Intel Tool")]
+[assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
+[assembly: AssemblyVersion("1.0.0.1")]
+[assembly: AssemblyFileVersion("1.0.0.1")]
+[assembly: AssemblyInformationalVersion("1.0.0-beta.1")]
+
+namespace LocalWatch
+{
+    static class UI
+    {
+        public static T Get<T>(this FrameworkElement owner,string id) where T:FrameworkElement
+        {
+            return (T)owner.FindName(id);
+        }
+        public static T Read<T>(string file) where T:FrameworkElement
+        {
+            using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream(file))
+                return (T)XamlReader.Load(input);
+        }
+        public static Brush Ink(string hex) { return new SolidColorBrush((Color)System.Windows.Media.ColorConverter.ConvertFromString(hex)); }
+        public static BitmapSource Source(Bitmap bmp,bool mini)
+        {
+            int width=mini?Math.Min(92,bmp.Width):bmp.Width,height=mini?Math.Min(48,bmp.Height):bmp.Height;
+            var data=bmp.LockBits(new Rectangle(0,0,width,height),System.Drawing.Imaging.ImageLockMode.ReadOnly,System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+            try
+            {
+                var result=BitmapSource.Create(width,height,96,96,PixelFormats.Bgr32,null,data.Scan0,(height-1)*data.Stride+4*width,data.Stride);
+                result.Freeze();return result;
+            }
+            finally { bmp.UnlockBits(data); }
+        }
+    }
+
+    class Calibration
+    {
+        public readonly Window Dialog=UI.Read<Window>("Tune.xaml");
+        public Calibration(Window main,Bitmap bmp,Zone z,string letter,bool redOnly)
+        {
+            Dialog.Resources=main.Resources;
+            if(main.IsVisible) Dialog.Owner=main;
+            Dialog.MaxHeight=Math.Max(480,SystemParameters.WorkArea.Height-15);
+            var image=Dialog.Get<Image>("Preview");
+            var split=Dialog.Get<Slider>("Split");
+            var light=Dialog.Get<Slider>("Light");
+            var reset=Dialog.Get<Button>("ResetSelf");
+            var note=Dialog.Get<TextBlock>("Note");
+            Dialog.Get<TextBlock>("Caption").Text="区域 "+letter+"  ·  校准预览";
+            double scale=Math.Max(1,Math.Min(3,418.0/z.Width));
+            image.Width=scale*z.Width;image.Height=scale*z.Height;
+            split.Maximum=Math.Min(240,z.Width-22);
+            split.Value=z.NameStart;light.Value=z.Light;
+            if(redOnly) Dialog.Get<TextBlock>("Unknown").Foreground=UI.Ink("#8596AD");
+            var countHint=Dialog.Get<TextBlock>("CountHint");
+            var outline=Dialog.Get<System.Windows.Shapes.Rectangle>("NumberRect");
+            bool selecting=false;
+            System.Windows.Point? anchor=null;
+            Reading reading=null;
+            string cachedKey=null;
+            int? cachedPopulation=null;
+            Action refresh=()=>{
+                z.NameStart=(int)split.Value;z.Light=(int)light.Value;
+                Dialog.Get<TextBlock>("SplitLabel").Text="名字起点     "+z.NameStart+" px";
+                Dialog.Get<TextBlock>("LightLabel").Text="文字亮度门槛     "+z.Light;
+                reading=Reader.Scan(bmp,z);
+                if(cachedKey!=reading.CountKey){
+                    cachedKey=reading.CountKey;cachedPopulation=null;
+                    if(!reading.CountBox.IsEmpty)try{
+                        using(var crop=bmp.Clone(reading.CountBox,System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+                            cachedPopulation=RosterCount.Recognize(crop);
+                    }catch{cachedPopulation=null;}
+                }
+                reading.Population=cachedPopulation>=reading.Rows.Count?cachedPopulation:null;
+                countHint.Text=z.NoPopulation?"仅识别角色名单":reading.CountBox.IsEmpty?"未找到小人头图标，可手动框选旁边的第一个数字。":
+                    (z.Population==null?"自动识别":"手动框选")+" · "+(reading.Population.HasValue?"本地 "+reading.Population+" 人":"人数未读出，请核对青色框。");
+                using(var canvas=(Bitmap)bmp.Clone())
+                {
+                    Reader.Annotate(canvas,reading,z,redOnly);image.Source=UI.Source(canvas,false);
+                }
+                Dialog.Get<TextBlock>("Summary").Text=reading.Description();
+                reset.IsEnabled=!String.IsNullOrEmpty(z.SelfHash);
+                note.Text=reading.Rows.Count>0?"当前规则会提醒 "+reading.Count(redOnly)+" 人。此处显示框选时的静态画面。":"未找到名单，请调整蓝线、亮度或重新框选。";
+            };
+            RoutedPropertyChangedEventHandler<double> changed=(s,e)=>{z.SelfHash="";refresh();};
+            split.ValueChanged+=changed;light.ValueChanged+=changed;
+            Action finish=()=>{
+                selecting=false;anchor=null;outline.Visibility=Visibility.Collapsed;image.ReleaseMouseCapture();
+                Dialog.Get<Button>("Done").IsEnabled=true;
+                Dialog.Get<Button>("PickNumber").Content="框选人数";
+                refresh();
+            };
+            Dialog.Get<Button>("AutoNumber").Click+=delegate{z.Population=null;z.NoPopulation=false;finish();};
+            Dialog.Get<Button>("NoNumber").Click+=delegate{z.Population=null;z.NoPopulation=true;finish();};
+            Dialog.Get<Button>("PickNumber").Click+=delegate{
+                if(selecting){finish();return;}
+                selecting=true;Dialog.Get<Button>("Done").IsEnabled=false;
+                Dialog.Get<Button>("PickNumber").Content="取消框选";
+                countHint.Text="在左图拖框，只含小人头旁第一个数字，留出位数增加的空间。";
+            };
+            image.MouseLeftButtonDown+=(s,e)=>{
+                var p=e.GetPosition(image);
+                if(!selecting){split.Value=Math.Round(p.X/scale);return;}
+                anchor=p;image.CaptureMouse();e.Handled=true;
+            };
+            Func<System.Windows.Point,Rect> boxAt=p=>new Rect(anchor.Value,new System.Windows.Point(Math.Max(0,Math.Min(image.Width,p.X)),Math.Max(0,Math.Min(image.Height,p.Y))));
+            image.MouseMove+=(s,e)=>{
+                if(!anchor.HasValue)return;
+                var box=boxAt(e.GetPosition(image));outline.Visibility=Visibility.Visible;
+                Canvas.SetLeft(outline,box.Left);Canvas.SetTop(outline,box.Top);
+                outline.Width=box.Width;outline.Height=box.Height;
+            };
+            image.MouseLeftButtonUp+=(s,e)=>{
+                if(!anchor.HasValue)return;
+                var box=boxAt(e.GetPosition(image));
+                int left=(int)(box.Left/scale),top=(int)(box.Top/scale);
+                var manual=new PopulationBox{X=left,Y=top,Width=Math.Min(bmp.Width,(int)Math.Ceiling(box.Right/scale))-left,
+                    Height=Math.Min(bmp.Height,(int)Math.Ceiling(box.Bottom/scale))-top};
+                if(!manual.Fits(bmp.Width,bmp.Height) || manual.Y+manual.Height>=bmp.Height-4){
+                    finish();countHint.Text="请只框住人数，数字框下方须留出角色名单。";return;
+                }
+                z.NoPopulation=false;z.Population=manual;finish();
+            };
+            image.MouseRightButtonDown+=(s,e)=>{
+                if(selecting){finish();return;}
+                double y=e.GetPosition(image).Y/scale;
+                var row=reading.Rows.FirstOrDefault(r=>r.Top-1<=y && r.Bottom+1>=y);
+                if(row==null || row.Kind!=Relation.Unknown) {note.Text="只能选择中立或未知的名字行。";return;}
+                z.SelfHash=row.Signature;refresh();
+            };
+            reset.Click+=delegate{z.SelfHash="";refresh();};
+            Dialog.Get<Button>("Done").Click+=delegate{
+                z.HasHeader=!z.NoPopulation && z.Population==null && !reading.CountBox.IsEmpty;
+                Dialog.DialogResult=true;
+            };
+            refresh();
+        }
+    }
+
+    class RegionView
+    {
+        public readonly Border Card=UI.Read<Border>("Slot.xaml");
+        public readonly Zone Zone;
+        public Alarm Alarm=new Alarm();
+        public LocalDelay Delay=new LocalDelay();
+        public RosterGuard Guard=new RosterGuard();
+        public string Paused="";
+        public IntPtr Source;
+        public void InvalidateReading()
+        {
+            Delay.Reset();Alarm=new Alarm();Live=null;Stable=false;Previous="";
+        }
+        public bool Failed;
+        public Locator Locator=new Locator();
+        public RosterCount Counter=new RosterCount();
+        public Reading Live;
+        public string Previous="";
+        public bool Stable;
+        public RegionView(Zone zone) { Zone=zone; }
+        public string Label {get{return "区域 "+Zone.Id;}}
+        public void Clear()
+        {
+            Counter=new RosterCount();InvalidateReading();Guard=new RosterGuard();Failed=false;Paused="";Source=IntPtr.Zero;
+            Card.Get<TextBlock>("Number").Text="#"+Zone.Id;
+            Card.Get<TextBlock>("Device").Text="屏幕 "+Zone.Device.Replace(@"\\.\DISPLAY","");
+            Card.Get<TextBlock>("Title").Text="待定位";
+            Card.Get<TextBlock>("DeleteDetails").Text=Zone.Width+" × "+Zone.Height+" px     ("+Zone.X+", "+Zone.Y+")";
+            Card.Get<TextBlock>("Title").ToolTip=Zone.Device+"  ("+Zone.X+", "+Zone.Y+")";
+            Card.Get<CheckBox>("Enable").IsChecked=Zone.Enabled;
+            Card.Get<Image>("Shot").Source=null;
+            Info(Zone.Enabled?"已保存 · 等待监控":"已停用",false);
+        }
+        public void Info(string text,bool hot)
+        {
+            var block=Card.Get<TextBlock>("Info");
+            block.Text=text;block.ToolTip=text;
+            block.Foreground=UI.Ink(hot?"#FFAB80":"#ACBFD7");
+            Card.BorderBrush=UI.Ink(hot?"#C87455":"#263448");
+        }
+    }
+
+    partial class Dashboard
+    {
+        public readonly Window Main=UI.Read<Window>("Main.xaml");
+        public readonly List<RegionView> Areas=new List<RegionView>();
+        internal readonly Tactical Tactical;
+        readonly Settings config;
+        readonly bool interactive;
+        readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(550)};
+        readonly Stopwatch watch=Stopwatch.StartNew();
+        readonly Chime sound=new Chime();
+        readonly WindowGuard windows=new WindowGuard();
+        bool running,muted,editing,busy,exiting;
+        IntPtr handle;
+        TextBox input;
+        ListBox results;
+        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd,int id,uint modifiers,uint key);
+        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd,int id);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,out NativeRect rect);
+        [StructLayout(LayoutKind.Sequential)] struct NativeRect { public int Left,Top,Right,Bottom; }
+
+        public static Window Sample(Window main)
+        {
+            var demo=UI.Read<Window>("Sample.xaml");
+            demo.Resources=main.Resources;
+            var tag=demo.Get<Border>("Tag");
+            string[] ids={"Good","White","Missing","Yellow","Orange","Red"};
+            string[] colors={"#206FC9","#DBDEE5","#141B27","#FBDD14","#EF791B","#DB2121"};
+            for(int i=0;i<ids.Length;i++)
+            {
+                int k=i;
+                demo.Get<Button>(ids[i]).Click+=delegate{
+                    tag.Background=UI.Ink(colors[k]);
+                    demo.Get<TextBlock>("Symbol").Text=k==2?"":k==0?"+":"−";
+                };
+            }
+            return demo;
+        }
+        public Dashboard(Settings initial,bool interactive,Universe atlas=null)
+        {
+            config=initial;this.interactive=interactive;
+            DisplayTime.Local=config.LocalTime;
+            Main.Icon=Brand.Mark;Main.Get<Image>("Logo").Source=Brand.Mark;
+            Main.Get<Image>("Wordmark").Source=Brand.Wordmark;
+            Main.Get<Button>("TimeMode").Click+=delegate{ToggleTime();};
+            Main.Width=Math.Min(1618,SystemParameters.WorkArea.Width-8);
+            Main.Height=Math.Min(960,SystemParameters.WorkArea.Height-8);
+            var viewport=Main.Get<Grid>("WindowArea");
+            var workspace=Main.Get<Grid>("Workspace");
+            viewport.SizeChanged+=(s,e)=>{
+                var size=e.NewSize;
+                if(size.Width<1 || size.Height<1)return;
+                double scale=Math.Min(1,Math.Min(size.Width/1600,size.Height/920));
+                workspace.Width=Math.Max(1600,Math.Floor(size.Width/scale));
+                workspace.Height=Math.Max(920,Math.Floor(size.Height/scale));
+            };
+            foreach(var z in config.Zones)Attach(z);
+            UpdateAreas();
+            Main.Get<Button>("AddZones").Click+=delegate{Edit(null,true);};
+            Main.Get<Button>("DeleteZones").Click+=delegate{ShowDeletion(null);};
+            Main.Get<Button>("CancelDelete").Click+=delegate{CloseDeletion();};
+            Main.Get<Button>("ConfirmDelete").Click+=delegate{
+                var chosen=SelectedForDeletion();
+                if(chosen.Length>0)Remove(chosen);
+            };
+            Main.PreviewKeyDown+=(sender,e)=>{
+                if(e.Key!=System.Windows.Input.Key.Escape)return;
+                if(Main.Get<Grid>("DeletePanel").Visibility==Visibility.Visible)CloseDeletion();
+                else if(Main.Get<Grid>("OptionsBar").Visibility==Visibility.Visible)Main.Get<Grid>("OptionsBar").Visibility=Visibility.Collapsed;
+                else if(Main.Get<Border>("Drawer").Visibility==Visibility.Visible)SetDrawer(false);
+                else if(Zoning)SetZones(false);
+                else return;
+                e.Handled=true;
+            };
+            Main.Get<Button>("Toggle").Click+=delegate{Toggle();};
+            var auto=Main.Get<CheckBox>("AutoMonitor");
+            auto.IsChecked=config.AutoMonitor;
+            auto.Click+=delegate{config.AutoMonitor=auto.IsChecked==true;Save();};
+            Main.Get<Button>("Mute").Click+=delegate{Mute();};
+            Main.Get<Button>("ClearLog").Click+=delegate{Main.Get<StackPanel>("Log").Children.Clear();};
+            SetupRange();
+            Main.Get<Button>("HistoryToggle").Click+=delegate{SetHistory(!config.ShowHistory);};
+            Main.Get<Button>("TestDetails").Click+=delegate{Play(2,Cue.Details);};
+            Main.Get<Button>("TestSuspect").Click+=delegate{Play(2,Cue.Suspected);};
+            Main.Get<Button>("TestConfirmed").Click+=delegate{Play(2,Cue.Confirmed);};
+            Main.Get<Button>("TestWhite").Click+=delegate{Play(1);};
+            Main.Get<Button>("TestOrange").Click+=delegate{Play(2);};
+            Main.Get<Button>("TestRed").Click+=delegate{Play(3);};
+            Main.Get<Slider>("Vol").Value=config.Volume;
+            Main.Get<TextBlock>("VolLabel").Text=config.Volume+"%";
+            Main.Get<Slider>("Vol").ValueChanged+=(s,e)=>{
+                config.Volume=(int)Math.Round(e.NewValue);
+                Main.Get<TextBlock>("VolLabel").Text=config.Volume+"%";
+            };
+            Main.Get<CheckBox>("Pin").Click+=delegate{Main.Topmost=Main.Get<CheckBox>("Pin").IsChecked==true;};
+            Main.Get<CheckBox>("RedOnly").IsChecked=config.RedOnly;
+            Main.Get<CheckBox>("RedOnly").Click+=delegate{
+                config.RedOnly=Main.Get<CheckBox>("RedOnly").IsChecked==true;
+                foreach(var area in Areas)area.Clear();
+                UpdateRule();Save();RefreshReport();
+            };
+            Main.Get<Button>("Less").Click+=delegate{Adjust(-5);};
+            Main.Get<Button>("More").Click+=delegate{Adjust(5);};
+            Main.Get<Button>("Demo").Click+=delegate{
+                var demo=Sample(Main);
+                IntPtr demoHandle=IntPtr.Zero;
+                demo.SourceInitialized+=delegate{demoHandle=new WindowInteropHelper(demo).Handle;windows.Demos.Add(demoHandle);};
+                demo.Closed+=delegate{windows.Demos.Remove(demoHandle);};
+                var area=SystemParameters.WorkArea;
+                demo.Left=Main.Left>area.Left+demo.Width && Main.Left<area.Right?Main.Left-demo.Width-4:area.Right-demo.Width;
+                demo.Top=area.Top+32;demo.Show();
+            };
+            Main.Get<Button>("Help").Click+=delegate{
+                MessageBox.Show(Main,
+                    "1. 在 EVE 本地频道打开紧凑成员列表。使用窗口化或无边框模式，保持名单可见。\n\n"+
+                    "2. 在「本地监控 → 选区管理」点「新增选区」，在各屏幕连续拖框，包含顶部小人头人数、色标和名字。右键撤销，回车完成，Esc 取消本批。逐个校准名字起点并保存。列表中可以重选、校准和移除。无图标的名字属于本账号，不计入预警。完整保留图标列，确保白色图标与空白区分开。蓝绿紫为友方，白黄橙红计入非友善。\n\n"+
+                    "3. 在同一选区列表点「删除」或「批量删除」，勾选后确认。可在列表上方关闭「启动时监控」。切窗或遮挡时自动暂缓，恢复后本地目标持续可见约 2.2 秒再响。颜色和文字识别可能误报或漏报，未显示的成员无法检测。\n\n"+
+                    "4. 点每个区域的「星系」授权 ESI，或框选星系名、手填。情报按星系分组，在底部编辑后点「复制预警」。请先核对地名和角色名。\n\n"+
+                    "5. 在游戏名单内 Ctrl+A、Ctrl+C，再按 Ctrl+Alt+L 查询。查询时向国际服 ESI 提交名字。点击数字复制 ID，点击 zKB 查看战绩。点击「分析名单」会在 LocalThreat 创建可通过链接查看的报告，并查询 zKB。\n\n"+
+                    "6. 点击左上监控星系切换名单和预警，地图跟随定位。战报只显示星图选定星域。从本地名单下方打开「角色查询」。\n\n"+
+                    "7. 左下角「预警规则」可填多个频道名片段和可选正文关键词，逗号分隔。气泡显示近期报告，星系名旁的 * 表示推断位置。悬停列表查看原文，箭头表示同名目标的连续报点。气泡名字可打开 zKB。隐投关注会自动查询 ESI 和 zKB，确认仅指 BLOPS 历史标签。\n\n"+
+                    "8. 星图悬停预览路线，单击固定。点「跳桥」可重读程序目录下的 JumpBridges.txt、授权 ESI 或订阅在线表，勾选「使用跳桥」加入寻路。选中星系点「设为集结点」，可选泰坦 6 光年或黑隐 8 光年。4-HWWF 专图按三维距离分层，外围显示相邻星门。气泡右上角可关闭本条提示。拖动模块分隔线调整布局。\n\n9. 声音设置可输入跳数，或试听补充情报和隐投音。同一轮普通预警最多响两次，新增情报单独提醒。点击顶部时钟切换本地时间与 UTC。最小化后点托盘图标恢复。右上角「响铃记录」可打开本次运行的置顶记录浮窗。\n\n"+
+                    "自动读屏预警有账号风险，请先查看 CCP 第三方政策。查询功能无需启动监控。", "使用说明");
+            };
+            UpdateRule();
+            SetUpWorkspace();SetUpLookup();SetUpIntel();
+            Tactical=new Tactical(this,config,interactive,atlas);
+            timer.Tick+=delegate{Poll(Reader.Capture);};
+            if(!AnyZone())Log("框选并校准本地名单后，点击「开始监控」。",false);
+            Log("自动读屏预警有账号风险，请先查看 CCP 第三方政策。",true);
+            if(!AnyZone())SetZones(true);
+            if(!interactive)return;
+            Main.ContentRendered+=OnFirstDisplay;
+            Main.SourceInitialized+=delegate{
+                handle=new WindowInteropHelper(Main).Handle;
+                SetupTray();
+                HwndSource.FromHwnd(handle).AddHook(Hook);
+                bool l=RegisterHotKey(handle,1,0x4003,0x4c),m=RegisterHotKey(handle,2,0x4003,0x4d);
+                Main.Get<TextBlock>("KeysHelp").Text=l?"Ctrl+Alt+L  查询剪贴板名单":"查询热键被占用";
+                Main.Get<Button>("Mute").ToolTip=m?"Ctrl+Alt+M  静音":"静音热键被占用";
+            };
+            Main.Closed+=delegate{
+                exiting=true;timer.Stop();sound.Dispose();if(historyWindow!=null)historyWindow.Close();
+                UnregisterHotKey(handle,1);UnregisterHotKey(handle,2);Save();
+            };
+        }
+        IntPtr Hook(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp,ref bool handled)
+        {
+            if(msg==0x0312 && !editing && Main.IsEnabled)
+            {
+                handled=true;
+                if(wp.ToInt32()==2) Mute();
+                if(wp.ToInt32()==1 && !busy)
+                {
+                    RestoreMain();SetDrawer(true);if(!busy && Paste()) Search();
+                }
+            }
+            return IntPtr.Zero;
+        }
+
+        public void Log(string msg,bool warn)
+        {
+            var panel=Main.Get<StackPanel>("Log");
+            var stamp=DateTime.UtcNow;
+            var t=new TextBlock{Tag=stamp,ToolTip=DisplayTime.Both(stamp),Text=DisplayTime.Clock(stamp)+"     "+msg,FontSize=13,
+                Foreground=UI.Ink(warn?"#F8BC77":"#B6C7DD"),Margin=new Thickness(0,2,0,3),TextWrapping=TextWrapping.Wrap};
+            panel.Children.Insert(0,t);
+            if(panel.Children.Count>100)panel.Children.RemoveAt(100);
+            Main.Get<ScrollViewer>("History").ScrollToTop();
+        }
+        internal void Save()
+        {
+            if(!interactive)return;
+            try{config.Save();}catch(Exception e){Log("设置未保存 · "+e.Message,true);}
+        }
+        void RenderZoneCount()
+        {
+            Main.Get<TextBlock>("ZoneCount").Text=Areas.Count==0?"支持跨屏连续框选":
+                "已启用 "+Areas.Count(a=>a.Zone.Enabled)+" / "+Areas.Count+"   ·   "+Areas.Select(a=>a.Zone.Device).Distinct().Count()+" 块屏幕";
+        }
+        void UpdateAreas()
+        {
+            Main.Get<Button>("DeleteZones").IsEnabled=Areas.Count>0;
+            Main.Get<StackPanel>("NoZones").Visibility=Areas.Count==0?Visibility.Visible:Visibility.Collapsed;
+            RenderZoneCount();
+            if(running && !AnyZone())Toggle();
+            if(intelReady){SizeRoster();RefreshReport();}
+        }
+        RegionView Attach(Zone z)
+        {
+            var area=new RegionView(z);
+            Areas.Add(area);
+            var card=area.Card;
+            Main.Get<StackPanel>("ZoneList").Children.Add(card);
+            card.Get<CheckBox>("Enable").Click+=delegate{
+                z.Enabled=card.Get<CheckBox>("Enable").IsChecked==true;
+                area.Clear();UpdateAreas();Save();
+            };
+            card.Get<Button>("Select").Click+=delegate{Edit(area,true);};
+            card.Get<Button>("Place").Click+=delegate{ConfigurePlace(area);};
+            card.Get<Button>("Tune").Click+=delegate{Edit(area,false);};
+            card.Get<Button>("Remove").Click+=delegate{ShowDeletion(area);};
+            var mark=card.Get<CheckBox>("MarkDelete");
+            mark.Checked+=delegate{UpdateDeletion();};
+            mark.Unchecked+=delegate{UpdateDeletion();};
+            area.Clear();
+            return area;
+        }
+        RegionView[] SelectedForDeletion()
+        {
+            return Areas.Where(a=>a.Card.Get<CheckBox>("MarkDelete").IsChecked==true).ToArray();
+        }
+        void UpdateDeletion()
+        {
+            if(Main.Get<Grid>("DeletePanel").Visibility!=Visibility.Visible)return;
+            int count=SelectedForDeletion().Length;
+            Main.Get<TextBlock>("DeleteSummary").Text="已选 "+count+" / "+Areas.Count;
+            var confirm=Main.Get<Button>("ConfirmDelete");
+            confirm.IsEnabled=count>0;
+            confirm.Content=count>0?"确认删除 "+count+" 个":"确认删除";
+        }
+        void ShowDeletion(RegionView initial)
+        {
+            if(editing || Areas.Count==0)return;
+            if(!Zoning)SetZones(true);
+            SetDeletionMode(true,initial);
+            if(initial!=null)initial.Card.BringIntoView();
+            Main.Get<Button>("CancelDelete").Focus();
+        }
+        void CloseDeletion()
+        {
+            if(Main.Get<Grid>("DeletePanel").Visibility==Visibility.Visible)SetDeletionMode(false,null);
+        }
+        void SetDeletionMode(bool deleting,RegionView initial)
+        {
+            var normal=deleting?Visibility.Collapsed:Visibility.Visible;
+            var selection=deleting?Visibility.Visible:Visibility.Collapsed;
+            Main.Get<Grid>("ZoneTools").Visibility=normal;
+            Main.Get<Button>("Demo").Visibility=normal;
+            Main.Get<Grid>("DeletePanel").Visibility=selection;
+            foreach(var area in Areas){
+                var card=area.Card;
+                var check=card.Get<CheckBox>("MarkDelete");
+                check.Visibility=selection;
+                check.IsChecked=deleting && initial==area;
+                card.Get<Grid>("Actions").Visibility=normal;
+                card.Get<TextBlock>("DeleteDetails").Visibility=selection;
+                card.Get<CheckBox>("Enable").Visibility=normal;
+            }
+            if(deleting){
+                Main.Get<TextBlock>("ZoneCount").Text="删除后会一并清除所选区域的校准和定位设置";
+                UpdateDeletion();
+            }else RenderZoneCount();
+        }
+        internal void Remove(params RegionView[] selectedAreas)
+        {
+            var removed=selectedAreas.Where(Areas.Contains).Distinct().ToArray();
+            if(removed.Length==0)return;
+            CloseDeletion();
+            foreach(var area in removed){
+                Areas.Remove(area);
+                config.Zones.Remove(area.Zone);
+                Main.Get<StackPanel>("ZoneList").Children.Remove(area.Card);
+            }
+            feedbackUntil=0;
+            UpdateAreas();Save();
+            Tactical.RefreshHome();
+            Log("已删除选区 "+String.Join("、",removed.Select(a=>"#"+a.Zone.Id)),false);
+        }
+        internal RegionView Commit(RegionView target,Zone candidate)
+        {
+            if(target==null)
+            {
+                candidate.Id=config.NextId();
+                config.Zones.Add(candidate);
+                target=Attach(candidate);
+                Main.Get<ScrollViewer>("ZoneScroll").ScrollToEnd();
+            }
+            else
+            {
+                // Keep the stable ID, enable switch and existing event bindings.
+                var z=target.Zone;
+                z.X=candidate.X;z.Y=candidate.Y;z.Width=candidate.Width;z.Height=candidate.Height;
+                z.Population=candidate.Population;z.NoPopulation=candidate.NoPopulation;z.HasHeader=candidate.HasHeader;
+                z.Device=candidate.Device;z.NameStart=candidate.NameStart;z.Light=candidate.Light;z.SelfHash=candidate.SelfHash;
+                target.Clear();
+            }
+            UpdateAreas();Save();
+            Log(target.Label+" 已保存 · "+candidate.Width+" × "+candidate.Height,false);
+            return target;
+        }
+        async void Edit(RegionView target,bool select)
+        {
+            if(editing)return;
+            CloseDeletion();
+            editing=true;timer.Stop();if(historyWindow!=null)historyWindow.Hide();Main.Hide();
+            try
+            {
+                await Task.Delay(260);
+                List<Zone> pending;
+                if(select)
+                {
+                    var saved=config.Zones.Where(z=>target==null || z!=target.Zone);
+                    using(var p=new Picker(target==null,saved))
+                    {
+                        p.ShowDialog();if(p.Result==null)return;
+                        pending=p.Result;
+                    }
+                }
+                else pending=new List<Zone>{target.Zone.Copy()};
+                for(int i=0;i<pending.Count && !exiting;i++)
+                {
+                    var z=pending[i];
+                    Main.Hide();
+                    await Task.Delay(200);
+                    if(exiting)return;
+                    try
+                    {
+                        using(var bmp=Reader.Capture(z))
+                        {
+                            Main.Show();Main.Activate();
+                            string number=(target==null?config.NextId():target.Zone.Id).ToString();
+                            var calibration=new Calibration(Main,bmp,z,number,config.RedOnly);
+                            if(pending.Count>1)
+                            {
+                                calibration.Dialog.Get<TextBlock>("Caption").Text="校准名单    "+(i+1)+" / "+pending.Count;
+                                calibration.Dialog.Get<Button>("Cancel").Content="跳过此区";
+                                if(i+1<pending.Count)calibration.Dialog.Get<Button>("Done").Content="保存并继续";
+                            }
+                            if(calibration.Dialog.ShowDialog()!=true)continue;
+                            var area=Commit(target,z);SetZones(true);
+                            if(area.Zone.Enabled)ShowReading(area,bmp,Reader.Scan(bmp,z),false);
+                        }
+                    }
+                    catch(Exception ex){Log("第 "+(i+1)+" 个选区失败 · "+ex.Message,true);}
+                }
+            }
+            catch(Exception ex){Log("选区失败 · "+ex.Message,true);}
+            finally{
+                if(!exiting){Main.Show();Main.Activate();if(config.ShowHistory)SetHistory(true);if(running)timer.Start();}
+                editing=false;ResetIntel();
+            }
+        }
+        void UpdateRule()
+        {
+            Main.Get<TextBlock>("Delay").Text=config.Repeat==0?"不重复":config.Repeat+" 秒";
+        }
+        void Adjust(int by)
+        {
+            config.Repeat=Math.Max(0,Math.Min(120,config.Repeat+by));UpdateRule();Save();
+            foreach(var area in Areas)area.Alarm=new Alarm();
+        }
+        void SetupRange()
+        {
+            var toggle=Main.Get<CheckBox>("ChannelSound");
+            toggle.IsChecked=config.ChannelSound;
+            toggle.Click+=delegate{config.ChannelSound=toggle.IsChecked==true;DisplayRange();Save();};
+            foreach(string id in new[]{"Urgent","Medium","Sound"}){
+                var field=Main.Get<TextBox>(id+"Limit");
+                field.GotKeyboardFocus+=delegate{field.SelectAll();};
+                field.LostKeyboardFocus+=delegate{ApplyLimit(id,field.Text);};
+                field.KeyDown+=(s,e)=>{
+                    if(e.Key==System.Windows.Input.Key.Enter || e.Key==System.Windows.Input.Key.Escape){
+                        e.Handled=true;
+                        if(e.Key==System.Windows.Input.Key.Enter)ApplyLimit(id,field.Text);else DisplayRange();
+                        field.SelectAll();
+                    }
+                };
+                Main.Get<Button>(id+"Less").Click+=delegate{AdjustRange(id,-1);};
+                Main.Get<Button>(id+"More").Click+=delegate{AdjustRange(id,1);};
+            }
+            Main.Get<Button>("DefaultRange").Click+=delegate{
+                config.ResetBands();DisplayRange();Save();
+            };
+            DisplayRange();
+        }
+        internal void ApplyLimit(string id,string text)
+        {
+            int n;
+            if(!Int32.TryParse(text.Trim(),out n)||n<0||n>50){
+                DisplayRange();Main.Get<TextBlock>("RangeInfo").Text="请输入 0 到 50 之间的整数，已恢复之前的范围。";return;
+            }
+            int old=id=="Urgent"?config.UrgentJumps:id=="Medium"?config.MediumJumps:config.SoundJumps;
+            if(old!=n)AdjustRange(id,n-old);else DisplayRange();
+        }
+        void AdjustRange(string id,int by)
+        {
+            if(id=="Urgent")config.UrgentJumps+=by;
+            if(id=="Medium"){
+                config.MediumJumps+=by;
+                config.UrgentJumps=Math.Min(config.UrgentJumps,config.MediumJumps);
+            }
+            if(id=="Sound"){
+                config.SoundJumps+=by;
+                config.MediumJumps=Math.Min(config.MediumJumps,config.SoundJumps);
+                config.UrgentJumps=Math.Min(config.UrgentJumps,config.MediumJumps);
+            }
+            config.ClampRanges();DisplayRange();Save();
+        }
+        void DisplayRange()
+        {
+            Main.Get<TextBox>("UrgentLimit").Text=config.UrgentJumps.ToString();
+            Main.Get<TextBox>("MediumLimit").Text=config.MediumJumps.ToString();
+            Main.Get<TextBox>("SoundLimit").Text=config.SoundJumps.ToString();
+            string info="本地"+(config.UrgentJumps>0?"至 "+config.UrgentJumps+" 跳":"")+"紧急";
+            if(config.MediumJumps>config.UrgentJumps)info+="   ·   "+(config.UrgentJumps+1)+"–"+config.MediumJumps+" 跳中档";
+            if(config.SoundJumps>config.MediumJumps)info+="   ·   "+(config.MediumJumps+1)+"–"+config.SoundJumps+" 跳轻提示";
+            Main.Get<TextBlock>("RangeInfo").Text=config.ChannelSound?info+"   ·   更远只显示   /   从当前定位计算，跟随跳桥开关":"频道静音   ·   本地选区仍使用紧急音";
+        }
+        internal void CheckChannelAudio(){if(!running)CheckAudio();}
+        void CheckAudio()
+        {
+            if(!interactive||exiting||editing||!startupHandled||(!running&&(Areas.Count>0||!config.AutoMonitor)))return;
+            var now=watch.ElapsedMilliseconds;
+            var notice=soundPolicy.Next(config,muted?new List<SoundSite>():ActiveSounds(),now);
+            if(notice==null||muted||!Play(notice.Tone,notice.Cue))return;
+            soundPolicy.Played(notice,now);
+            RecordSound(notice.Tone,notice.Site.Hops,notice.Site.Local,notice.Cause,notice.Site);
+        }
+        bool Play(int level,Cue cue=Cue.Initial)
+        {
+            try{sound.Play(level,config.Volume,cue);return true;}catch(Exception e){Log("声音失败 · "+e.Message,true);return false;}
+        }
+        void Mute()
+        {
+            muted=!muted;
+            if(muted)sound.Dispose();
+            else foreach(var area in Areas){area.Alarm=new Alarm();area.Delay.Reset();}
+            Main.Get<Button>("Mute").Content=muted?"恢复声音":"静音";
+            Main.Get<Button>("Mute").Background=UI.Ink(muted?"#92542D":"#203147");
+            Log(muted?"已静音，继续显示预警。":"已恢复声音。",muted);
+        }
+        bool AnyZone() {return config.Zones.Any(z=>z.Enabled && z.Configured());}
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int width,int height,uint flags);
+        // All coordinates here are physical pixels, including monitors left of the desktop origin.
+        internal static Rectangle PlaceWindow(Rectangle window,Rectangle work,int minWidth,int minHeight,IEnumerable<Rectangle> zones)
+        {
+            var blocks=zones.Where(b=>b.IntersectsWith(work)).Select(b=>Rectangle.Inflate(b,6,6)).ToArray();
+            if(!blocks.Any(b=>b.IntersectsWith(window)))return window;
+            var best=window;double bestScore=double.NegativeInfinity;
+            // Every largest free rectangle is bounded by a screen edge or by a capture edge.
+            foreach(int left in blocks.Select(b=>b.Right).Concat(new[]{work.Left}).Distinct())
+            foreach(int right in blocks.Select(b=>b.Left).Concat(new[]{work.Right}).Distinct())
+            {
+                if(right-left<minWidth)continue;
+                int top=work.Top;
+                var edges=blocks.Where(b=>b.Left<right && b.Right>left).OrderBy(b=>b.Top)
+                    .Concat(new[]{new Rectangle(work.Left,work.Bottom,0,0)});
+                foreach(var edge in edges){
+                    int w=Math.Min(window.Width,right-left),h=Math.Min(window.Height,edge.Top-top);
+                    if(h>=minHeight){
+                        int x=Math.Max(left,Math.Min(window.Left,right-w));
+                        int y=Math.Max(top,Math.Min(window.Top,edge.Top-h));
+                        double score=(double)w*h-Math.Abs(window.X-x)-Math.Abs(window.Y-y);
+                        if(score>bestScore){bestScore=score;best=new Rectangle(x,y,w,h);}
+                    }
+                    top=Math.Max(top,edge.Bottom);
+                }
+            }
+            return best;
+        }
+        void AvoidCaptureAreas()
+        {
+            NativeRect r;
+            if(Main.WindowState!=WindowState.Normal || !GetWindowRect(handle,out r))return;
+            var rect=Rectangle.FromLTRB(r.Left,r.Top,r.Right,r.Bottom);
+            var work=System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
+            var dpi=VisualTreeHelper.GetDpi(Main);
+            var zones=config.Zones.Where(z=>z.Enabled && z.Configured())
+                .SelectMany(z=>new[]{z,z.Location==null?null:z.Location.Box}).Where(z=>z!=null && z.OnScreen()).Select(z=>z.Bounds());
+            var target=PlaceWindow(rect,work,(int)Math.Ceiling(Main.MinWidth*dpi.DpiScaleX),(int)Math.Ceiling(Main.MinHeight*dpi.DpiScaleY),zones);
+            if(target!=rect)SetWindowPos(handle,IntPtr.Zero,target.X,target.Y,target.Width,target.Height,0x0014);
+        }
+        bool startupHandled;
+        void OnFirstDisplay(object sender,EventArgs e)
+        {
+            Main.ContentRendered-=OnFirstDisplay;
+            if(!startupHandled && config.AutoMonitor && AnyZone())AvoidCaptureAreas();
+            StartOnce(Reader.Capture);
+            if(config.ShowHistory)SetHistory(true);
+        }
+        internal void StartOnce(Func<Zone,Bitmap> capture)
+        {
+            if(startupHandled || exiting)return;
+            startupHandled=true;
+            if(!config.AutoMonitor || running || editing)return;
+            if(!AnyZone()){
+                SetState(Areas.Count==0?"等待框选":"区域未启用","#FFBE76");
+                SetZones(true);
+                return;
+            }
+            Toggle(capture);
+        }
+        void Toggle(Func<Zone,Bitmap> capture=null)
+        {
+            startupHandled=true;
+            if(!running && !AnyZone()){SetZones(true);Log("请先框选并启用至少一个区域。",true);return;}
+            running=!running;
+            foreach(var area in Areas)area.Clear();
+            var b=Main.Get<Button>("Toggle");
+            b.Content=running?"停止监控":"开始监控";
+            b.Background=UI.Ink(running?"#F7AF93":"#57E2BC");
+            ResetIntel();
+            if(running){
+                if(interactive)timer.Start();
+                Poll(capture??Reader.Capture);
+                Log("监控已启动 · 请保持选区可见。",false);
+            }
+            else{timer.Stop();sound.Dispose();SetState("未启动","#99ABC4");Log("监控已停止。",false);}
+        }
+        void SetState(string text,string color)
+        {
+            Main.Get<TextBlock>("State").Text=text;Main.Get<TextBlock>("State").ToolTip=text;Main.Get<System.Windows.Shapes.Ellipse>("Lamp").Fill=UI.Ink(color);
+        }
+        bool Covered(Zone z)
+        {
+            NativeRect r;
+            return Main.IsVisible && Main.WindowState!=WindowState.Minimized && GetWindowRect(handle,out r)
+                && Rectangle.FromLTRB(r.Left,r.Top,r.Right,r.Bottom).IntersectsWith(z.Bounds());
+        }
+        void ShowReading(RegionView area,Bitmap bmp,Reading reading,bool live)
+        {
+            if(!live || Main.WindowState!=WindowState.Minimized)
+            {
+                Reader.Annotate(bmp,reading,area.Zone,config.RedOnly);
+                area.Card.Get<Image>("Shot").Source=UI.Source(bmp,true);
+            }
+            int n=reading.Count(config.RedOnly);
+            var own=reading.Rows.Where(r=>r.Kind==Relation.Self).ToArray();
+            string self=own.Length==0?"":own.Length==1?"  本人 "+(names.Name(own[0].Signature)??""):"  无图标 "+own.Length;
+            var info=reading.Rows.Count==0?"未识别，请校准":(live?"":"预览 ")+(reading.Population.HasValue?"本地 "+reading.Population+"  ":"")+"可见 "+reading.Rows.Count+"  预警 "+n+self;
+            area.Info(info,n>0 || reading.Rows.Count==0 || own.Length>1);
+            if(own.Length>1)area.Card.Get<TextBlock>("Info").ToolTip=info+"\n多个名字缺少图标，请确认图标列未被截掉。";
+        }
+        void PauseArea(RegionView area,string reason)
+        {
+            area.InvalidateReading();
+            if(area.Paused==reason)return;
+            area.Paused=reason;area.Failed=true;
+            area.Card.Get<Image>("Shot").Source=null;
+            area.Info("暂缓 · "+reason+"，可见后自动恢复",true);
+        }
+        internal void Poll(Func<Zone,Bitmap> capture)
+        {
+            int highest=0,alertAreas=0,bad=0,paused=0;
+            bool desktop=capture==new Func<Zone,Bitmap>(Reader.Capture);
+            bool switching=desktop && windows.Switching(watch.ElapsedMilliseconds);
+            names.Begin(watch.ElapsedMilliseconds);
+            foreach(var area in Areas)
+            {
+                var z=area.Zone;if(!z.Enabled || !z.Configured())continue;
+                try
+                {
+                    area.Locator.Tick(z.Location,box=>Covered(box)||(desktop&&(switching||windows.Visible(box)==IntPtr.Zero)),Save);
+                    if(switching){PauseArea(area,"正在切换窗口");paused++;continue;}
+                    if(desktop&&!z.OnScreen())throw new InvalidOperationException("显示器或布局已变，请重新框选");
+                    var root=desktop?windows.Visible(z):IntPtr.Zero;
+                    if(Covered(z)||(desktop&&root==IntPtr.Zero)){
+                        PauseArea(area,"选区被遮挡或 EVE 不可见");paused++;continue;
+                    }
+                    if(area.Source!=root){
+                        area.Source=root;area.InvalidateReading();area.Guard=new RosterGuard();
+                    }
+                    using(var bmp=capture(z))
+                    {
+                        if(desktop&&(windows.Switching(watch.ElapsedMilliseconds)||windows.Visible(z)!=root)){
+                            PauseArea(area,"窗口正在变化");paused++;continue;
+                        }
+                        var read=Reader.Scan(bmp,z);
+                        string reason=area.Guard.Inspect(z,read);
+                        if(reason!=null){PauseArea(area,reason);paused++;continue;}
+                        area.Paused="";
+                        area.Counter.Update(bmp,read,watch.ElapsedMilliseconds);
+                        Observe(area,bmp,read);
+                        ShowReading(area,bmp,read,true);
+                        if(area.Failed)Log(area.Label+"恢复识别。",false);
+                        area.Failed=false;
+                        int n=read.Count(config.RedOnly);
+                        area.Delay.Tick(n,watch.ElapsedMilliseconds);
+                        int was=area.Alarm.Confirmed;
+                        if(area.Alarm.Tick(n,read.Level(config.RedOnly),watch.ElapsedMilliseconds,config.Repeat))
+                        {
+                            Log(area.Label+"  ·  "+read.Description()+(muted?"  ·  静音":""),true);
+                        }
+                        if(was>0 && area.Alarm.Confirmed==0)Log(area.Label+"当前可见行已无预警。",false);
+                        if(area.Alarm.Confirmed>0)alertAreas++;
+                        highest=Math.Max(highest,area.Alarm.Level);
+                    }
+                }
+                catch(Exception e)
+                {
+                    bad++;area.InvalidateReading();area.Paused="";
+                    area.Card.Get<Image>("Shot").Source=null;
+                    area.Info(e.Message,true);
+                    if(!area.Failed)Log(area.Label+"  ·  "+e.Message,true);
+                    area.Failed=true;
+                }
+            }
+            CheckAudio();
+            names.Submit();RefreshReport();
+            string state=alertAreas>0?(highest==3?"红色":highest==2?"橙色":"白色")+"预警 · "+alertAreas+" 区":"监控中";
+            if(bad>0)state=(alertAreas>0?state+"  ·  ":"")+bad+" 区待检查";
+            if(paused>0)state=(alertAreas+bad>0?state+" · ":"")+paused+" 区暂缓";
+            SetState(state,highest==3?"#FF576B":highest==2?"#FF9B35":highest==1?"#E2EAF7":bad+paused>0?"#FFC16D":"#57E2BC");
+        }
+
+        void SetUpLookup()
+        {
+            input=Main.Get<TextBox>("Input");results=Main.Get<ListBox>("Pilots");
+            Main.Get<Button>("Analyze").Click+=delegate{if(query!=null)query.Cancel();else AnalyzeNames();};
+            Main.Closed+=delegate{if(query!=null)query.Cancel();};
+            input.TextChanged+=delegate{
+                reportURL=null;Main.Get<Button>("Local").Content="复制并打开网页 ↗";
+                results.ItemsSource=null;Main.Get<StackPanel>("Empty").Visibility=Visibility.Visible;
+                Main.Get<Button>("CopyAll").IsEnabled=false;
+                Status("查询 ID 仅使用 ESI，分析名单会创建外部报告",false);
+            };
+            Main.Get<Button>("Paste").Click+=delegate{Paste();};
+            Main.Get<Button>("Search").Click+=delegate{Search();};
+            Main.Get<Button>("ClearNames").Click+=delegate{input.Clear();};
+            Main.Get<Button>("CopyAll").Click+=delegate{
+                var ids=results.Items.Cast<Pilot>().Where(p=>p.Found).Select(p=>p.Number).ToArray();
+                Copy(String.Join(Environment.NewLine,ids),"已复制 "+ids.Length+" 个已匹配的 ID");
+            };
+            results.AddHandler(Button.ClickEvent,new RoutedEventHandler((s,e)=>{
+                var b=e.OriginalSource as Button;
+                var p=b==null?null:b.DataContext as Pilot;
+                if(p==null || !p.Found)return;
+                if((string)b.Tag=="Copy")Copy(p.Number,"已复制 "+p.Name+" 的 ID");
+                else if((string)b.Tag=="Zkb")Browse(p.Link());
+            }));
+            Main.Get<Button>("Local").Click+=delegate{
+                if(reportURL!=null){Browse(reportURL);return;}
+                try{
+                    var names=Lookup.Names(input.Text);
+                    if(Copy(String.Join(Environment.NewLine,names),"已复制名单，请在 LocalThreat 按 Ctrl+V"))Browse("https://localthreat.xyz/");
+                }catch(Exception ex){Status(ex.Message,true);}
+            };
+        }
+        void Status(string msg,bool warn)
+        {
+            var t=Main.Get<TextBlock>("LookupState");t.Text=msg;t.ToolTip=msg;
+            t.Foreground=UI.Ink(warn?"#FFB983":"#9CB6CE");
+        }
+        void Browse(string url)
+        {
+            try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}
+            catch{Status("无法启动浏览器，请检查默认浏览器设置",true);}
+        }
+        bool Copy(string text,string message)
+        {
+            try{Clipboard.SetText(text);Status(message,false);return true;}
+            catch{Status("剪贴板忙，请重试",true);return false;}
+        }
+        bool Paste()
+        {
+            try
+            {
+                input.Text=String.Join(Environment.NewLine,Lookup.Names(Clipboard.GetText()));
+                return true;
+            }
+            catch(Exception ex){Status(ex.Message,true);return false;}
+        }
+        async void Search()
+        {
+            if(busy)return;
+            try
+            {
+                string[] names=Lookup.Names(input.Text);
+                Busy(true);Status("正在查询 "+names.Length+" 个角色…",false);
+                var list=await Lookup.Resolve(names);
+                results.ItemsSource=list;Main.Get<StackPanel>("Empty").Visibility=Visibility.Collapsed;
+                int count=list.Count(p=>p.Found);
+                Main.Get<Button>("CopyAll").IsEnabled=count>0;
+                Status("已匹配 "+count+" / "+list.Count+" 人    ·    点击 ID 复制",count<list.Count);
+            }
+            catch(TaskCanceledException){Status("ESI 响应超时，请稍后再试",true);}
+            catch(System.Net.Http.HttpRequestException){Status("无法连接 ESI，请检查网络后重试",true);}
+            catch(Exception ex){Status(ex.Message,true);}
+            finally{Busy(false);}
+        }
+        void Busy(bool active)
+        {
+            busy=active;input.IsReadOnly=active;
+            Main.Get<Button>("Analyze").Content=query==null?"分析名单":"停止分析";
+            Main.Get<Button>("Analyze").IsEnabled=!active||query!=null;
+            foreach(string key in new[]{"Search","ClearNames","Paste","Local"})Main.Get<Button>(key).IsEnabled=!active;
+        }
+    }
+
+    static class Program
+    {
+        [STAThread]
+        public static void Main()
+        {
+            try
+            {
+                var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+                app.Startup+=Launch.Start;
+                app.Run();
+            }
+            catch(Exception e){MessageBox.Show(e.GetBaseException().Message,"Vale Intel Tool 启动失败");}
+        }
+    }
+}

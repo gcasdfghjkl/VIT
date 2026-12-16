@@ -1,0 +1,9 @@
+<DrawingImage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+ <DrawingImage.Drawing>
+  <DrawingGroup>
+   <GeometryDrawing Brush="#EDF6FB" Geometry="M0,0 H18 L29,29 L53,0 H72 L36,42 H17 Z"/>
+   <GeometryDrawing Brush="#EDF6FB" Geometry="M78,0 H94 L85,42 H69 Z"/>
+   <GeometryDrawing Brush="#EDF6FB" Geometry="M101,0 H161 L151,12 H128 L121.5,42 H105.5 L112,12 H98.5 Z"/>
+  </DrawingGroup>
+ </DrawingImage.Drawing>
+</DrawingImage>

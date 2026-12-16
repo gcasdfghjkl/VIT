@@ -1,0 +1,40 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="模拟本地名单" Width="375" Height="420" Background="#0B111C" Foreground="#EEF4FA" FontFamily="Microsoft YaHei UI" FontSize="14"
+ ResizeMode="CanMinimize" WindowStartupLocation="Manual">
+ <StackPanel Margin="18,14">
+  <TextBlock Text="模拟本地名单" FontWeight="Bold" FontSize="18"/>
+  <TextBlock Text="将此窗口移到空白位置，框住人数和四行名单。" Margin="0,7,0,12" Foreground="#AAC1D9"/>
+  <Border Background="#141B27" BorderThickness="1" BorderBrush="#428574" Padding="3,4" HorizontalAlignment="Left" Margin="0,0,0,10">
+   <StackPanel Name="WithHeader" TextOptions.TextFormattingMode="Display">
+    <Canvas Height="25">
+     <Ellipse Canvas.Left="7" Canvas.Top="5" Width="6" Height="6" Fill="#D9E7F2"/>
+     <Path Data="M3,18 Q3,12 10,12 Q17,12 17,18 Z" Fill="#D9E7F2"/>
+     <TextBlock Text="27" Canvas.Left="20" Canvas.Top="2" FontFamily="Segoe UI"/>
+     <TextBlock Text="可见 4" Canvas.Left="135" Canvas.Top="3" FontSize="12" Foreground="#96ABBF"/>
+    </Canvas>
+   <Grid Name="Roster" Width="220" Height="96" TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale">
+    <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Border Width="14" Height="14" Background="#206FC9"><TextBlock Text="+" FontFamily="Consolas" Foreground="White" HorizontalAlignment="Center"/></Border>
+    <Border Grid.Row="1" Width="14" Height="14" Background="#289946"><TextBlock Text="+" FontFamily="Consolas" Foreground="White" HorizontalAlignment="Center"/></Border>
+    <Border Grid.Row="2" Width="14" Height="14" Background="#903AB8"><TextBlock Text="+" FontFamily="Consolas" Foreground="White" HorizontalAlignment="Center"/></Border>
+    <Border Name="Tag" Grid.Row="3" Width="14" Height="14" Background="#206FC9"><TextBlock Name="Symbol" Text="+" FontFamily="Consolas" Foreground="White" HorizontalAlignment="Center"/></Border>
+    <TextBlock Grid.Column="1" Text="Azure Pilot" FontFamily="Segoe UI"/>
+    <TextBlock Grid.Column="1" Grid.Row="1" Text="Green Light" FontFamily="Segoe UI"/>
+    <TextBlock Grid.Column="1" Grid.Row="2" Text="Fleet One" FontFamily="Segoe UI"/>
+    <TextBlock Grid.Column="1" Grid.Row="3" Text="Test Capsuleer" FontFamily="Segoe UI"/>
+   </Grid>
+   </StackPanel>
+  </Border>
+  <TextBlock Text="切换最后一行的色标" Margin="0,5,0,9"/>
+  <UniformGrid Columns="6" Rows="1">
+   <Button Name="Good" Content="友方" Margin="0,0,4,0" Padding="0" Foreground="#65E9CD"/>
+   <Button Name="White" Content="白色" Margin="0,0,4,0" Padding="0"/>
+   <Button Name="Missing" Content="本人" Margin="0,0,4,0" Padding="0"/>
+   <Button Name="Yellow" Content="黄色" Margin="0,0,4,0" Padding="0" Foreground="#FFE456"/>
+   <Button Name="Orange" Content="橙色" Margin="0,0,4,0" Padding="0" Foreground="#FFAC54"/>
+   <Button Name="Red" Content="红色" Padding="0" Foreground="#FF828F"/>
+  </UniformGrid>
+  <TextBlock Text="在主窗口开始监控，再依次点白、黄、橙、红，每次间隔 2 秒。点「本人」移除图标，确认不再报警。测试后请重新框选游戏区域。" TextWrapping="Wrap" Margin="0,13,0,0" Foreground="#AAC1D9" LineHeight="21" FontSize="13"/>
+ </StackPanel>
+</Window>

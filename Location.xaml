@@ -1,0 +1,50 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="星系定位" Background="#0B111C" Foreground="#EFF5FC" FontFamily="Microsoft YaHei UI" FontSize="14" Width="570" Height="614" WindowStartupLocation="CenterOwner">
+ <DockPanel Margin="22,17">
+  <Grid DockPanel.Dock="Bottom" Height="44">
+   <Button Name="Cancel" Content="取消" IsCancel="True" Width="105" HorizontalAlignment="Left"/>
+   <Button Name="Save" Content="保存星系设置" Style="{DynamicResource Primary}" Width="162" HorizontalAlignment="Right"/>
+  </Grid>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+   <StackPanel>
+    <TextBlock Name="Heading" FontSize="20" FontWeight="Bold" Margin="0,0,0,5"/>
+    <TextBlock Text="优先使用 ESI，连接失败时读取备选选区。未设置自动定位时使用手填值。" Style="{DynamicResource Hint}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+    <Border Style="{DynamicResource Card}" Padding="13,9">
+     <StackPanel>
+      <Grid>
+       <TextBlock Text="EVE SSO  ·  只读角色位置" FontWeight="Bold"/>
+       <Button Name="Portal" Content="开发者网站 ↗" Background="Transparent" Foreground="#77E5CB" HorizontalAlignment="Right" Height="26"/>
+      </Grid>
+      <TextBlock Text="应用权限为 esi-location.read_location.v1，回调地址如下" Style="{DynamicResource Hint}" Margin="0,7,0,4"/>
+      <TextBox Name="Callback" BorderThickness="0" Background="Transparent" Foreground="#87D6FA" FontFamily="Consolas" IsReadOnly="True"/>
+      <Grid Margin="0,10,0,7">
+       <TextBlock Text="Client ID"/>
+       <TextBox Name="Client" Margin="70,0,115,0" Padding="5" Background="#0B1421" Foreground="White" CaretBrush="White" BorderBrush="#344661" VerticalContentAlignment="Center"/>
+       <Button Name="Connect" Content="授权角色" Width="107" HorizontalAlignment="Right"/>
+      </Grid>
+      <Grid>
+       <TextBlock Name="Pilot" Foreground="#BBCCDD" TextTrimming="CharacterEllipsis" Margin="0,0,92,0"/>
+       <Button Name="Forget" Content="解除绑定" HorizontalAlignment="Right" Padding="4,0" Background="Transparent" Foreground="#FFAD88" Height="26"/>
+      </Grid>
+     </StackPanel>
+    </Border>
+    <Border Style="{DynamicResource Card}" Padding="13,10" Margin="0,10,0,0">
+     <StackPanel>
+      <TextBlock Text="备选选区  ·  只框住英文星系名" FontWeight="Bold"/>
+      <TextBlock Text="排除安等、图标、星座和区域名称。监控中每约 2 秒重新识别。" Style="{DynamicResource Hint}" TextWrapping="Wrap" Margin="0,6,0,9"/>
+      <Grid>
+       <Button Name="Select" Content="框选星系名" HorizontalAlignment="Left"/>
+       <TextBlock Name="Box" Margin="117,0,68,0" TextTrimming="CharacterEllipsis"/>
+       <Button Name="ClearBox" Content="清除" Background="Transparent" Foreground="#FFAD88" HorizontalAlignment="Right"/>
+      </Grid>
+     </StackPanel>
+    </Border>
+    <Grid Margin="0,14,0,9">
+     <TextBlock Text="手填星系" FontWeight="Bold"/>
+     <TextBox Name="Manual" Margin="75,0,0,0" Height="34" Padding="7" Background="#0B1421" Foreground="White" CaretBrush="White" BorderBrush="#344661" MaxLength="40" VerticalContentAlignment="Center"/>
+    </Grid>
+    <TextBlock Name="Note" Text="如需手填，请先解除角色绑定并清除备选选区。" Foreground="#F7C080" TextWrapping="Wrap" FontSize="13"/>
+   </StackPanel>
+  </ScrollViewer>
+ </DockPanel>
+</Window>

@@ -1,0 +1,23 @@
+# Local settings, generated packages, test results and captured data
+*.exe
+*.ico
+*.pdb
+*.user
+*.log
+*.zip
+*.json
+*.jsonl
+*.wav
+*.position
+/dist/
+/check/*
+!/check/PlanProjection.cs
+!/check/LaunchPreview.cs
+!/check/LaunchSmoke.cs
+/.vs/
+/bin/
+/obj/
+.env
+.env.*
+Thumbs.db
+Desktop.ini

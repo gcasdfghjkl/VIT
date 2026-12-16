@@ -1,0 +1,72 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Http;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+namespace LocalWatch
+{
+    public class Pilot
+    {
+        public string Name {get;set;}
+        public long Id {get;set;}
+        public string Summary {get;set;}
+        public string Number {get {return Id>0?Id.ToString():"未匹配";}}
+        public bool Found {get {return Id>0;}}
+        public string Link() {return "https://zkillboard.com/character/"+Number+"/";}
+    }
+    public class EsiReply {public Pilot[] characters {get;set;}}
+    static class Lookup
+    {
+        static Lookup() { System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12; }
+        static readonly HttpClient client=new HttpClient{Timeout=TimeSpan.FromSeconds(14)};
+        static readonly Dictionary<string,Pilot> cache=new Dictionary<string,Pilot>(StringComparer.OrdinalIgnoreCase);
+        public static string[] Names(string raw)
+        {
+            if (raw==null || raw.Length>200000) throw new ArgumentException("请粘贴有效的 EVE 成员名单");
+            var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var list=new List<string>();
+            foreach(string s in raw.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries))
+            {
+                string name=s.Trim().Trim('\uFEFF','\u200B').Trim();
+                if(name.Length==0) continue;
+                if(!Regex.IsMatch(name,@"^[\p{L}\p{M}\p{Nd} .'\-]{1,37}$"))
+                    throw new ArgumentException("第 "+(list.Count+1)+" 行格式异常，请只保留角色名，每行一人");
+                if(seen.Add(name)) list.Add(name);
+            }
+            if(list.Count==0) throw new ArgumentException("请先在本地成员列表按 Ctrl+A、Ctrl+C");
+            if(list.Count>5000) throw new ArgumentException("单次最多查询 5000 人，请分批粘贴");
+            return list.ToArray();
+        }
+        public static Pilot[] Parse(string json)
+        {
+            var payload=new JavaScriptSerializer().Deserialize<EsiReply>(json);
+            return payload.characters??new Pilot[0];
+        }
+        public static async Task<List<Pilot>> Resolve(string[] names)
+        {
+            var pending=names.Where(n=>!cache.ContainsKey(n)).ToArray();
+            for(int i=0;i<pending.Length;i+=500)
+            {
+                string body=new JavaScriptSerializer().Serialize(pending.Skip(i).Take(500).ToArray());
+                using(var request=new HttpRequestMessage(HttpMethod.Post,"https://esi.evetech.net/universe/ids"))
+                {
+                    request.Headers.Add("User-Agent",Brand.Agent);
+                    request.Headers.Add("X-Compatibility-Date","2025-09-30");
+                    request.Content=new StringContent(body,Encoding.UTF8,"application/json");
+                    using(var response=await client.SendAsync(request))
+                    {
+                        if(!response.IsSuccessStatusCode) throw new InvalidOperationException("ESI 返回 "+(int)response.StatusCode+"，请检查名单或稍后重试");
+                        foreach(var pilot in Parse(await response.Content.ReadAsStringAsync()))
+                            if(pilot.Found && !String.IsNullOrWhiteSpace(pilot.Name) &&
+                               pending.Skip(i).Take(500).Contains(pilot.Name,StringComparer.OrdinalIgnoreCase)) cache[pilot.Name]=pilot;
+                    }
+                }
+            }
+            return names.Select(n=>cache.ContainsKey(n)?cache[n]:new Pilot{Name=n}).ToList();
+        }
+    }
+}

@@ -1,0 +1,294 @@
+using System;
+using System.Globalization;
+using System.Linq;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace LocalWatch
+{
+    partial class StarChart:FrameworkElement
+    {
+        readonly Universe map;
+        double x=-3,y=3,zoom=3.2;
+        Point? down;
+        double sx,sy;
+        bool moved;
+        public Star Home,Selected;
+        public int[] Newest=new int[0];
+        public Dictionary<int,int> Hits=new Dictionary<int,int>();
+        public HashSet<int> Risk=new HashSet<int>();
+        internal Dictionary<int,int> Local=new Dictionary<int,int>();
+        internal void SetLocal(Dictionary<int,int> counts)
+        {
+            if(counts.Count==Local.Count && counts.All(p=>Local.ContainsKey(p.Key)&&Local[p.Key]==p.Value))return;
+            Local=counts;InvalidateVisual();
+        }
+        void LocalCount(DrawingContext d,Star star,Point p)
+        {
+            int n;if(!Local.TryGetValue(star.Id,out n))return;
+            var t=new FormattedText(n.ToString(),CultureInfo.InvariantCulture,FlowDirection.LeftToRight,font,12,Ink("#FFFAFA"),VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            double width=Math.Max(20,t.Width+10);
+            double left=p.X+12+width>ActualWidth?p.X-width-11:p.X+11;
+            double top=p.Y<23?p.Y:p.Y-22;
+            d.DrawRoundedRectangle(Ink(n>=10?"#890D27":"#B53D5A"),new Pen(Ink(n>=10?"#FF556D":"#FF97A7"),n>=10?2:1),new Rect(left,top,width,19),5,5);
+            d.DrawText(t,new Point(left+(width-t.Width)/2,top+(19-t.Height)/2-1));
+        }
+        public Action<Star> Chosen;
+        public Action<string> Hover;
+        readonly Typeface font=new Typeface("Segoe UI Semibold");
+        readonly Dictionary<string,Brush> palette=new Dictionary<string,Brush>();
+        readonly Pen line=new Pen(UI.Ink("#34506B"),0.85),dim=new Pen(UI.Ink("#283D56"),0.55),near=new Pen(UI.Ink("#638DB9"),1.35);
+        readonly Star[] nodes;
+        readonly DrawingGroup sky=new DrawingGroup();
+        static Brush Glow(string hex)
+        {
+            var color=(Color)ColorConverter.ConvertFromString(hex);
+            var brush=new RadialGradientBrush(color,Color.FromArgb(0,color.R,color.G,color.B));brush.Freeze();return brush;
+        }
+        readonly Brush flare=Glow("#A4FF5844"),beacon=Glow("#8861FFD7"),nebula=Glow("#2F426CA3");
+        Brush Ink(string hex)
+        {
+            Brush brush;if(!palette.TryGetValue(hex,out brush)){brush=UI.Ink(hex);brush.Freeze();palette.Add(hex,brush);}
+            return brush;
+        }
+        public StarChart(Universe u)
+        {
+            map=u;nodes=u.Stars.Values.Where(a=>a.Plotted).ToArray();ClipToBounds=true;Cursor=Cursors.Hand;
+            RenderOptions.SetBitmapScalingMode(this,BitmapScalingMode.HighQuality);
+            PrepareWorld();
+            MouseWheel+=(s,e)=>{Manual();Scale(Math.Pow(1.22,e.Delta/120.0),e.GetPosition(this));e.Handled=true;};
+            MouseLeave+=delegate{ClearHover();if(overPilot!=null){overPilot=null;RefreshHover();}};
+            Unloaded+=delegate{StopZoom();};
+            MouseLeftButtonDown+=(s,e)=>{StopZoom();down=e.GetPosition(this);pressedClose=CloseAt(down.Value);pressPilot=PilotAt(down.Value);pressMark=MarkAt(down.Value);sx=x;sy=y;moved=false;CaptureMouse();};
+            MouseMove+=(s,e)=>{
+                var point=e.GetPosition(this);
+                if(down.HasValue){
+                    Vector delta=point-down.Value;
+                    if(!moved && delta.Length>3){moved=true;Manual();ClearHover();}
+                    if(moved){x=sx-delta.X/zoom;y=sy-delta.Y/zoom;InvalidateVisual();}
+                }else{
+                    if(CloseAt(point)!=null){ClearHover();overPilot="";Hover("关闭这条气泡，保留地图标记和声音预警");return;}
+                    var mark=MarkAt(point);
+                    if(mark!=null){ClearHover();overPilot=mark;Hover((Marked.Contains(mark)?"取消手动标记  ·  ":"标记为投子号  ·  ")+mark);return;}
+                    string link=PilotAt(point);
+                    if(link!=null){ClearHover();overPilot=link;Hover("打开 zKillboard  ↗  "+link);return;}
+                    if(overPilot!=null){overPilot=null;RefreshHover();}
+                    var found=Closest(point);
+                    if(found==hovered)return;
+                    hovered=found;Pointed(found);
+                    RefreshHover();
+                }
+            };
+            MouseLeftButtonUp+=(s,e)=>{
+                bool click=down.HasValue && !moved;down=null;ReleaseMouseCapture();
+                if(click){
+                    var at=e.GetPosition(this);var link=PilotAt(at);
+                    var close=CloseAt(at);
+                    if(pressedClose!=null||close!=null){if(close!=null&&close==pressedClose)DismissBubble(close);return;}
+                    var mark=MarkAt(at);
+                    if(pressMark!=null || mark!=null){if(mark!=null && mark==pressMark)ToggleDropper(mark);return;}
+                    if(pressPilot!=null || link!=null){if(link!=null && link==pressPilot)PilotChosen(link);return;}
+                    var found=Closest(at);if(found!=null)Chosen(found);
+                }
+            };
+            LostMouseCapture+=delegate{down=null;};
+            using(var d=sky.Open()){
+                d.DrawRectangle(Ink("#070F1B"),null,new Rect(0,0,1100,650));
+                d.DrawEllipse(nebula,null,new Point(380,210),530,420);
+                d.DrawEllipse(nebula,null,new Point(830,480),450,270);
+                var rng=new Random(14);
+                for(int i=0;i<380;i++){
+                    double r=rng.NextDouble()*0.72;
+                    d.DrawEllipse(Ink(i%3==0?"#4E7998":"#30506F"),null,new Point(rng.Next(1100),rng.Next(650)),r,r);
+                }
+            }
+            sky.Freeze();
+        }
+        void RefreshHover()
+        {
+            if(Hover==null)return;
+            var found=hovered;
+            string summary=found==null?"":HoverIntel(found);
+            Hover(summary!=""?summary:found==null?"滚轮缩放    拖动平移    点击星系查看":found.Name+"   /   "+(found.FactionId==0?found.Region+" · 00":found.Faction)+"   /   "+found.Sec);
+        }
+        Star[] cluster;
+        readonly Dictionary<int,Point> layout=new Dictionary<int,Point>();
+        double lastWidth,lastHeight;
+        public void FitRegion(Star s)
+        {
+            StopZoom();ClearHover();Projecting=false;
+            cluster=nodes.Where(n=>n.Region==s.Region).ToArray();
+            if(cluster.Length==0){All();return;}
+            if(Dotlan && cluster.Count(a=>a.HasDot)<cluster.Length*.65)Dotlan=false;
+            x=y=0;zoom=1;lastWidth=-1;InvalidateVisual();
+        }
+        void ArrangeRegion()
+        {
+            if(ActualWidth==lastWidth && ActualHeight==lastHeight)return;
+            lastWidth=ActualWidth;lastHeight=ActualHeight;
+            if(Projecting){
+                bends.Clear();layout.Clear();
+                foreach(var entry in atlasSlots)
+                    layout[entry.Key]=new Point(entry.Value.X*HalfW,entry.Value.Y*HalfH-5);
+                return;
+            }
+            double w=Math.Max(1,ActualWidth-108),h=Math.Max(1,ActualHeight-89);
+            double left=cluster.Min(a=>a.X),top=cluster.Min(a=>a.Y);
+            double rangeX=cluster.Max(a=>a.X)-left,rangeY=cluster.Max(a=>a.Y)-top;
+            var pts=cluster.Select(a=>new Point(rangeX==0?0:((a.X-left)/rangeX-.5)*w,rangeY==0?0:((a.Y-top)/rangeY-.5)*h-5)).ToArray();
+            if(Dotlan){
+                var anchors=cluster.Where(a=>a.HasDot).ToArray();
+                double minX=anchors.Min(a=>a.DotX),minY=anchors.Min(a=>a.DotY);
+                double spanX=Math.Max(1,anchors.Max(a=>a.DotX)-minX),spanY=Math.Max(1,anchors.Max(a=>a.DotY)-minY);
+                for(int i=0;i<cluster.Length;i++){
+                    var n=cluster[i];
+                    var local=n.HasDot?new[]{n}:anchors.Where(q=>n.Gates.Contains(q.Id)).ToArray();
+                    if(local.Length>0)pts[i]=new Point(((local.Average(q=>q.DotX)-minX)/spanX-.5)*w,
+                        ((local.Average(q=>q.DotY)-minY)/spanY-.5)*h-5);
+                }
+            }
+            // Separate adjacent labels while preserving the shape of the gate network.
+            double dx=Math.Min(81,Math.Sqrt(w*h/pts.Length)*.96),dy=Math.Max(46,dx*.64);
+            if(Dotlan){dx=Math.Min(dx,65);dy=37;}
+            for(int pass=0;pass<55;pass++){
+                bool movedAny=false;
+                for(int i=0;i<pts.Length;i++){
+                    for(int j=0;j<i;j++){
+                        var v=pts[i]-pts[j];
+                        double ax=Math.Abs(v.X)/dx,ay=Math.Abs(v.Y)/dy;
+                        if(ax>=1 || ay>=1)continue;
+                        if(ax>ay)v=new Vector((v.X<0?-1:1)*(1-ax)*dx*.505,0);
+                        else v=new Vector(0,(v.Y<0?-1:1)*(1-ay)*dy*.505);
+                        pts[i]+=v;pts[j]-=v;movedAny=true;
+                    }
+                    pts[i].X=Math.Min(w/2,Math.Max(-w/2,pts[i].X));
+                    pts[i].Y=Math.Min(h/2-5,Math.Max(-h/2-5,pts[i].Y));
+                }
+                if(!movedAny)break;
+            }
+            layout.Clear();
+            for(int i=0;i<pts.Length;i++)layout[cluster[i].Id]=pts[i];
+        }
+        Point P(Star s){
+            Point pos;
+            if(cluster!=null && layout.TryGetValue(s.Id,out pos))
+                return new Point((pos.X-x)*zoom+ActualWidth/2,(pos.Y-y)*zoom+ActualHeight/2);
+            return new Point((s.X-x)*zoom+ActualWidth/2,(s.Y-y)*zoom+ActualHeight/2);}
+        Star Closest(Point at)
+        {
+            Star result=null;double best=13*13;
+            foreach(var n in cluster??InBox(x+(at.X-ActualWidth/2)/zoom,y+(at.Y-ActualHeight/2)/zoom,13/zoom,13/zoom)){double d=(P(n)-at).LengthSquared;if(d<best){result=n;best=d;}}
+            return result;
+        }
+        public void All(){CacheOverview();StopZoom();ClearHover();Projecting=false;cluster=null;x=-3;y=3;zoom=Math.Max(2,Math.Min(ActualWidth/122,ActualHeight/142));InvalidateVisual();}
+        public void FocusStar(Star s)
+        {
+            StopZoom();ClearHover();Selected=s;
+            if(s!=null && s.Plotted){
+                Projecting=false;cluster=null;x=s.X;y=s.Y;
+                var spans=s.Gates.Where(id=>map.Stars.ContainsKey(id) && map.Stars[id].Plotted)
+                  .Select(id=>Math.Max(Math.Abs(map.Stars[id].X-x)*.68,Math.Abs(map.Stars[id].Y-y))).OrderBy(v=>v).ToList();
+                zoom=spans.Count==0?56:Math.Max(22,Math.Min(260,152/Math.Max(0.25,spans[spans.Count/2])));
+            }
+            InvalidateVisual();
+        }
+        bool Inside(Point p,double padding=0){return p.X>=-padding && p.X<ActualWidth+padding && p.Y>=-padding && p.Y<ActualHeight+padding;}
+        void Label(DrawingContext d,string str,Point p,string color,List<Rect> taken,double size)
+        {
+            var t=ChartText(str,size,color);
+            var box=new Rect(p.X+10,p.Y-11,t.Width+10,21);
+            if(!Inside(box.TopLeft)||!Inside(box.BottomRight))box.X=p.X-box.Width-10;
+            if(!Inside(box.TopLeft)||!Inside(box.BottomRight)||taken.Any(q=>q.IntersectsWith(box)))return;
+            taken.Add(box);
+            d.DrawRoundedRectangle(Ink("#DA0A1523"),null,box,4,4);d.DrawText(t,new Point(box.Left+5,box.Top+1.5));
+        }
+        void DrawRegion(DrawingContext d)
+        {
+            ArrangeRegion();
+            if(Projecting)DrawBands(d);
+            var path=new Pen(Ink("#55749A"),1.1);
+            var adjacent=new Pen(Ink("#61D6C3"),1.85);
+            var rim=new Pen(Ink("#ABC4DE"),1.1);
+            if(Projecting)ProjectionGates(d);
+            else foreach(var a in cluster)foreach(int id in a.Gates){
+                if(a.Id>=id || !layout.ContainsKey(id))continue;
+                var b=map.Stars[id];
+                d.DrawLine(a==Selected||b==Selected||a==hovered||b==hovered?adjacent:path,P(a),P(b));
+            }
+            DrawNavigation(d);
+            foreach(var a in cluster){
+                var p=P(a);
+                if(!Inside(p,32))continue;
+                int count;Hits.TryGetValue(a.Id,out count);
+                bool home=a==Home,active=a==Selected,danger=Risk.Contains(a.Id),hot=count>0,recent=hot&&Newest.Contains(a.Id);
+                if(hot || home)d.DrawEllipse(home?beacon:flare,null,p,recent?32:24,recent?32:24);
+                if(hot)d.DrawEllipse(null,new Pen(Ink(recent?"#FF7064":"#EC776B"),recent?2.6:1.65),p,11,11);
+                if(danger && (home || hot))Warning(d,a,p);
+                if(home||active)d.DrawEllipse(null,new Pen(Ink(home?"#63F7C8":"#FFFFFF"),2.2),p,home?12:14,home?12:14);
+                bool within=Reach.Contains(a.Id),origin=a==Rally;
+                string node=Projecting?(origin?"#F0FEFF":within?ReachColor(a):"#647892"):a.Tint;
+                double dotSize=home?6.4:Projecting&&!origin&&!hot?(within?4.6:3.5):5.25;
+                if(Projecting&&!home&&!danger&&!hot)d.DrawEllipse(Ink("#08121E"),null,p,dotSize+1.45,dotSize+1.45);
+                d.DrawEllipse(Ink(home?"#76FFCF":recent?"#FF6D5D":hot?"#713A40":node),
+                    home||recent||Projecting?null:rim,p,dotSize,dotSize);
+                if(danger && !home && !hot)Warning(d,a,p);
+                if(Projecting)continue;
+                bool special=home||active||danger||origin||Local.ContainsKey(a.Id)||hovered==a;
+                if(zoom<.74 && !(special||hot))continue;
+                string label=home?"#68F8CF":hot?"#FF9E91":danger?"#FFD572":active||origin?"#FFFFFF":
+                    within?RangeColor:"#C8DBF2";
+                double fontSize=home||active?14:ActualWidth<850?11.5:12.5;
+                var title=ChartText(a.Name,fontSize,label);
+                var at=new Point(p.X-title.Width/2,p.Y+(hot||active||home||danger||origin?13:within?9:7));
+                string labelFill=origin?"#FA285975":within?(RangeColor==InnerColor?"#F0173956":"#F037275C"):"#DF0D1C30";
+                d.DrawRoundedRectangle(Ink(labelFill),null,new Rect(at.X-3,at.Y+1,title.Width+6,title.Height-1),2,2);
+                d.DrawText(title,at);
+            }
+            if(Projecting)DrawProjectionNames(d);
+            foreach(var a in cluster)if(Local.ContainsKey(a.Id))LocalCount(d,a,P(a));
+        }
+        protected override void OnRender(DrawingContext d)
+        {
+            PilotLinks.Clear();MarkButtons.Clear();CloseButtons.Clear();
+            d.PushTransform(new ScaleTransform(ActualWidth/1100,ActualHeight/650));
+            d.DrawDrawing(sky);d.Pop();
+            if(ActualWidth<=0||ActualHeight<=0)return;
+            if(cluster!=null){DrawRegion(d);DrawIntel(d);return;}
+            var labels=new List<Rect>();
+            DrawWorld(d);DrawNavigation(d);
+            var visible=InBox(x,y,(ActualWidth/2+15)/zoom,(ActualHeight/2+15)/zoom);
+            var ordered=(zoom<=12?Overview():visible).Where(a=>a==Home || a==Selected || Risk.Contains(a.Id) || Hits.ContainsKey(a.Id) ||
+                Local.ContainsKey(a.Id) || (zoom<=12?a.Gates.Length>=7:Inside(P(a),6))).OrderByDescending(a=>a==Home?6:a==Selected?5:
+                Risk.Contains(a.Id)?4:Hits.ContainsKey(a.Id)?3:(Selected!=null && Selected.Gates.Contains(a.Id))?2:1).ThenByDescending(a=>a.Gates.Length).ToArray();
+            foreach(var a in ordered)
+            {
+                var p=P(a);int count;Hits.TryGetValue(a.Id,out count);bool intel=Risk.Contains(a.Id);
+                if(count>0){
+                    double r=Math.Min(12,4+Math.Log(count+1)*2.5)*(zoom<8?0.62:1);
+                    d.DrawEllipse(flare,null,p,r*3.3,r*3.3);
+                    d.DrawEllipse(Ink("#FF7261"),new Pen(Ink("#FFA497"),1),p,r*.65,r*.65);
+                }
+                if(count>0 && Newest.Contains(a.Id))d.DrawEllipse(null,new Pen(Ink("#FF987D"),1.5),p,9,9);
+                if(intel)Warning(d,a,p);
+            }
+            foreach(var a in ordered)
+            {
+                var p=P(a);int count;Hits.TryGetValue(a.Id,out count);bool intel=Risk.Contains(a.Id);
+                if(a==Home){
+                    d.DrawEllipse(beacon,null,p,32,32);
+                    d.DrawEllipse(null,new Pen(Ink("#55F6C1"),2.5),p,10,10);
+                    if(count==0)d.DrawEllipse(Ink("#72FFD7"),null,p,4.5,4.5);
+                }
+                if(a==Selected)d.DrawEllipse(null,new Pen(Ink("#E3F2FF"),1.2),p,15,15);
+                bool priority=a==Home||a==Selected||count>0||intel||Local.ContainsKey(a.Id);
+                if((priority && labels.Count<80) || (zoom>12 && labels.Count<42) || (zoom<=12 && a.Gates.Length>=7 && labels.Count<14))
+                    Label(d,a.Name+(count>0?"  ×"+count:""),new Point(p.X+(priority?7:0),p.Y),
+                        a==Home?"#72FFD7":count>0?"#FF9888":intel?"#FFD071":a==Selected?"#FFFFFF":"#ADC6DF",labels,priority?14:12);
+            }
+            foreach(var id in Local.Keys){Star a;if(map.Stars.TryGetValue(id,out a)&&OnMap(a))LocalCount(d,a,P(a));}
+            DrawIntel(d);
+        }
+    }
+}

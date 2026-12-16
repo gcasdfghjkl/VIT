@@ -1,0 +1,27 @@
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Name="Frame" Background="#0C1725" BorderBrush="#2D4057" BorderThickness="1" CornerRadius="1" Height="83" Margin="0,2" Padding="7,4">
+ <Grid>
+  <Grid.RowDefinitions><RowDefinition Height="24"/><RowDefinition Height="19"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <DockPanel>
+   <CheckBox Name="MarkDelete" Visibility="Collapsed" DockPanel.Dock="Left" ToolTip="勾选要删除的选区"/>
+   <TextBlock Name="Number" Foreground="#77E7CC" FontWeight="Bold" Margin="0,0,9,0"/>
+   <CheckBox DockPanel.Dock="Right" Name="Enable" Content="启用" FontSize="12"/>
+   <TextBlock Name="Device" Foreground="#B7C8DB" FontSize="12" Margin="0,0,10,0"/>
+   <TextBlock Name="Title" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis"/>
+  </DockPanel>
+  <TextBlock Grid.Row="1" Name="Info" FontSize="12" TextTrimming="CharacterEllipsis"/>
+  <Grid Grid.Row="2" Name="Actions" Margin="0,4,0,0">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+   <Border Background="#122332" ClipToBounds="True" Margin="0,0,4,0" CornerRadius="3" ToolTip="识别预览">
+    <Image Name="Shot" Stretch="UniformToFill" VerticalAlignment="Top"/>
+   </Border>
+   <UniformGrid Grid.Column="1" Columns="4">
+    <Button Name="Select" Content="重选" ToolTip="重新框选此区域" Height="24" Margin="2,0" Padding="2,0" FontSize="12"/>
+    <Button Name="Tune" Content="校准" Height="24" Margin="2,0" Padding="2,0" FontSize="12"/>
+    <Button Name="Place" Content="星系" ToolTip="星系定位、ESI 授权和备选选区" Height="24" Margin="2,0" Padding="2,0" FontSize="12"/>
+    <Button Name="Remove" Content="删除" ToolTip="删除该选区及其校准和定位设置" Background="#442633" Foreground="#FF9DA5" Height="24" Margin="2,0,0,0" Padding="1,0" FontSize="12"/>
+   </UniformGrid>
+  </Grid>
+  <TextBlock Name="DeleteDetails" Visibility="Collapsed" Foreground="#ABC0D6" FontSize="12" Grid.Row="2"/>
+ </Grid>
+</Border>

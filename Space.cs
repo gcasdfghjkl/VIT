@@ -1,0 +1,242 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Reflection;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+namespace LocalWatch
+{
+    class Star
+    {
+        public int Id;
+        public string Name,Region,Faction,Tint;
+        public int FactionId;
+        public double X,Y,Security;
+        public double SpaceX,SpaceY,SpaceZ;
+        public double DotX,DotY;
+        public bool HasDot;
+        public double LightYears(Star other)
+        {
+            double dx=SpaceX-other.SpaceX,dy=SpaceY-other.SpaceY,dz=SpaceZ-other.SpaceZ;
+            return Math.Sqrt(dx*dx+dy*dy+dz*dz)/946073047258.08d;
+        }
+        public bool Plotted;
+        public int[] Gates;
+        public string Sec {get{return (Security>0 && Security<0.05?0.1:Security).ToString("0.0",CultureInfo.InvariantCulture);}}
+    }
+    class Universe
+    {
+        public readonly Dictionary<int,Star> Stars=new Dictionary<int,Star>();
+        public readonly Dictionary<string,Star> Index=new Dictionary<string,Star>(StringComparer.OrdinalIgnoreCase);
+        public Universe()
+        {
+            using(var f=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("Universe.tsv")))
+            {
+                string line;
+                while((line=f.ReadLine())!=null)
+                {
+                    string[] p=line.Split('\t');
+                    var star=new Star{Id=int.Parse(p[0]),Name=p[1],Region=p[3],Plotted=p[4]!="" && p[5]!="",
+                        Security=int.Parse(p[6])/1000.0,Gates=p[7].Split(new[]{','},StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray()};
+                    if(star.Plotted){star.X=int.Parse(p[4])/10000.0;star.Y=-int.Parse(p[5])/10000.0;}
+                    star.SpaceX=long.Parse(p[8]);star.SpaceY=long.Parse(p[9]);star.SpaceZ=long.Parse(p[10]);
+                    star.FactionId=int.Parse(p[11]);star.Faction=p[12];
+                    Stars[star.Id]=star;
+                    if(p[2]!="")Index[p[2]]=star;
+                    Index[star.Name]=star;
+                }
+            }
+            ColorSystems();
+            using(var f=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("Dotlan.tsv"))){
+                string line;
+                while((line=f.ReadLine())!=null){
+                    var p=line.Split('\t');Star s;
+                    if(!Stars.TryGetValue(int.Parse(p[0]),out s))continue;
+                    s.DotX=double.Parse(p[1],CultureInfo.InvariantCulture);
+                    s.DotY=double.Parse(p[2],CultureInfo.InvariantCulture);s.HasDot=true;
+                }
+            }
+        }
+        void ColorSystems()
+        {
+            var empire=new Dictionary<int,string>{
+                {500001,"#65B3FF"},{500002,"#DF886A"},{500003,"#D8B367"},{500004,"#5FD49E"},
+                {500005,"#98BCAD"},{500006,"#DDEAF9"},{500007,"#DFAD80"},{500008,"#B29478"},
+                {500009,"#8FC8CD"},{500010,"#C7AC82"},{500011,"#D58F68"},{500012,"#EB7485"},
+                {500013,"#99D3EB"},{500014,"#D6CB6D"},{500015,"#BB9673"},{500016,"#EBD8DA"},
+                {500017,"#9EA1DE"},{500018,"#7DADD6"},{500019,"#88BE80"},{500020,"#8ACBAA"},
+                {500026,"#DB706C"},{500027,"#649DEC"},{500029,"#B4A2CD"}};
+            // Give neighbouring null-sec regions contrasting hues, independent of map projection.
+            string[] colors={"#79B0F2","#A799F6","#66C8C4","#C6AAD6","#A1C982","#67C9EF","#D099B6","#83A3C0","#9FD7AA","#CFAC93","#B3C9ED","#94D5D9"};
+            var painted=new Dictionary<string,string>();
+            foreach(var region in Stars.Values.Where(s=>s.Plotted && s.FactionId==0).GroupBy(s=>s.Region).OrderBy(g=>g.Key,StringComparer.Ordinal)){
+                var adjacent=new HashSet<string>();
+                foreach(var n in region)foreach(int id in n.Gates){
+                    Star other;string used;
+                    if(Stars.TryGetValue(id,out other)&&painted.TryGetValue(other.Region,out used))adjacent.Add(used);
+                }
+                int offset=painted.Count%colors.Length;
+                painted[region.Key]=Enumerable.Range(0,colors.Length).Select(i=>colors[(i+offset)%colors.Length]).FirstOrDefault(c=>!adjacent.Contains(c))??colors[offset];
+            }
+            foreach(var star in Stars.Values){
+                string color;
+                if(!empire.TryGetValue(star.FactionId,out color)&&!painted.TryGetValue(star.Region,out color))color="#95AABA";
+                star.Tint=color;
+            }
+        }
+        public Star Find(string name)
+        {
+            Star s;Index.TryGetValue((name??"").Trim().TrimEnd('*').Trim(),out s);return s;
+        }
+        public Dictionary<int,int> Distances(Star start)
+        {
+            var dist=new Dictionary<int,int>();
+            if(start==null)return dist;
+            var q=new Queue<int>();q.Enqueue(start.Id);dist[start.Id]=0;
+            while(q.Count>0){
+                int id=q.Dequeue();
+                foreach(int target in Stars[id].Gates)
+                    if(!dist.ContainsKey(target) && Stars.ContainsKey(target)){
+                        dist[target]=dist[id]+1;q.Enqueue(target);
+                    }
+            }
+            return dist;
+        }
+    }
+
+    class Battle
+    {
+        public long Id,Seq,ShipId,AllianceId;
+        public string Alliance {get;set;}
+        public DateTime Time;
+        public int SystemId,Attackers;
+        public double Value;
+        public bool Npc;
+        public string Ship {get;set;}
+        public string Link {get{return "https://zkillboard.com/kill/"+Id+"/";}}
+        public string Amount {get{
+            return Value>=1e9?(Value/1e9).ToString("0.00")+" B":Value>=1e6?(Value/1e6).ToString("0.0")+" M":
+                Value>=1000?(Value/1000).ToString("0")+" K":Value.ToString("0");
+        }}
+        internal static Battle Parse(string json)
+        {
+            var raw=Feed.Json(json);
+            var esi=(Dictionary<string,object>)raw["esi"];
+            var zkb=(Dictionary<string,object>)raw["zkb"];
+            var victim=(Dictionary<string,object>)esi["victim"];
+            var k=new Battle{Id=Convert.ToInt64(raw["killmail_id"]),Seq=Convert.ToInt64(raw["sequence_id"]),
+                SystemId=Convert.ToInt32(esi["solar_system_id"]),ShipId=Convert.ToInt64(victim["ship_type_id"]),AllianceId=victim.ContainsKey("alliance_id")?Convert.ToInt64(victim["alliance_id"]):0,
+                Time=DateTime.Parse((string)esi["killmail_time"],CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal),
+                Value=zkb.ContainsKey("totalValue")?Convert.ToDouble(zkb["totalValue"]):0,
+                Attackers=zkb.ContainsKey("attackerCount")?Convert.ToInt32(zkb["attackerCount"]):0,
+                Npc=zkb.ContainsKey("npc") && Convert.ToBoolean(zkb["npc"])};
+            if(k.Id<=0 || k.SystemId<=0)throw new InvalidDataException();
+            return k;
+        }
+    }
+
+    // Single sequential reader per user. Persist the next file, including after a clean stop.
+    class Feed
+    {
+        const string Root="https://r2z2.zkillboard.com/ephemeral/";
+        static readonly HttpClient client=new HttpClient(new HttpClientHandler{
+            AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate}){Timeout=TimeSpan.FromSeconds(14)};
+        static Feed(){ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;client.DefaultRequestHeaders.UserAgent.ParseAdd(Brand.Agent);}
+        internal static Dictionary<string,object> Json(string json)
+        {
+            return new JavaScriptSerializer{MaxJsonLength=16777216}.Deserialize<Dictionary<string,object>>(json);
+        }
+        public static async Task<Dictionary<long,string>> ShipNames(long[] ids,CancellationToken cancel)
+        {
+            var result=new Dictionary<long,string>();
+            using(var req=new HttpRequestMessage(HttpMethod.Post,"https://esi.evetech.net/universe/names"))
+            {
+                req.Headers.Add("X-Compatibility-Date","2025-09-30");
+                req.Content=new StringContent(new JavaScriptSerializer().Serialize(ids),Encoding.UTF8,"application/json");
+                using(var res=await client.SendAsync(req,cancel)){
+                    if(!res.IsSuccessStatusCode)return result;
+                    var rows=new JavaScriptSerializer().Deserialize<Dictionary<string,object>[]>(await res.Content.ReadAsStringAsync());
+                    foreach(var row in rows)result[Convert.ToInt64(row["id"])]=(string)row["name"];
+                }
+            }
+            return result;
+        }
+        public static int Backoff(int misses){return Math.Min(45,6*(1<<Math.Min(3,Math.Max(0,misses-1))));}
+        public static async Task Run(Action<Battle> publish,Action<string> status,CancellationToken cancel,string dir=null)
+        {
+            if(dir==null)dir=Path.GetDirectoryName(Settings.FilePath());
+            Directory.CreateDirectory(dir);
+            string file=Path.Combine(dir,"r2z2.position");
+            using(var handle=new FileStream(Path.Combine(dir,"r2z2.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))
+            {
+                long next=0,last=0,pointer=0,blocked=0;
+                if(File.Exists(file)){
+                    var parts=File.ReadAllText(file).Split(' ');
+                    if(parts.Length==4){long.TryParse(parts[0],out next);long.TryParse(parts[1],out last);long.TryParse(parts[2],out pointer);long.TryParse(parts[3],out blocked);}
+                }
+                Func<long> now=()=>DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                Action save=()=>File.WriteAllText(file,next+" "+last+" "+pointer+" "+blocked);
+                if(now()-last>300 && now()-pointer>=300)next=0;
+                int missed=0;
+                try{
+                    while(!cancel.IsCancellationRequested){
+                        try{
+                            if(blocked>now()){status("等待重试 · "+(blocked-now())+" 秒");await Task.Delay(1000,cancel);continue;}
+                            if(next==0){
+                                if(now()-pointer<300){blocked=pointer+300;continue;}
+                                pointer=now();save();
+                            }
+                            string key=next==0?"sequence":next.ToString();
+                            using(var res=await client.GetAsync(Root+key+".json",cancel)){
+                                if((int)res.StatusCode==429 || (int)res.StatusCode==403){
+                                    var retry=res.Headers.RetryAfter;
+                                    double delay=retry==null?300:retry.Delta.HasValue?retry.Delta.Value.TotalSeconds:
+                                        retry.Date.HasValue?(retry.Date.Value-DateTimeOffset.UtcNow).TotalSeconds:300;
+                                    blocked=now()+(long)Math.Ceiling(Math.Max(120,delay));save();continue;
+                                }
+                                if(res.StatusCode==HttpStatusCode.NotFound && next>0){
+                                    int wait=Backoff(++missed);status("等待新战报 · "+wait+" 秒");
+                                    if(now()-last>86400 && now()-pointer>300)next=0;
+                                    blocked=now()+wait+1;save();await Task.Delay(wait*1000,cancel);continue;
+                                }
+                                res.EnsureSuccessStatusCode();
+                                string raw=await res.Content.ReadAsStringAsync();
+                                if(next==0){
+                                    next=Convert.ToInt64(Json(raw)["sequence"]);
+                                    if(next<1)throw new InvalidDataException();
+                                    last=now();save();
+                                }
+                                else{
+                                    Battle hit;
+                                    try{hit=Battle.Parse(raw);}
+                                    catch(Exception){
+                                        if(!raw.TrimStart().StartsWith("{") || !raw.Contains("killmail_id"))throw;
+                                        status("战报字段缺失 · 已跳过");next++;blocked=now()+1;continue;
+                                    }
+                                    if(hit.Seq!=next)throw new InvalidDataException();
+                                    next++;last=now();missed=0;
+                                    publish(hit);if(next%12==0)save();
+                                    status("已连接");
+                                }
+                            }
+                            await Task.Delay(130,cancel);
+                        }
+                        catch(Exception){
+                            if(cancel.IsCancellationRequested)break;
+                            int seconds=Backoff(++missed);status("连接异常 · "+seconds+" 秒后重试");
+                            blocked=now()+seconds;
+                        }
+                    }
+                } finally {save();}
+            }
+        }
+    }
+}
+

@@ -1,0 +1,248 @@
+using System;
+using System.Linq;
+using System.Globalization;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+
+namespace LocalWatch
+{
+    partial class StarChart
+    {
+        internal IntelFrame Intel=new IntelFrame();
+        int duration,lossSeconds;
+        internal List<Signal> Losses=new List<Signal>();
+        internal void SetKills(List<Signal> losses,int seconds)
+        {
+            lossSeconds=seconds;Losses=losses.OrderByDescending(b=>b.Time).ToList();if(hovered!=null)RefreshHover();InvalidateVisual();
+        }
+        internal void ExpireKills(DateTime now)
+        {
+            if(Losses.RemoveAll(x=>(now-x.Time).TotalSeconds>=lossSeconds)>0){if(hovered!=null)RefreshHover();InvalidateVisual();}
+        }
+        internal string HoverIntel(Star s)
+        {
+            var watch=Intel.Watches.FirstOrDefault(w=>w.Latest.At==s);
+            var item=Intel.Bubbles.FirstOrDefault(b=>b.At==s);
+            var loss=Losses.FirstOrDefault(b=>b.At==s);
+            return String.Join("   /   ",new[]{watch==null?"":watch.Detail,
+                item==null?"":item.Brief,loss==null?"":"zKB 损失 "+loss.Brief}.Where(t=>t!=""));
+        }
+        void Warning(DrawingContext d,Star a,Point p)
+        {
+            bool crowd=Intel.Crowds.Contains(a.Id),valuable=Intel.Valuable.Contains(a.Id);
+            if(crowd){
+                d.DrawEllipse(Ink("#A80B1937"),new Pen(Ink("#FF526E"),1.8),p,14,14);
+                d.DrawEllipse(Ink("#920D28"),new Pen(Ink("#EF4562"),2.6),p,10,10);
+            }
+            if(valuable){
+                var crown=new Pen(Ink("#FFE053"),2.4);
+                d.PushTransform(new RotateTransform(45,p.X,p.Y));
+                d.DrawRectangle(null,crown,new Rect(p.X-10,p.Y-10,20,20));d.Pop();
+                if(!crowd)d.DrawEllipse(Ink("#FFD640"),null,p,5,5);
+            }
+            if(Intel.Watches.Any(w=>w.Latest.At==a)){
+                var pulse=new DoubleAnimation(.45,1,TimeSpan.FromSeconds(.95)){AutoReverse=true,
+                    RepeatBehavior=RepeatBehavior.Forever,BeginTime=TimeSpan.FromSeconds(-(DateTime.UtcNow.TimeOfDay.TotalSeconds%1.9))};
+                d.PushOpacity(1,pulse.CreateClock());
+                d.DrawEllipse(null,new Pen(Ink("#FF85DB"),2.7),p,17,17);
+                d.Pop();
+                d.DrawEllipse(Ink("#FF85DB"),null,new Point(p.X,p.Y-17),3.3,3.3);
+                return;
+            }
+            if(crowd || valuable)return;
+            double energy;if(!Intel.Strength.TryGetValue(a.Id,out energy))return;
+            d.PushOpacity(.16+.84*energy);
+            var warning=new Pen(Ink("#FFAA79"),1.3+energy);
+            d.PushTransform(new RotateTransform(45,p.X,p.Y));
+            d.DrawRectangle(null,warning,new Rect(p.X-10,p.Y-10,20,20));d.Pop();
+            d.DrawEllipse(Ink("#FF935E"),null,p,4.5,4.5);
+            d.Pop();
+        }
+        readonly Typeface uiFont=new Typeface("Microsoft YaHei UI");
+        internal void SetIntel(IntelFrame next,int seconds)
+        {
+            bool refresh=next.Watches.Count>0 || next.Strength.Count>0 || !Intel.Watches.Select(w=>w.Latest).SequenceEqual(next.Watches.Select(w=>w.Latest)) || duration!=seconds || !next.Risk.SetEquals(Risk) || !Intel.Bubbles.SequenceEqual(next.Bubbles)
+                || !Intel.Tracks.SelectMany(t=>t.Stops).SequenceEqual(next.Tracks.SelectMany(t=>t.Stops));
+            Intel=next;Risk=next.Risk;duration=seconds;
+            if(refresh && hovered!=null)RefreshHover();
+            if(refresh || next.Bubbles.Any(b=>(b.Kind=="安全"?Math.Min(seconds,12):seconds)-(DateTime.UtcNow-b.Time).TotalSeconds<5))InvalidateVisual();
+        }
+        bool OnMap(Star a)
+        {
+            return a!=null && a.Plotted && (cluster==null || layout.ContainsKey(a.Id)) && Inside(P(a));
+        }
+        FormattedText Note(string value,string color,double size,double width)
+        {
+            return new FormattedText(value,CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,uiFont,size,Ink(color),VisualTreeHelper.GetDpi(this).PixelsPerDip)
+                {MaxTextWidth=width,MaxLineCount=1,Trimming=TextTrimming.CharacterEllipsis};
+        }
+        void Trail(DrawingContext d,Trace track,DateTime now)
+        {
+            var steps=track.Stops;
+            double energy;
+            if(!Intel.Strength.TryGetValue(steps.Last().At.Id,out energy))energy=1;
+            d.PushOpacity(.16+.84*energy);
+            var arrow=new Pen(Ink("#FFDF86"),2.1);
+            for(int i=1;i<steps.Count;i++){
+                if(!OnMap(steps[i-1].At)||!OnMap(steps[i].At))continue;
+                Point start=P(steps[i-1].At),end=P(steps[i].At);
+                Vector unit=end-start;
+                if(unit.Length<24)continue;
+                unit.Normalize();
+                var normal=new Vector(-unit.Y,unit.X);
+                start+=unit*8;end-=unit*11;
+                d.PushOpacity(i==steps.Count-1?1:.62);
+                d.DrawLine(new Pen(Ink("#804E291E"),6),start,end);
+                var tail=new LinearGradientBrush(Color.FromArgb(12,255,170,48),Color.FromRgb(255,197,91),start,end){MappingMode=BrushMappingMode.Absolute};
+                d.DrawLine(new Pen(tail,2.8),start,end);
+                d.DrawLine(arrow,end,end-unit*7+normal*4);
+                d.DrawLine(arrow,end,end-unit*7-normal*4);
+                if(i==steps.Count-1){
+                    double age=Math.Max(0,(now-steps.Last().Time).TotalSeconds);
+                    var move=new PointAnimation(start,end,new Duration(TimeSpan.FromSeconds(1.65))){
+                        RepeatBehavior=RepeatBehavior.Forever,BeginTime=TimeSpan.FromSeconds(-(age%1.65))};
+                    var motion=move.CreateClock();
+                    d.DrawEllipse(Ink("#66FFB956"),null,start,motion,8,null,8,null);
+                    d.DrawEllipse(Ink("#FFF4C3"),null,start,motion,3.7,null,3.7,null);
+                }
+                d.Pop();
+            }
+            d.Pop();
+        }
+        Rect ChooseBox(Point p,double width,double height,List<Rect> taken,List<Point> points)
+        {
+            Rect best=Rect.Empty;
+            double score=double.MaxValue;
+            var offsets=Projecting?new[]{-width/2,14,-width-14,-width*.8,-width*.2,95,-width-95}:new[]{-width/2,14,-width-14};
+            foreach(double gap in Projecting?new[]{25.0,65.0,110.0,165.0,225.0,ActualHeight}:new[]{24.0,65.0,108.0}){
+                foreach(double dx in offsets){
+                    foreach(double dy in new[]{-height-gap,gap}){
+                        double x=Math.Min(ActualWidth-width-6,Math.Max(6,p.X+dx));
+                        double y=Math.Min(ActualHeight-height-6,Math.Max(6,p.Y+dy));
+                        var rect=new Rect(x,y,width,height);
+                        var padded=rect;padded.Inflate(7,7);
+                        if(padded.Contains(p) || taken.Any(q=>q.IntersectsWith(padded)))continue;
+                        double cost=Math.Abs(p.X-(x+width/2))*.11+(dy>0?15:0);
+                        if(!Projecting)cost+=gap;
+                        if(Projecting){
+                            // A leader ends at the nearest edge. Avoid crossing earlier cards.
+                            var edge=new Point(Math.Max(x,Math.Min(p.X,rect.Right)),Math.Max(y,Math.Min(p.Y,rect.Bottom)));
+                            var v=edge-p;
+                            double distance=v.Length;
+                            cost+=distance+Math.Max(0,distance-170)*3;
+                            if(cost>=score)continue;
+                            foreach(var card in taken){
+                                if(card.Contains(p))continue;
+                                if(card.Contains(p+v*.33)||card.Contains(p+v*.66))cost+=100;
+                            }
+                        }
+                        foreach(var point in points){
+                            if(padded.Contains(point))cost+=Projecting?55:38;
+                            if(cost>=score)break;
+                        }
+                        if(cost<score){score=cost;best=rect;}
+                    }
+                }
+            }
+            return best;
+        }
+        readonly Dictionary<string,DateTime> dismissed=new Dictionary<string,DateTime>();
+        internal readonly List<Tuple<Rect,string>> CloseButtons=new List<Tuple<Rect,string>>();
+        string pressedClose;
+        internal string CloseAt(Point point)
+        {
+            foreach(var button in CloseButtons)if(button.Item1.Contains(point))return button.Item2;
+            return null;
+        }
+        internal void DismissBubble(string key)
+        {
+            if(String.IsNullOrEmpty(key))return;
+            dismissed[key]=DateTime.UtcNow.AddHours(1);
+            InvalidateVisual();
+        }
+        bool VisibleBubble(Signal report)
+        {
+            return OnMap(report.At) && (dismissed.Count==0 || !dismissed.ContainsKey(report.BubbleKey));
+        }
+        void DrawIntel(DrawingContext d)
+        {
+            if(ActualWidth<260 || ActualHeight<126)return;
+            var now=DateTime.UtcNow;
+            if(dismissed.Count!=0)foreach(var expired in dismissed.Where(p=>p.Value<=now).Select(p=>p.Key).ToArray())dismissed.Remove(expired);
+            var watches=Intel.Watches.Where(w=>VisibleBubble(w.Latest)).GroupBy(w=>w.Latest.At).Select(g=>g.First()).ToList();
+            var shown=watches.Select(w=>w.Latest).Take(3).Concat(Intel.Bubbles.Where(b=>VisibleBubble(b)&&!watches.Any(w=>w.Latest==b)).OrderByDescending(b=>b.Crowd?2:b.HighValue?1:0))
+                .Take(6).Concat(Losses.Where(VisibleBubble).Take(3)).ToList();
+            var tracks=Intel.Tracks.Where(t=>OnMap(t.Stops.Last().At)).Take(6).ToList();
+            foreach(var track in tracks)Trail(d,track,now);
+            if(shown.Count==0 || (Projecting&&!ShowBubbles))return;
+            var taken=new List<Rect>();
+            var points=(cluster??InBox(x,y,ActualWidth/(2*zoom),ActualHeight/(2*zoom))).Select(P).Where(p=>Inside(p)).ToList();
+            foreach(var a in Local.Keys.Select(id=>map.Stars[id]).Concat(new[]{Home,Selected}).Where(OnMap)){
+                var anchor=P(a);
+                taken.Add(new Rect(anchor.X-30,anchor.Y-19,60,49));
+            }
+            if(Projecting){
+                foreach(var star in new[]{Rally}.Concat(Risk.Select(id=>map.Stars[id])).Where(OnMap).Distinct()){
+                    var a=P(star);taken.Add(new Rect(a.X-22,a.Y-12,44,38));
+                }
+            }
+            foreach(var track in tracks)foreach(var step in track.Stops.Where(e=>OnMap(e.At))){
+                var dot=P(step.At);taken.Add(new Rect(dot.X-16,dot.Y-14,32,35));
+            }
+            foreach(var item in shown){
+                var watch=watches.FirstOrDefault(w=>w.Latest==item);
+                bool focus=watch!=null,loss=item.Kind=="击毁",clear=item.Kind=="安全";
+                double age=Math.Max(0,(now-item.Time).TotalSeconds);
+                double left=focus?(watch.Until-now).TotalSeconds:(loss?lossSeconds:clear?Math.Min(duration,12):duration)-age;
+                if(left<=0)continue;
+                var p=P(item.At);
+                var track=tracks.FirstOrDefault(t=>t.Stops.Last().At==item.At && item.Targets.Contains(t.Target,StringComparer.OrdinalIgnoreCase));
+                bool crowd=!loss&&!clear&&item.Crowd,valuable=!loss&&!clear&&item.HighValue;
+                string accent=crowd?"#FFE2E7":valuable?"#FFDE62":focus?"#FFB4EC":loss?"#FFB8A0":clear?"#6AE6C5":track!=null?"#FFD16F":"#FF9486";
+                string border=crowd?"#E33652":valuable?"#E9B532":focus?"#E475CA":loss?"#C06651":clear?"#3CA58F":track!=null?"#CD9341":"#CF6859";
+                string title=item.Place+"    "+(crowd?"大量敌对 "+item.Quantity:focus?watch.Level:valuable?"高价值舰型":loss?"zKB 损失":clear?"已报安全":track!=null?"连续报点":"危险报告");
+                string hull=item.Hull;
+                if(focus && hull=="")hull=watch.Evidence.Hull;
+                string[] pilots=loss||clear?new string[0]:item.Targets;
+                string row=loss?item.Brief:focus?(hull==""&&watch.Manual?"手标 · "+watch.Name:hull==""?watch.Evidence.WatchReason:hull):
+                    pilots.Length==0?item.Brief:String.Join(" · ",new[]{item.Quantity==""?"":item.Quantity+" 人",hull}.Where(v=>v!=""));
+                if(pilots.Length>0 && !focus){
+                    var tags=item.Brief.Split(new[]{" · "},StringSplitOptions.RemoveEmptyEntries)
+                        .Where(t=>t!=hull&&!t.EndsWith(" 人")&&!pilots.Any(n=>t.IndexOf(n,StringComparison.OrdinalIgnoreCase)>=0));
+                    row=String.Join(" · ",new[]{row,String.Join(" · ",tags)}.Where(v=>v!=""));
+                }
+                string detail=focus?(watch.Name==""?"星系线索":(item.Targets.Length>1?watch.Name+" · ":"")+watch.Verification)+"   ·   "+(int)Math.Ceiling(left)+"s":
+                    track!=null?String.Join(" → ",track.Stops.Select(s=>s.At.Name)):"";
+                double width=Math.Min(ActualWidth-15,clear?188:crowd?256:focus||track!=null||pilots.Length>0?243:loss?214:222);
+                double height=clear?32:33+20*(pilots.Length+(row!=""?1:0)+(detail!=""?1:0));
+                Rect box=ChooseBox(p,width,height,taken,points);
+                if(box.IsEmpty)continue;
+                taken.Add(box);
+                var edge=new Point(Math.Min(box.Right-12,Math.Max(box.Left+12,p.X)),p.Y<box.Top?box.Top:box.Bottom);
+                if(p.Y>=box.Top && p.Y<=box.Bottom)edge=new Point(p.X<box.Left?box.Left:box.Right,Math.Min(box.Bottom-8,Math.Max(box.Top+8,p.Y)));
+                var line=new Pen(Ink(border),1.4);
+                Vector dir=edge-p;dir.Normalize();
+                d.PushOpacity(Math.Min(1,left/4));
+                d.DrawLine(line,p+dir*12,edge);
+                d.DrawRoundedRectangle(Ink("#85040C13"),null,new Rect(box.X+2,box.Y+3,width,height),8,8);
+                d.DrawRoundedRectangle(Ink(crowd?"#FB750E24":valuable?"#FB342A13":focus?"#FB321B39":loss?"#F9211823":clear?"#F60D3032":track!=null?"#FA282221":"#FA2C1F29"),line,box,7,7);
+                d.DrawText(Note(title,accent,13,width-77),new Point(box.X+10,box.Y+6));
+                d.DrawText(Note(item.ShortTime,"#C1C6CD",11,40),new Point(box.Right-63,box.Y+8));
+                var close=new Rect(box.Right-25,box.Top+1,24,24);
+                CloseButtons.Add(Tuple.Create(close,item.BubbleKey));
+                var cross=new Pen(Ink(accent),1.6);
+                d.DrawLine(cross,new Point(close.X+8,close.Y+9),new Point(close.X+16,close.Y+17));
+                d.DrawLine(cross,new Point(close.X+16,close.Y+9),new Point(close.X+8,close.Y+17));
+                if(!clear){
+                    double top=box.Y+27;
+                    foreach(string name in pilots){DrawPilot(d,name,new Point(box.X+10,top),width-20);top+=20;}
+                    if(row!=""){d.DrawText(Note(row,valuable?"#FFDF6A":"#F6F2E9",13,width-20),new Point(box.X+10,top));top+=20;}
+                    if(detail!="")d.DrawText(Note(detail,accent,11.5,width-20),new Point(box.X+10,top));
+                }
+                d.Pop();
+            }
+        }
+    }
+}

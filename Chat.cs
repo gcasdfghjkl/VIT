@@ -1,0 +1,167 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace LocalWatch
+{
+    class Signal
+    {
+        public Star At;
+        public DateTime Time;
+        public string Pilot,Text;
+        public string Channel="",Tags="",Summary="",Hull="",Quantity="",WatchReason="";
+        public string[] Targets=new string[0];
+        public bool Local,Inferred,HighValue;
+        public string KillKey;
+        public string BubbleKey {get{return KillKey??String.Join("\u001f",Kind,Channel,Pilot,At==null?"":At.Id.ToString(),Time.Ticks.ToString(),Text);}}
+        public bool Crowd {get{int n;return int.TryParse(Quantity.Trim('+'),out n)&&n>=10;}}
+        public string Explanation {get{return Channel+"  ·  "+DisplayTime.Both(Time)+"\n"+(Summary==""?Kind:Summary)+(Inferred?"  ·  星系根据同一人上一条报告推断":"")+"\n"+Detail;}}
+        public string Brief {get{return Summary==""?Detail:Summary;}}
+        public string Kind {get;set;}
+        public string ShortTime {get{return DisplayTime.Convert(Time).ToString("HH:mm");}}
+        public string Clock {get{var t=DisplayTime.Convert(Time);return t.ToString(t.Date==DisplayTime.Convert(DateTime.UtcNow).Date?"HH:mm:ss":"MM/dd HH:mm");}}
+        public string Place {get{return At==null?"—":At.Name+(Inferred?" *":"");}}
+        public string Detail {get{return Pilot+"  ·  "+Text;}}
+        public string Tint {get{return Kind=="危险" && Crowd?"#FF697F":Kind=="危险" && HighValue?"#FFDA67":WatchReason!="" && Kind=="危险"?"#F098E8":Kind=="移动"?"#6BE8C5":Kind=="危险"?"#FF9178":Kind=="安全"?"#76C3FD":"#ABBED7";}}
+    }
+
+    // Chat logs contain channel transitions and messages, not a membership roster.
+    class LogBook
+    {
+        static readonly Regex filePattern=new Regex(@"^(?<channel>.+)_(?<day>\d{8})_(?<time>\d{6})(?:_(?<id>\d+))?\.txt$",RegexOptions.IgnoreCase);
+        static readonly Regex message=new Regex(@"^\s*\[\s*(?<date>\d{4}\.\d\d\.\d\d \d\d:\d\d:\d\d)\s*\]\s*(?<who>[^>]+?)\s*>\s*(?<text>.*)$");
+        static readonly Regex moved=new Regex(@"^(?:Channel changed to Local|频道更换为本地|频道已更改为本地|频道更改为本地)\s*[:：]\s*(.+)$",RegexOptions.IgnoreCase);
+        string[] keywords=new string[0];
+        string cachedWords="",cachedPath,cachedChannels;
+        DateTime directoryTime,scanAfter;
+        readonly Universe map;
+        readonly Dictionary<string,Session> sessions=new Dictionary<string,Session>(StringComparer.OrdinalIgnoreCase);
+        public List<Signal> Events=new List<Signal>();
+        public List<Signal> Intel=new List<Signal>();
+        public List<Signal> Positions=new List<Signal>();
+        public string Status="";
+        public static string DefaultPath {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"EVE","logs","Chatlogs");}}
+        class Session
+        {
+            public long Offset;
+            public string Actor="";
+            public Encoding Encoding;
+            public Signal Position;
+            public List<Signal> Entries=new List<Signal>();
+        }
+        public LogBook(Universe u){map=u;}
+        internal Signal Parse(string line,string actor,Star current,bool local)
+        {
+            var m=message.Match(line.TrimStart('\uFEFF',' ','\t'));
+            DateTime time;
+            if(!m.Success || !DateTime.TryParseExact(m.Groups["date"].Value,"yyyy.MM.dd HH:mm:ss",CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out time))return null;
+            var who=m.Groups["who"].Value.Trim();
+            string body=m.Groups["text"].Value.Trim();
+            if(body.Length>700)body=body.Substring(0,700);
+            var move=moved.Match(body);
+            if(local && move.Success && (who=="EVE System" || who=="EVE系统" || who=="EVE 系统")){
+                string place=move.Groups[1].Value.Trim().TrimEnd('*').Trim();
+                return new Signal{Kind="移动",Local=true,Time=time,Pilot=actor,At=map.Find(place),Text="进入 "+place};
+            }
+            if(body.Length==0)return null;
+            var entry=new Signal{Time=time,Pilot=who,Text=body,Local=local};
+            ChannelIntel.Analyze(map,entry,local,current,keywords);
+            return entry;
+        }
+        static Encoding Detect(FileStream stream)
+        {
+            var head=new byte[8];stream.Read(head,0,head.Length);stream.Position=0;
+            if(head[0]==254 && head[1]==255)return Encoding.BigEndianUnicode;
+            if((head[0]==255 && head[1]==254) || head[1]==0)return Encoding.Unicode;
+            return Encoding.UTF8;
+        }
+        void Read(FileInfo f,bool local,string channel)
+        {
+            Session s;
+            using(var stream=new FileStream(f.FullName,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
+            {
+                if(!sessions.TryGetValue(f.FullName,out s) || stream.Length<s.Offset){
+                    if(stream.Length<20)return;
+                    s=new Session{Encoding=Detect(stream)};
+                    using(var header=new StreamReader(stream,s.Encoding,true,1024,true)){
+                        for(int i=0;i<16;i++){
+                            string line=header.ReadLine();
+                            if(line==null)break;
+                            var match=Regex.Match(line,@"^\s*(Listener|收听者|监听者)\s*[:：]\s*(.+)$",RegexOptions.IgnoreCase);
+                            if(match.Success){s.Actor=match.Groups[2].Value.Trim();break;}
+                        }
+                    }
+                    if(s.Actor=="")s.Actor="本地";
+                    sessions[f.FullName]=s;
+                }
+                if(s.Offset==stream.Length)return;
+                if(stream.Length-s.Offset>2097152){s.Offset=(stream.Length-2097152)&~1L;}
+                stream.Position=s.Offset;
+                int size=(int)Math.Min(2097152,stream.Length-s.Offset);
+                if(s.Encoding!=Encoding.UTF8)size&=~1;
+                byte[] buf=new byte[size];int count=stream.Read(buf,0,size);
+                // Keep partial records as bytes until the newline arrives, including split UTF-8.
+                int step=s.Encoding==Encoding.UTF8?1:2;
+                int complete=count-count%step;
+                while(complete>0 && buf[complete-step+(s.Encoding==Encoding.BigEndianUnicode?1:0)]!=10)complete-=step;
+                if(complete==0)return;
+                s.Offset+=complete;
+                foreach(var line in s.Encoding.GetString(buf,0,complete).Split('\n')){
+                    var entry=Parse(line,s.Actor,s.Position==null?null:s.Position.At,local);
+                    if(entry==null)continue;
+                    entry.Channel=channel;
+                    if(!local && (keywords.Length==0 || entry.Kind=="安全" || ChannelIntel.MatchAny(entry.Text,keywords)))ChannelIntel.Context(entry,s.Entries);
+                    if(entry.Kind=="移动")s.Position=entry;
+                    s.Entries.Add(entry);if(s.Entries.Count>800)s.Entries.RemoveRange(0,400);
+                }
+                if(s.Entries.Count>400)s.Entries.RemoveRange(0,s.Entries.Count-400);
+            }
+        }
+        static bool SameSize(string path,long offset)
+        {
+            try{return new FileInfo(path).Length==offset;}catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+        }
+        public void Update(string path,string extra,string words="")
+        {
+            if(cachedWords!=words || !String.Equals(cachedPath,path,StringComparison.OrdinalIgnoreCase) || cachedChannels!=extra){
+                sessions.Clear();keywords=ChannelIntel.Terms(words);cachedWords=words;cachedPath=path;cachedChannels=extra;
+            }
+            var keys=ChannelIntel.Terms(extra);
+            var dir=new DirectoryInfo(path);
+            if(!dir.Exists){Status="未找到日志目录";Positions=new List<Signal>();Events=new List<Signal>();Intel=new List<Signal>();sessions.Clear();return;}
+            // Check byte lengths between directory scans. New channels or a rotated log force rediscovery.
+            if(sessions.Count>0 && DateTime.UtcNow<scanAfter && directoryTime==dir.LastWriteTimeUtc &&
+                sessions.All(p=>SameSize(p.Key,p.Value.Offset)))return;
+            directoryTime=dir.LastWriteTimeUtc;scanAfter=DateTime.UtcNow.AddSeconds(4);
+            var files=dir.EnumerateFiles("*.txt").Select(f=>new{File=f,Match=filePattern.Match(f.Name)})
+                .Where(x=>x.Match.Success).Select(x=>new{File=x.File,Channel=x.Match.Groups["channel"].Value})
+                .Select(x=>new{File=x.File,Channel=x.Channel,Local=x.Channel=="本地" || x.Channel.Equals("Local",StringComparison.OrdinalIgnoreCase)})
+                .Where(x=>x.Local || ChannelIntel.MatchAny(x.Channel,keys))
+                .GroupBy(x=>x.Channel,StringComparer.OrdinalIgnoreCase)
+                .SelectMany(g=>g.OrderByDescending(x=>x.File.LastWriteTimeUtc).Take(14).Select((x,i)=>new{Item=x,Rank=i}))
+                .OrderBy(x=>x.Rank).ThenByDescending(x=>x.Item.File.LastWriteTimeUtc).Take(40).Select(x=>x.Item).ToList();
+            var current=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int errors=0;
+            foreach(var pair in files){
+                try{Read(pair.File,pair.Local,pair.Channel);current.Add(pair.File.FullName);}
+                catch(IOException){errors++;}catch(UnauthorizedAccessException){errors++;}
+            }
+            foreach(string key in sessions.Keys.Where(k=>!current.Contains(k)).ToList())sessions.Remove(key);
+            Positions=sessions.Values.Where(s=>s.Position!=null).Select(s=>s.Position).OrderByDescending(e=>e.Time)
+                .GroupBy(e=>e.Pilot).Select(g=>g.First()).Take(12).ToList();
+            var events=sessions.Values.SelectMany(s=>s.Entries).OrderByDescending(e=>e.Time)
+                .GroupBy(e=>e.Channel+"|"+e.Time.Ticks+"|"+e.Pilot+"|"+e.Text+"|"+e.Place).Select(g=>g.First()).ToList();
+            Events=events.Take(150).ToList();
+            Intel=events.Where(e=>(keys.Length==0?e.Local:ChannelIntel.MatchAny(e.Channel,keys)) &&
+                (e.Kind=="危险"||e.Kind=="安全")).Take(400).ToList();
+            int matched=files.Where(f=>ChannelIntel.MatchAny(f.Channel,keys)).Select(f=>f.Channel).Distinct().Count();
+            Status=keys.Length>0?(matched==0?"未匹配情报频道":matched+" 个频道 · "+Intel.Count+" 条报告"):sessions.Count==0?"等待本地频道日志":Positions.Count+" 个角色 · 本地频道";
+            if(errors>0)Status+=" · "+errors+" 份读取失败";
+        }
+    }
+}

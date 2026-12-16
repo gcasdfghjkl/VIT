@@ -1,0 +1,574 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Media;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows.Forms;
+
+namespace LocalWatch
+{
+    public class Zone
+    {
+        public int Id, X, Y, Width, Height;
+        public Place Location;
+        public PopulationBox Population;
+        public bool NoPopulation,HasHeader;
+        public string Device = "";
+        public int NameStart = 18, Light = 133;
+        public string SelfHash = "";
+        public bool Enabled = true;
+        public Rectangle Bounds() { return new Rectangle(X,Y,Width,Height); }
+        public bool Configured() { return Width >= 42 && Width <= 1200 && Height >= 16 && Height <= 5000; }
+        public bool OnScreen()
+        {
+            return Configured() && Screen.AllScreens.Any(s => s.DeviceName == Device && s.Bounds.Contains(Bounds()));
+        }
+        public Zone Copy()
+        {
+            var copy=(Zone)MemberwiseClone();
+            if(Location!=null)copy.Location=Location.Copy();
+            if(Population!=null)copy.Population=new PopulationBox{X=Population.X,Y=Population.Y,Width=Population.Width,Height=Population.Height};
+            return copy;
+        }
+    }
+
+    public class Settings
+    {
+        public List<Zone> Zones = new List<Zone>();
+        public int Version = 3;
+        public const int DefaultVolume = 30;
+        public int NextId() { return Zones.Select(z=>z.Id).DefaultIfEmpty(0).Max()+1; }
+        public string ClientId="";
+        public string LogPath="",IntelChannel="",IntelWords="";
+        public int BubbleSeconds=75,RiskSeconds=150,WatchSeconds=600,PollMs=500;
+        public bool TrackReports=true;
+        public List<string> MarkedDroppers=new List<string>();
+        public string ChannelKeys=null;
+        public string EffectiveChannels(){return ChannelKeys??(String.IsNullOrWhiteSpace(IntelChannel)?"wc.Vale":IntelChannel);}
+        public bool RedOnly;
+        public bool AutoMonitor=true,LocalTime=true;
+        public bool UseBridges,Dotlan,RangeEnabled;
+        public int RangeLy=6;
+        public string Bridges="",Rally="",EsiBridges="";
+        public Place BridgePilot=new Place();
+        public long BridgeUpdated,FeedUpdated;
+        public string BridgeUrl="",FeedBridges="";
+        public int Sidebar=372,RosterHeight=253,FeedShare=50,LookupWidth=400;
+        public int Repeat = 15;
+        public bool ChannelSound=true,ShowHistory;
+        public int UrgentJumps=2,MediumJumps=4,SoundJumps=6;
+        public void ResetBands(){UrgentJumps=2;MediumJumps=4;SoundJumps=6;}
+        public int RangeTone(int jumps)
+        {
+            return jumps<0||jumps>SoundJumps?0:jumps<=UrgentJumps?3:jumps<=MediumJumps?2:1;
+        }
+        public void ClampRanges()
+        {
+            UrgentJumps=Math.Max(0,Math.Min(50,UrgentJumps));
+            MediumJumps=Math.Max(UrgentJumps,Math.Min(50,MediumJumps));
+            SoundJumps=Math.Max(MediumJumps,Math.Min(50,SoundJumps));
+        }
+        public int Volume = DefaultVolume;
+        public static string FilePath()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LocalWatch","settings.json");
+        }
+        public static Settings Load()
+        {
+            if (!File.Exists(FilePath())) return new Settings();
+            return Parse(File.ReadAllText(FilePath()));
+        }
+        public static Settings Parse(string json)
+        {
+            var codec = new System.Web.Script.Serialization.JavaScriptSerializer();
+            var fields=codec.Deserialize<Dictionary<string,object>>(json);
+            var s=codec.ConvertToType<Settings>(fields);
+            s.MarkedDroppers=(s.MarkedDroppers??new List<string>()).Where(n=>!String.IsNullOrWhiteSpace(n)&&n.Length<=37)
+                .Select(n=>n.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if(s.BridgePilot==null)s.BridgePilot=new Place();
+            if(s.Zones==null) throw new InvalidDataException();
+            if(!fields.ContainsKey("Version") || s.Version<2)
+            {
+                // Apply the quieter default once, including existing custom volumes.
+                if(fields.ContainsKey("Volume")) s.Volume=(int)Math.Round(s.Volume*DefaultVolume/65.0);
+                s.Version=2;
+            }
+            if(s.Version<3){
+                if(s.UrgentJumps==2&&s.MediumJumps==5&&s.SoundJumps==8)s.ResetBands();
+                s.Version=3;
+            }
+            if(s.RangeLy!=8)s.RangeLy=6;
+            s.Zones.RemoveAll(z=>z==null || !z.Configured() || String.IsNullOrWhiteSpace(z.Device));
+            var ids=new HashSet<int>();
+            int next=1;
+            foreach (Zone z in s.Zones)
+            {
+                if(z.Id<1 || z.Id==int.MaxValue || !ids.Add(z.Id))
+                {
+                    while(!ids.Add(next)) next++;
+                    z.Id=next++;
+                }
+                z.Light = Math.Max(65,Math.Min(235,z.Light));
+                z.NameStart = Math.Max(4,Math.Min(z.Width-22,z.NameStart));
+            }
+            s.BubbleSeconds=Math.Max(10,Math.Min(s.BubbleSeconds,600));
+            s.RiskSeconds=Math.Max(15,Math.Min(s.RiskSeconds,900));
+            s.WatchSeconds=Math.Max(30,Math.Min(s.WatchSeconds,3600));
+            s.PollMs=Math.Max(250,Math.Min(s.PollMs,3000));
+            s.ClampRanges();
+            s.Repeat = Math.Max(0, Math.Min(120,s.Repeat));
+            s.Volume = Math.Max(1,Math.Min(100,s.Volume));
+            return s;
+        }
+        public void Save()
+        {
+            string path = FilePath();
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string tmp = path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            File.WriteAllText(tmp,new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(this));
+            if (File.Exists(path)) File.Replace(tmp,path,null);
+            else File.Move(tmp,path);
+        }
+    }
+
+    enum Relation { Friendly, Self, Unknown, Yellow, Orange, Red }
+    class PilotLine
+    {
+        public int Top, Bottom;
+        public Relation Kind;
+        public string Signature;
+        public bool Threat(bool redOnly)
+        {
+            return Kind == Relation.Red || Kind == Relation.Orange || (!redOnly && (Kind == Relation.Unknown || Kind == Relation.Yellow));
+        }
+    }
+
+    class Reading
+    {
+        public Rectangle CountBox;
+        public bool HeaderInk;
+        public string CountKey="";
+        public int? Population;
+        public List<PilotLine> Rows = new List<PilotLine>();
+        public int Count(bool redOnly) { return Rows.Count(r=>r.Threat(redOnly)); }
+        public int SelfCount {get{return Rows.Count(r=>r.Kind==Relation.Self);}}
+        public int Reds { get { return Rows.Count(r=>r.Kind==Relation.Red); } }
+        public int Yellows { get { return Rows.Count(r=>r.Kind==Relation.Yellow); } }
+        public int Oranges { get { return Rows.Count(r=>r.Kind==Relation.Orange); } }
+        public int Level(bool redOnly)
+        {
+            if(Reds>0)return 3;
+            if(Oranges>0)return 2;
+            return Count(redOnly)>0?1:0;
+        }
+        public string Description()
+        {
+            if (Rows.Count==0) return "未识别到名字行，请检查选区";
+            return (Population.HasValue?"本地 "+Population+"  ":"")+String.Format("可见 {0}  本人 {1}  白 {2}  黄 {5}  橙 {3}  红 {4}",
+                Rows.Count,SelfCount,Count(false)-Reds-Oranges-Yellows,Oranges,Reds,Yellows);
+        }
+    }
+
+    static class Reader
+    {
+        public static Bitmap Capture(Zone z)
+        {
+            if (!z.OnScreen()) throw new InvalidOperationException("显示器或布局已变，请重新框选");
+            var bmp = new Bitmap(z.Width,z.Height,PixelFormat.Format32bppRgb);
+            try
+            {
+                using(var g=Graphics.FromImage(bmp))
+                    g.CopyFromScreen(z.X,z.Y,0,0,bmp.Size,CopyPixelOperation.SourceCopy);
+                return bmp;
+            }
+            catch { bmp.Dispose(); throw; }
+        }
+
+        // In compact mode the name and the standing tag occupy different columns.
+        // Group horizontal strokes into text lines, then inspect only the tag beside each line.
+        public static Reading Scan(Bitmap bmp,Zone z)
+        {
+            int w=bmp.Width,h=bmp.Height,start=Math.Max(4,Math.Min(w-22,z.NameStart));
+            var data=bmp.LockBits(new Rectangle(0,0,w,h),ImageLockMode.ReadOnly,PixelFormat.Format32bppRgb);
+            int[] rgb = new int[w*h];
+            try { Marshal.Copy(data.Scan0,rgb,0,rgb.Length); }
+            finally { bmp.UnlockBits(data); }
+            bool[] ink=new bool[w*h];
+            bool[] strokes=new bool[h];
+            int end=Math.Min(w,start+310);
+            for(int y=0;y<h;y++)
+            {
+                int runs=0,n=0,first=end;
+                bool prev=false;
+                for(int x=start;x<end;x++)
+                {
+                    int p=rgb[y*w+x],r=(p>>16)&255,g=(p>>8)&255,b=p&255;
+                    bool bright=(r+g*2+b)/4>=z.Light && Math.Max(r,Math.Max(g,b))-Math.Min(r,Math.Min(g,b))<=76;
+                    ink[y*w+x]=bright;
+                    if (bright) { if(!prev)runs++; n++; if(first==end)first=x; }
+                    prev=bright;
+                }
+                strokes[y]=runs>=2 && n>=3 && first<=start+28 && n<(end-start)*0.88;
+            }
+            var result = new Reading();
+            result.CountBox=RosterCount.Locate(rgb,w,h,z);
+            result.CountKey=RosterCount.Key(rgb,w,result.CountBox);
+            if(z.Population!=null)result.HeaderInk=RosterCount.HasDigits(rgb,w,result.CountBox,z.Light);
+            for(int y=result.CountBox.Bottom;y<h;y++)
+            {
+                if(!strokes[y]) continue;
+                int t=y,b=y;
+                while(y+1<h && (strokes[y+1] || (y+2<h && strokes[y+2])))
+                {
+                    y++;
+                    if(strokes[y]) b=y;
+                }
+                int size=b-t+1;
+                if(size<4 || size>50) continue;
+                int total=0,maxX=0;
+                for(int j=t;j<=b;j++) for(int i=start;i<end;i++) if(ink[j*w+i]) { total++; maxX=Math.Max(i,maxX); }
+                if(total<18 || maxX<start+7) continue;
+                var line=new PilotLine{Top=t,Bottom=b};
+                // An empty tag column identifies this client's own pilot. A gray or white
+                // glyph still counts as neutral, even when it has no chromatic pixels.
+                int contrastRows=0,brightRun=0;
+                int good=0,bad=0, orange=0,yellow=0,yellowRows=0,goodRows=0,badRows=0;
+                for(int j=t;j<=b;j++)
+                {
+                    int fg=0,fb=0,fy=0,run=0,light=0,min=255,max=0;
+                    for(int x=0;x<start;x++)
+                    {
+                        int p=rgb[j*w+x],r=(p>>16)&255,g=(p>>8)&255,blue=p&255;
+                        int luma=(r+2*g+blue)/4;
+                        min=Math.Min(min,luma);max=Math.Max(max,luma);
+                        if(luma>=82){
+                            light++;run++;
+                            if(luma>=140)brightRun=Math.Max(brightRun,run);
+                        }else run=0;
+                        // Red/orange takes priority. Purple, blue, cyan and green are friendly.
+                        if(r>=114 && r-g>=32 && r-blue>=52 && g<=r*0.81)
+                        {
+                            fb++;
+                            if(g>=r*0.30 && g-blue>=34) orange++;
+                        }
+                        else if(r>=108 && g>=r*0.78 && g<=r*1.12 && Math.Min(r,g)-blue>=48)fy++;
+                        else if((blue>=95 && blue-r>=27 && blue-g>=14) ||
+                            (g>=86 && g-r>=28 && g>=blue-25) ||
+                            (blue>=117 && blue-g>=54 && r-g>=36 && blue>=r-10)) fg++;
+                    }
+                    if(light>=2 && max-min>=30)contrastRows++;
+                    if(fy>=2) { yellow+=fy;yellowRows++; }
+                    if(fg>=2) { good+=fg;goodRows++; }
+                    if(fb>=2) { bad+=fb;badRows++; }
+                }
+                int need=Math.Max(8,Math.Min(34,size*2));
+                if (bad>=need && badRows>=3) line.Kind=orange*2>bad?Relation.Orange:Relation.Red;
+                else if(yellow>=need && yellowRows>=3) line.Kind=Relation.Yellow;
+                else if(good>=need && goodRows>=3) line.Kind=Relation.Friendly;
+                else if(contrastRows>=2 || brightRun>=4)line.Kind=Relation.Unknown;
+                else line.Kind=Relation.Self;
+                if(line.Kind!=Relation.Friendly)
+                {
+                    // Only an exact match for the user-selected glyph mask may be ignored.
+                    byte[] bits=new byte[(size*(end-start)+7)/8];
+                    int k=0;
+                    for(int j=t;j<=b;j++) for(int i=start;i<end;i++,k++)
+                        if(ink[j*w+i]) bits[k/8]|=(byte)(1<<(k%8));
+                    using(var sha=SHA256.Create()) line.Signature=Convert.ToBase64String(sha.ComputeHash(bits));
+                    if(line.Kind==Relation.Unknown && line.Signature==z.SelfHash) line.Kind=Relation.Self;
+                }
+                result.Rows.Add(line);
+            }
+            return result;
+        }
+
+        public static void Annotate(Bitmap bmp,Reading reading,Zone z,bool redOnly)
+        {
+            using(var g=Graphics.FromImage(bmp))
+            {
+                using(var divider=new Pen(Color.FromArgb(185,85,224,255)))
+                    g.DrawLine(divider,z.NameStart-1,reading.CountBox.Bottom,z.NameStart-1,bmp.Height-1);
+                if(!reading.CountBox.IsEmpty){
+                    var box=reading.CountBox;
+                    using(var outline=new Pen(Color.FromArgb(69,225,212))){
+                        g.DrawRectangle(outline,Math.Max(0,box.Left-1),box.Top,box.Width,box.Height-1);
+                        g.DrawLine(outline,0,box.Bottom,bmp.Width-1,box.Bottom);
+                    }
+                }
+                foreach(var r in reading.Rows)
+                {
+                    Color c=r.Kind==Relation.Red?Color.FromArgb(255,87,107):
+                        r.Kind==Relation.Orange?Color.FromArgb(255,155,53):
+                        r.Kind==Relation.Yellow?Color.FromArgb(255,223,62):
+                        r.Kind==Relation.Unknown?(redOnly?Color.SlateGray:Color.FromArgb(226,234,247)):
+                        r.Kind==Relation.Self?Color.FromArgb(173,150,255):Color.FromArgb(63,223,184);
+                    using(var pen=new Pen(c))
+                    using(var brush=new SolidBrush(c))
+                    {
+                        g.DrawRectangle(pen,0,r.Top-1,bmp.Width-1,r.Bottom-r.Top+2);
+                        g.FillRectangle(brush,bmp.Width-5,r.Top,5,r.Bottom-r.Top+1);
+                    }
+                }
+            }
+        }
+    }
+
+    class Alarm
+    {
+        int previous,previousLevel;
+        long next;
+        public int Confirmed { get; private set; }
+        public int Level { get; private set; }
+        // A new level or count must be visible in two samples. A single missed frame
+        // cannot clear an active alert or re-arm its sound.
+        public bool Tick(int n,int level,long now,int repeatSeconds)
+        {
+            int stable=Math.Max(Math.Min(previous,n),Math.Min(Confirmed,Math.Max(previous,n)));
+            int severity=Math.Max(Math.Min(previousLevel,level),Math.Min(Level,Math.Max(previousLevel,level)));
+            previous=n;previousLevel=level;
+            bool fire=stable>0 && (stable>Confirmed || severity>Level ||
+                (n>0 && repeatSeconds>0 && now>=next));
+            Confirmed=stable;Level=severity;
+            if(fire) next=now+repeatSeconds*1000L;
+            return fire;
+        }
+    }
+
+    class Chime : IDisposable
+    {
+        SoundPlayer player;
+        const int rate=22050;
+        static int[] Pattern(int level,Cue cue)
+        {
+            int[] start=level==1?new[]{523,659}:level==2?new[]{784,784,988}:new[]{1175,1568,1175,1568};
+            if(cue==Cue.Suspected)return new[]{880,659,440,0,659};
+            if(cue==Cue.Confirmed)return new[]{880,659,440,0,988,1319,988};
+            if(cue==Cue.Details)return start.Concat(new[]{0,start.Last(),start.First(),start.Last()}).ToArray();
+            return start;
+        }
+        static int NoteLength(int level,Cue cue)
+        {
+            return rate/(cue==Cue.Suspected||cue==Cue.Confirmed?10:level==1?6:level==2?8:12);
+        }
+        public static int Duration(int level,Cue cue)
+        {
+            return Pattern(level,cue).Length*NoteLength(level,cue)*1000/rate;
+        }
+        public static byte[] Wave(int level,int volume,Cue cue=Cue.Initial)
+        {
+            var notes=Pattern(level,cue);
+            int length=NoteLength(level,cue),bytes=length*notes.Length*2;
+            using(var stream=new MemoryStream())
+            using(var bw=new BinaryWriter(stream))
+            {
+                bw.Write(Encoding.ASCII.GetBytes("RIFF"));bw.Write(36+bytes);bw.Write(Encoding.ASCII.GetBytes("WAVEfmt "));
+                bw.Write(16);bw.Write((short)1);bw.Write((short)1);bw.Write(rate);bw.Write(rate*2);
+                bw.Write((short)2);bw.Write((short)16);bw.Write(Encoding.ASCII.GetBytes("data"));bw.Write(bytes);
+                foreach(int f in notes)
+                    for(int i=0;i<length;i++)
+                    {
+                        double a=Math.Min(1,i/110.0)*Math.Min(1,(length-1-i)/740.0);
+                        double t=2*Math.PI*i*f/rate;
+                        bw.Write((short)(volume*225*a*(Math.Sin(t)+0.22*Math.Sin(t*2))));
+                    }
+                return stream.ToArray();
+            }
+        }
+        public void Play(int level,int volume,Cue cue=Cue.Initial)
+        {
+            Dispose();
+            player=new SoundPlayer(new MemoryStream(Wave(level,volume,cue)));
+            player.Load();
+            player.Play();
+        }
+        public void Dispose()
+        {
+            if(player==null) return;
+            player.Stop(); player.Stream.Dispose(); player.Dispose();player=null;
+        }
+    }
+
+    class SelectionBatch
+    {
+        public readonly List<Zone> Items=new List<Zone>();
+        readonly HashSet<Rectangle> existing;
+        public SelectionBatch(IEnumerable<Zone> saved)
+        {
+            existing=new HashSet<Rectangle>(saved.Select(z=>z.Bounds()));
+        }
+        public string Add(Rectangle bounds,string device,Rectangle screen,double scale)
+        {
+            var z=new Zone{X=bounds.X,Y=bounds.Y,Width=bounds.Width,Height=bounds.Height,Device=device,
+                NameStart=Math.Max(8,(int)Math.Round(17*scale))};
+            if(!screen.Contains(bounds))return "每个框请画在同一块屏幕内";
+            if(!z.Configured())return "宽度需为 42–1200 像素，高度需为 16–5000 像素";
+            if(existing.Contains(bounds) || Items.Any(item=>item.Bounds()==bounds))return "这个区域已经选过了";
+            Items.Add(z);
+            return "";
+        }
+        public void Undo() {if(Items.Count>0)Items.RemoveAt(Items.Count-1);}
+        public static Rectangle DeleteBox(Rectangle bounds)
+        {
+            int size=Math.Min(26,bounds.Height);
+            return new Rectangle(bounds.Right-size,bounds.Top,size,size);
+        }
+        public bool DeleteAt(Point screenPoint)
+        {
+            int i=Items.FindLastIndex(z=>DeleteBox(z.Bounds()).Contains(screenPoint));
+            if(i<0)return false;
+            Items.RemoveAt(i);
+            return true;
+        }
+    }
+
+    class Picker : Form
+    {
+        Point? from;
+        Rectangle selection;
+        readonly bool multiple;
+        readonly SelectionBatch batch;
+        string error="";
+        public List<Zone> Result {get;private set;}
+        // WM_SETCURSOR for the client area uses the actual Windows arrow, including
+        // the user's pointer theme and accessibility settings. Never change ShowCursor's count.
+        [DllImport("user32.dll")] static extern IntPtr SetCursor(IntPtr cursor);
+        protected override void WndProc(ref Message m)
+        {
+            if(m.Msg==0x20 && (m.LParam.ToInt64()&0xffff)==1)
+            {
+                SetCursor(Cursors.Arrow.Handle);
+                m.Result=new IntPtr(1);return;
+            }
+            base.WndProc(ref m);
+        }
+        public static Rectangle Normalize(Point a,Point b)
+        {
+            return Rectangle.FromLTRB(Math.Min(a.X,b.X),Math.Min(a.Y,b.Y),Math.Max(a.X,b.X),Math.Max(a.Y,b.Y));
+        }
+        void Finish()
+        {
+            if(from.HasValue || batch.Items.Count==0)return;
+            Result=batch.Items;Close();
+        }
+        void Undo()
+        {
+            if(from.HasValue) {from=null;Capture=false;selection=Rectangle.Empty;}
+            else batch.Undo();
+            error="";Invalidate();
+        }
+        Rectangle DoneBox(Rectangle screen)
+        {
+            var r=RectangleToClient(screen);
+            return new Rectangle(r.Right-193,r.Top+24,165,50);
+        }
+        public Picker(bool multi,IEnumerable<Zone> saved)
+        {
+            multiple=multi;batch=new SelectionBatch(saved);
+            FormBorderStyle=FormBorderStyle.None; StartPosition=FormStartPosition.Manual;
+            AutoScaleMode=AutoScaleMode.None; ShowInTaskbar=false; TopMost=true;
+            Bounds=SystemInformation.VirtualScreen;
+            BackColor=Color.FromArgb(2,10,18); Opacity=0.52; Cursor=Cursors.Arrow;
+            DoubleBuffered=true; KeyPreview=true;
+            Shown+=delegate {
+                var area=SystemInformation.VirtualScreen;
+                SetWindowPos(Handle,new IntPtr(-1),area.X,area.Y,area.Width,area.Height,0x0040);
+                Activate();Focus();SetCursor(Cursors.Arrow.Handle);
+            };
+            MouseEnter+=delegate{SetCursor(Cursors.Arrow.Handle);};
+            MouseDown+=(s,e)=>{
+                if(e.Button==MouseButtons.Right){if(multiple)Undo();else Close();return;}
+                if(e.Button!=MouseButtons.Left)return;
+                error="";from=Control.MousePosition;Capture=true;
+            };
+            MouseMove+=(s,e)=>{
+                if(from.HasValue)
+                {
+                    var dirty=selection;
+                    selection=Normalize(from.Value,Control.MousePosition);
+                    dirty=dirty.IsEmpty?selection:Rectangle.Union(dirty,selection);
+                    dirty.Inflate(96,38);Invalidate(RectangleToClient(dirty));
+                }
+            };
+            MouseUp+=(s,e)=>{
+                if(!from.HasValue || e.Button!=MouseButtons.Left)return;
+                var start=from.Value;
+                var bounds=Normalize(start,Control.MousePosition);
+                Capture=false;from=null;selection=Rectangle.Empty;
+                var screen=Screen.FromPoint(start);
+                if(multiple && batch.Items.Count>0 && bounds.Width<5 && bounds.Height<5 &&
+                    DoneBox(screen.Bounds).Contains(e.Location)) {Finish();return;}
+                if(multiple && bounds.Width<5 && bounds.Height<5 && batch.DeleteAt(start)){
+                    error="";Invalidate();return;
+                }
+                error=batch.Add(bounds,screen.DeviceName,screen.Bounds,ScaleAt(start));
+                if(!multiple && error=="") Finish();
+                else Invalidate();
+            };
+        }
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int w,int h,uint flags);
+        protected override bool ProcessCmdKey(ref Message msg,Keys key)
+        {
+            if(key==Keys.Escape){Close();return true;}
+            if(key==Keys.Back || key==Keys.Delete){Undo();return true;}
+            if(key==Keys.Enter){Finish();return true;}
+            return base.ProcessCmdKey(ref msg,key);
+        }
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Point point,uint flags);
+        [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor,int kind,out uint x,out uint y);
+        static double ScaleAt(Point start)
+        {
+            // A virtual-desktop overlay has only one window DPI. Use the drag's monitor instead.
+            uint x,y;
+            IntPtr h=MonitorFromPoint(start,2);
+            return h!=IntPtr.Zero && GetDpiForMonitor(h,0,out x,out y)==0 ? x/96.0 : 1;
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var g=e.Graphics;
+            using(var font=new Font("Microsoft YaHei UI",18,FontStyle.Bold,GraphicsUnit.Pixel))
+            using(var pen=new Pen(Color.Aquamarine,3))
+            {
+                foreach(var s in Screen.AllScreens)
+                {
+                    Point p=PointToClient(s.Bounds.Location);
+                    string guide=multiple?"连续拖框选择名单   ·   点 × 删除选框   ·   回车完成   ·   右键撤销   ·   Esc 取消":
+                        "拖动重新框选一个区域，松开后校准   ·   Esc 取消";
+                    g.DrawString(guide,font,Brushes.White,p.X+26,p.Y+24);
+                    g.DrawString(error!=""?error:"框入顶部小人头人数、色标和名字，每个框限一块屏幕。",font,
+                        error!=""?Brushes.Orange:Brushes.Aquamarine,p.X+26,p.Y+55);
+                    if(multiple && batch.Items.Count>0)
+                    {
+                        var box=DoneBox(s.Bounds);
+                        g.FillRectangle(Brushes.Aquamarine,box);
+                        g.DrawString("完成  ("+batch.Items.Count+")",font,Brushes.Black,box.X+26,box.Y+12);
+                    }
+                }
+                for(int i=0;i<batch.Items.Count;i++)
+                {
+                    var r=RectangleToClient(batch.Items[i].Bounds());
+                    g.DrawRectangle(pen,r);
+                    g.DrawString("#"+(i+1),font,Brushes.Aquamarine,r.X+3,r.Y+3);
+                    var close=SelectionBatch.DeleteBox(r);
+                    g.FillRectangle(Brushes.Firebrick,close);
+                    close.Inflate(-close.Width/4,-close.Height/4);
+                    using(var cross=new Pen(Color.White,2)){
+                        g.DrawLine(cross,close.Left,close.Top,close.Right,close.Bottom);
+                        g.DrawLine(cross,close.Right,close.Top,close.Left,close.Bottom);
+                    }
+                }
+                if(selection.Width>0)
+                {
+                    var r=RectangleToClient(selection);
+                    g.DrawRectangle(pen,r);
+                    g.DrawString(r.Width+" × "+r.Height,font,Brushes.White,r.X,r.Y-31);
+                }
+            }
+        }
+    }
+}

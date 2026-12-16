@@ -1,0 +1,145 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+
+namespace LocalWatch
+{
+    enum Cue { Initial, Details, Suspected, Confirmed }
+
+    // One observation per system, even if several screens or channels see it.
+    sealed class SoundSite
+    {
+        public readonly string Place;
+        public int Hops,Count,LocalCount;
+        public bool Local {get{return LocalCount>0;}}
+        public readonly HashSet<string> Facts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public readonly HashSet<string> Suspects=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public readonly HashSet<string> Confirmed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public SoundSite(string place,int hops){Place=place;Hops=hops;}
+        public void AddLocal(int n)
+        {
+            Hops=0;LocalCount=Math.Max(LocalCount,n);Count=Math.Max(Count,n);
+        }
+        public void AddReport(Signal e)
+        {
+            int n;Int32.TryParse(e.Quantity.Trim('+'),out n);
+            Count=Math.Max(Count,Math.Max(1,Math.Max(n,e.Targets.Length)));
+            foreach(string name in e.Targets)Facts.Add("pilot/"+name);
+            foreach(string ship in e.Hull.Split(new[]{" / "},StringSplitOptions.RemoveEmptyEntries))Facts.Add("ship/"+ship);
+            foreach(string tag in e.Tags.Split(new[]{" · "},StringSplitOptions.RemoveEmptyEntries))
+                if(tag!="nv")Facts.Add("tag/"+tag);
+        }
+        public void AddWatch(PilotWatch w)
+        {
+            AddReport(w.Latest);
+            Suspects.Add(w.Name);
+            if(w.Blops>0)Confirmed.Add(w.Name);
+        }
+    }
+    sealed class Notice
+    {
+        public SoundSite Site;
+        public int Tone,Priority;
+        public Cue Cue;
+        public string Cause;
+    }
+    sealed class SoundPolicy
+    {
+        sealed class State
+        {
+            public readonly Queue<long> Played=new Queue<long>();
+            public readonly HashSet<string> Facts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public readonly HashSet<string> Suspects=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public readonly HashSet<string> Confirmed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public long Last,Seen;
+            // Rolling quota and continuous episode are independent. Time alone
+            // cannot re-arm the same live report.
+            public int Peak,Level,Plays;
+            public bool Active;
+        }
+        readonly Dictionary<string,State> states=new Dictionary<string,State>(StringComparer.OrdinalIgnoreCase);
+        long available;
+        public Notice Next(Settings settings,IEnumerable<SoundSite> input,long now)
+        {
+            if(now<available)return null;
+            var sites=input.Where(p=>settings.RangeTone(p.Hops)>0).OrderBy(p=>p.Hops).ThenBy(p=>p.Place).ToList();
+            var active=new HashSet<string>(sites.Select(p=>p.Place),StringComparer.OrdinalIgnoreCase);
+            foreach(var key in states.Keys.ToArray()){
+                if(active.Contains(key))continue;
+                states[key].Active=false;
+                if(now-states[key].Seen>=60000)states.Remove(key);
+            }
+            Notice best=null;
+            foreach(var site in sites){
+                State state;
+                if(!states.TryGetValue(site.Place,out state))states[site.Place]=state=new State();
+                while(state.Played.Count!=0 && now-state.Played.Peek()>=60000)state.Played.Dequeue();
+                int tone=settings.RangeTone(site.Hops);
+                bool first=state.Level==0;
+                if(!state.Active && now-state.Seen>=5000)state.Plays=0;
+                bool confirmed=!site.Confirmed.IsSubsetOf(state.Confirmed);
+                bool suspected=!site.Suspects.IsSubsetOf(state.Suspects);
+                bool more=!first && site.Count>state.Peak;
+                bool detail=!first && !site.Facts.IsSubsetOf(state.Facts);
+                bool due=site==sites[0] && settings.Repeat>0 && now-state.Last>=settings.Repeat*1000L;
+                bool entered=!state.Active;
+                state.Seen=now;
+                if(!confirmed&&!suspected&&!more&&!detail){
+                    if(state.Plays>=2 || state.Played.Count>=2 || !(first||entered||tone!=state.Level||due))continue;
+                }
+                var cue=confirmed?Cue.Confirmed:suspected?Cue.Suspected:more||detail?Cue.Details:Cue.Initial;
+                int priority=(due&&!first&&!entered&&tone==state.Level&&cue==Cue.Initial?0:100)+
+                    (site.Local?45:0)+tone*10+(confirmed?35:suspected?30:more?10:detail?5:0);
+                if(best==null||priority>best.Priority)best=new Notice{Site=site,Tone=tone,Cue=cue,Priority=priority,
+                    Cause=confirmed?"确认隐投":suspected?"疑似隐投":more?"人数增加":detail?"补充详情":
+                        first?"首次":entered?"再现":tone!=state.Level?"换档":"重复"};
+            }
+            return best;
+        }
+        public void Played(Notice notice,long now)
+        {
+            var site=notice.Site;var state=states[site.Place];
+            state.Active=true;state.Last=now;state.Level=notice.Tone;
+            state.Peak=Math.Max(state.Peak,site.Count);
+            state.Facts.UnionWith(site.Facts);state.Suspects.UnionWith(site.Suspects);state.Confirmed.UnionWith(site.Confirmed);
+            state.Plays++;state.Played.Enqueue(now);
+            while(state.Played.Count>2)state.Played.Dequeue();
+            available=now+Chime.Duration(notice.Tone,notice.Cue)+80;
+        }
+    }
+
+    partial class Tactical
+    {
+        internal IEnumerable<SoundSite> ChannelSites()
+        {
+            var frame=Chart.Intel;
+            foreach(int id in frame.Risk){
+                int hops;
+                if(!jumps.TryGetValue(id,out hops)||config.RangeTone(hops)==0)continue;
+                var site=new SoundSite(Map.Stars[id].Name,hops);
+                Signal e;
+                if(frame.ActiveReports.TryGetValue(id,out e))site.AddReport(e);
+                foreach(var w in frame.Watches.Where(w=>w.Latest.At.Id==id))site.AddWatch(w);
+                yield return site;
+            }
+        }
+    }
+    partial class Dashboard
+    {
+        readonly SoundPolicy soundPolicy=new SoundPolicy();
+        internal List<SoundSite> ActiveSounds()
+        {
+            var sites=new Dictionary<string,SoundSite>(StringComparer.OrdinalIgnoreCase);
+            if(config.ChannelSound)foreach(var site in Tactical.ChannelSites())sites[site.Place]=site;
+            if(running)foreach(var area in Areas.Where(a=>a.Zone.Enabled&&a.Delay.Audible>0)){
+                string key=GroupKey(area);
+                var star=Tactical.Map.Find(key);
+                if(star!=null)key=star.Name;
+                SoundSite site;
+                if(!sites.TryGetValue(key,out site))sites[key]=site=new SoundSite(key,0);
+                site.AddLocal(area.Delay.Audible);
+            }
+            return sites.Values.ToList();
+        }
+    }
+}

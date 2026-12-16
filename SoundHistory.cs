@@ -1,0 +1,96 @@
+using System;
+using System.Linq;
+using System.Collections.ObjectModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Input;
+using Rectangle=System.Drawing.Rectangle;
+
+namespace LocalWatch
+{
+    sealed class SoundEntry
+    {
+        public DateTime Time;
+        public string Clock {get{return DisplayTime.Clock(Time);}}
+        public string Source {get;set;}
+        public string Place {get;set;}
+        public string Distance {get;set;}
+        public string Level {get;set;}
+        public string Tint {get;set;}
+        public string Cause {get;set;}
+        public string Note;
+        public string Detail {get{return DisplayTime.Both(Time)+"\n"+Note;}}
+    }
+    partial class Dashboard
+    {
+        internal readonly ObservableCollection<SoundEntry> History=new ObservableCollection<SoundEntry>();
+        Window historyWindow;
+        internal void RecordSound(int tone,int hops,bool local,string cause,SoundSite site=null)
+        {
+            string place,detail;
+            if(site!=null){
+                place=site.Place;
+                detail=local?place+"    本地 "+site.LocalCount+" 人":
+                    (Tactical.Chart.Home==null?"未定位":Tactical.Chart.Home.Name)+" → "+place+"   ·   "+hops+" 跳";
+                detail+="\n"+cause+"  "+String.Join(" · ",site.Facts.Select(x=>x.Substring(x.IndexOf('/')+1)));
+            }else if(local){
+                var active=Areas.Where(a=>a.Zone.Enabled && a.Delay.Audible>0).ToList();
+                place=String.Join(" / ",active.Select(GroupKey).Distinct());
+                detail=String.Join("\n",active.Select(a=>a.Label+"    "+GroupKey(a)+"    "+a.Delay.Audible+" 人"));
+            }else{
+                var star=Tactical.NearestStar;
+                place=star==null?"未知星系":star.Name;
+                detail=(Tactical.Chart.Home==null?"未定位":Tactical.Chart.Home.Name)+" → "+place+"   ·   "+hops+" 跳";
+            }
+            var now=DateTime.UtcNow;
+            History.Insert(0,new SoundEntry{Time=now,Place=place,Source=local?"本地":"频道",
+                Distance=hops+" 跳",Level=tone==3?"紧急":tone==2?"中档":"轻提示",Cause=cause,
+                Tint=tone==3?"#FF8493":tone==2?"#FFBA6F":"#A9D6FC",Note=detail});
+            if(History.Count>200)History.RemoveAt(200);
+            RefreshHistory();
+        }
+        void RefreshHistory()
+        {
+            if(historyWindow==null)return;
+            historyWindow.Get<TextBlock>("Count").Text=History.Count+" 次";
+            historyWindow.Get<TextBlock>("HistoryEmpty").Visibility=History.Count==0?Visibility.Visible:Visibility.Collapsed;
+        }
+        internal Window PrepareHistory()
+        {
+            if(historyWindow!=null)return historyWindow;
+            var win=UI.Read<Window>("SoundHistory.xaml");historyWindow=win;
+            win.Resources=Main.Resources;win.Icon=Brand.Mark;
+            var time=win.Get<Button>("HistoryTime");
+            time.Content=DisplayTime.Zone+"  ⇄";time.Click+=delegate{ToggleTime();};
+            win.Get<ListBox>("HistoryRows").ItemsSource=History;
+            win.Get<StackPanel>("Grip").MouseLeftButtonDown+=(s,e)=>{if(e.LeftButton==MouseButtonState.Pressed)win.DragMove();};
+            win.Get<Button>("ClearHistory").Click+=delegate{History.Clear();RefreshHistory();};
+            win.Get<Button>("HideHistory").Click+=delegate{SetHistory(false);};
+            win.Closing+=(s,e)=>{if(!exiting){e.Cancel=true;SetHistory(false);}};
+            RefreshHistory();return win;
+        }
+        void SetHistory(bool show)
+        {
+            config.ShowHistory=show;
+            Main.Get<Button>("HistoryToggle").Content=show?"收起浮窗":"响铃记录";
+            if(show){
+                bool first=historyWindow==null;
+                var win=PrepareHistory();
+                win.Show();
+                var ptr=new WindowInteropHelper(win).Handle;
+                NativeRect bounds;
+                if(GetWindowRect(ptr,out bounds)){
+                    var work=System.Windows.Forms.Screen.FromHandle(first?handle:ptr).WorkingArea;
+                    int w=bounds.Right-bounds.Left,h=bounds.Bottom-bounds.Top;
+                    var rect=new Rectangle(first?work.Right-w-20:bounds.Left,first?work.Top+65:bounds.Top,w,h);
+                    var zones=config.Zones.Where(z=>z.Enabled).SelectMany(z=>new[]{z,z.Location==null?null:z.Location.Box})
+                        .Where(z=>z!=null).Select(z=>z.Bounds());
+                    var target=PlaceWindow(rect,work,w,h,zones);
+                    SetWindowPos(ptr,IntPtr.Zero,target.X,target.Y,w,h,0x0014);
+                }
+            }else if(historyWindow!=null)historyWindow.Hide();
+            Save();
+        }
+    }
+}

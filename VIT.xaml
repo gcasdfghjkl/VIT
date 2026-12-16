@@ -1,0 +1,14 @@
+<DrawingImage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+ <DrawingImage.Drawing>
+  <DrawingGroup>
+   <GeometryDrawing Brush="#091521">
+    <GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,64,64" RadiusX="13" RadiusY="13"/></GeometryDrawing.Geometry>
+   </GeometryDrawing>
+   <GeometryDrawing Brush="#4FE3D0" Geometry="M38.4,5.8 A27,27 0 1 0 58.2,25.6 L52.2,31.6 A20.25,20.25 0 1 1 32.4,11.8 Z"/>
+   <GeometryDrawing Brush="#F4F9FF" Geometry="M15,32 L47,17 L32,49 L29.3,34.7 Z"/>
+   <GeometryDrawing Brush="#FF9861">
+    <GeometryDrawing.Geometry><EllipseGeometry Center="52.2,11.8" RadiusX="5" RadiusY="5"/></GeometryDrawing.Geometry>
+   </GeometryDrawing>
+  </DrawingGroup>
+ </DrawingImage.Drawing>
+</DrawingImage>

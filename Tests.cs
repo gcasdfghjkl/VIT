@@ -1,0 +1,1023 @@
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Image=System.Windows.Controls.Image;
+using Rectangle=System.Drawing.Rectangle;
+
+namespace LocalWatch
+{
+    class Tests
+    {
+        static int passed;
+        static void Check(bool test,string name)
+        {
+            if(!test)throw new Exception("Failed: "+name);
+            passed++;
+        }
+        static void VerifySso()
+        {
+            Func<byte[],string> encode=b=>Convert.ToBase64String(b).TrimEnd('=').Replace('+','-').Replace('/','_');
+            Func<string,byte[]> bytes=System.Text.Encoding.UTF8.GetBytes;
+            using(var rsa=new System.Security.Cryptography.RSACryptoServiceProvider(2048,new System.Security.Cryptography.CspParameters(24))){
+                rsa.PersistKeyInCsp=false;
+                var pub=rsa.ExportParameters(false);
+                string keys="{\"keys\":[{\"kid\":\"test\",\"kty\":\"RSA\",\"alg\":\"RS256\",\"e\":\""+encode(pub.Exponent)+"\",\"n\":\""+encode(pub.Modulus)+"\"}]}";
+                string claim="{\"iss\":\"https://login.eveonline.com\",\"aud\":[\"EVE Online\",\"app\"],\"exp\":4102444800,\"name\":\"Sample\",\"sub\":\"CHARACTER:EVE:123\",\"scp\":[\"search\",\"read\"]}";
+                Func<string,string> sign=body=>{
+                    var data=encode(bytes("{\"kid\":\"test\",\"alg\":\"RS256\"}"))+"."+encode(bytes(body));
+                    return data+"."+encode(rsa.SignData(bytes(data),"SHA256"));
+                };
+                string jwt=sign(claim);
+                Check((string)EsiLocation.VerifyIdentity(jwt,keys,"app","read search")["name"]=="Sample","SSO verified JWT and both scopes");
+                foreach(var invalid in new[]{sign(claim.Replace("app","other")),sign(claim.Replace("read","location")),sign(claim.Replace("4102444800","1")),jwt.Substring(0,jwt.LastIndexOf('.')+1)+encode(new byte[256])}){
+                    try{EsiLocation.VerifyIdentity(invalid,keys,"app","read search");Check(false,"accepted invalid token");}catch(FormatException){passed++;}
+                }
+            }
+        }
+        static Bitmap Sample(double scale)
+        {
+            string[] pilots={"Azure Pilot","Fleet One","Green Light","No Standing","Neutral Two","War Target","Orange Sky","My Capsule"};
+            Color[] tags={Color.FromArgb(29,91,192), Color.FromArgb(156,55,188), Color.FromArgb(38,158,82),
+                Color.White,Color.Gray,Color.Red,Color.FromArgb(237,115,14),Color.Empty};
+            var bmp=new Bitmap((int)(168*scale),(int)(8*21*scale+6),PixelFormat.Format32bppRgb);
+            using(var graphics=Graphics.FromImage(bmp))
+            using(var font=new Font("Segoe UI",(float)(13*scale),System.Drawing.FontStyle.Regular,GraphicsUnit.Pixel))
+            {
+                graphics.Clear(Color.FromArgb(19,26,38));
+                graphics.TextRenderingHint=System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                for(int i=0;i<pilots.Length;i++){
+                    int y=(int)((i*21+2)*scale);
+                    if(!tags[i].IsEmpty)using(var b=new SolidBrush(tags[i]))
+                    {
+                        graphics.FillRectangle(b,2,y+(int)(3*scale),(int)(12*scale),(int)(12*scale));
+                        graphics.DrawLine(Pens.White,(int)(4*scale),y+(int)(9*scale),(int)(10*scale),y+(int)(9*scale));
+                    }
+                    graphics.DrawString(pilots[i],font,Brushes.Gainsboro,(int)(18*scale),y);
+                }
+            }
+            return bmp;
+        }
+        static void Render(Window w,string file)
+        {
+            var content=(FrameworkElement)w.Content;
+            var size=new System.Windows.Size(w.Width-18,w.Height-40);
+            content.Measure(size);content.Arrange(new Rect(size));content.UpdateLayout();
+            var bitmap=new RenderTargetBitmap((int)size.Width,(int)size.Height,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(content);
+            var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
+            using(var output=File.Create("check/"+file+".png"))png.Save(output);
+        }
+        static void RenderPanel(Window window,string file)
+        {
+            var panel=window.Get<Border>("IntelPanel");
+            ((FrameworkElement)window.Content).UpdateLayout();
+            var bitmap=new RenderTargetBitmap((int)panel.ActualWidth,(int)panel.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(panel);
+            var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
+            using(var output=File.Create("check/"+file+".png"))png.Save(output);
+        }
+        static void GuardChecks()
+        {
+            var zone=new Zone{X=-1520,Y=30,Width=186,Height=445,NameStart=20};
+            var a=new IntPtr(21);var b=new IntPtr(29);
+            Check(WindowGuard.VisibleRoot(zone,(x,y)=>a,p=>p==a)==a,"unfocused game on a negative-coordinate monitor");
+            Check(WindowGuard.VisibleRoot(zone,(x,y)=>b,p=>p==a)==IntPtr.Zero,"another app covers all of roster");
+            Check(WindowGuard.VisibleRoot(zone,(x,y)=>x<-1470 && y>128 && y<202?b:a,p=>p==a)==IntPtr.Zero,"partial obstruction");
+            var window=new WindowGuard();
+            Check(!window.Settling(0,false)&&window.Settling(100,true)&&window.Settling(899,false)&&!window.Settling(900,false),"switch cooldown");
+            var delay=new LocalDelay();
+            Check(!delay.Tick(1,0)&&!delay.Tick(1,550)&&!delay.Tick(1,1100)&&!delay.Tick(1,1650)&&!delay.Tick(1,2199)&&delay.Audible==0,"transient local silent");
+            Check(delay.Tick(1,2200)&&delay.Audible==1,"continuous local confirmed");
+            Check(!delay.Tick(5,2750)&&delay.Audible==1&&!delay.Tick(1,3300)&&delay.Audible==1,"ignore transient count spike");
+            Check(!delay.Tick(0,3850)&&delay.Audible==0,"disappears before repeat");
+            delay.Tick(1,4400);delay.Tick(1,4950);delay.Tick(1,5500);delay.Reset();
+            Check(!delay.Tick(1,6600)&&delay.Audible==0,"interruption cancels pending tone");
+            Check(!delay.Tick(2,9000)&&delay.Audible==0,"stalled capture never fills delay");
+            Check(!delay.Tick(2,9550)&&!delay.Tick(2,10100)&&!delay.Tick(2,10650)&&delay.Tick(2,11200),"resumes after continuous clean reads");
+            var guard=new RosterGuard();
+            using(var bmp=Sample(1)){
+                var scan=Reader.Scan(bmp,zone);
+                Check(guard.Inspect(zone,scan)==null,"headerless roster still works");
+                scan.Rows.RemoveAt(3);
+                Check(guard.Inspect(zone,scan)!=null,"missing row rejects partial in-game obstruction");
+                scan=Reader.Scan(bmp,zone);scan.Rows[0].Kind=Relation.Self;
+                Check(guard.Inspect(zone,scan)!=null,"covered tag column");
+                zone.HasHeader=true;
+                Check(guard.Inspect(zone,Reader.Scan(bmp,zone))!=null,"calibrated person icon missing");
+            }
+        }
+        static void DeleteChecks()
+        {
+            var cfg=new Settings();
+            var board=new Dashboard(cfg,false);
+            var w=board.Main;
+            w.Width=1618;w.Height=960;
+            Action<string> click=name=>w.Get<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(!w.Get<Button>("DeleteZones").IsEnabled,"empty delete disabled");
+            var columns=w.Get<Grid>("Modules").ColumnDefinitions;
+            var testLayout=new Settings{Sidebar=900,LookupWidth=100,FeedShare=80,RosterHeight=480};
+            var custom=new Dashboard(testLayout,false);
+            Check(testLayout.Sidebar==476 && testLayout.LookupWidth==374 && testLayout.FeedShare==70 && testLayout.RosterHeight==425,"limits protect map and lists");
+            custom.Main.Get<Button>("ResetLayout").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(testLayout.Sidebar==372 && testLayout.LookupWidth==400 && testLayout.FeedShare==50 && testLayout.RosterHeight==253,"reset module sizes");
+            Check(columns[0].Width.Value==372 && w.Get<Border>("Drawer").Width==400,"workspace defaults");
+            var manager=w.Get<StackPanel>("ZoneManager");
+            Check(manager.Visibility==Visibility.Visible && w.Get<Border>("Drawer").Visibility==Visibility.Collapsed,"first setup opens only zone management");
+            var zones=Enumerable.Range(0,7).Select(i=>board.Commit(null,new Zone{
+                X=i==0?-300:i*184,Y=80,Width=168,Height=174,NameStart=18,Device=@"\\.\DISPLAY"+(i==0?2:1),
+                Enabled=i!=2,Location=new Place{Manual=i<2?"NFM-0V":"H-5GUI"}})).ToArray();
+            click("Mute");board.StartOnce(z=>Sample(1));
+            board.Poll(z=>Sample(1));
+            Render(w,"delete-before");
+            RenderPanel(w,"delete-entry");
+            double mapWidth=board.Tactical.Chart.ActualWidth;
+            click("ManageZones");((FrameworkElement)w.Content).UpdateLayout();
+            Check(board.Tactical.Chart.ActualWidth==mapWidth,"zone list never occupies map");
+            click("LookupTab");
+            Check(manager.Visibility==Visibility.Collapsed && w.Get<Border>("Drawer").Visibility==Visibility.Visible,"lookup independent from zone list");
+            click("LookupTab");
+            click("ManageZones");
+            Check(manager.Visibility==Visibility.Visible && w.Get<Border>("Drawer").Visibility==Visibility.Collapsed,"manage without lookup");
+            click("DeleteZones");
+            var list=w.Get<StackPanel>("ZoneList");
+            var marks=zones.Select(z=>z.Card.Get<CheckBox>("MarkDelete")).ToArray();
+            Check(list.Children.Count==7 && marks.All(c=>c.Visibility==Visibility.Visible) && !w.Get<Button>("ConfirmDelete").IsEnabled,"delete includes disabled and duplicate systems with no implicit choice");
+            marks[1].IsChecked=true;
+            marks[2].IsChecked=true;
+            RenderPanel(w,"delete-select");
+            Check(w.Get<ScrollViewer>("ZoneScroll").ScrollableHeight>0 && w.Get<Button>("ConfirmDelete").IsEnabled,"scrollable selection");
+            click("CancelDelete");
+            Check(cfg.Zones.Count==7 && board.Areas.Count==7 && list.Children.Count==7 && marks.All(c=>c.Visibility==Visibility.Collapsed && c.IsChecked==false),"cancel keeps all");
+            zones[1].Card.Get<Button>("Remove").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(marks.Count(c=>c.IsChecked==true)==1 && marks[1].IsChecked==true,"row preselects exact zone");
+            marks[2].IsChecked=true;
+            click("ConfirmDelete");
+            var restored=Settings.Parse(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(cfg));
+            Check(restored.Zones.Select(z=>z.Id).SequenceEqual(new[]{1,4,5,6,7}) &&
+                board.Areas[0]==zones[0] && zones[0].Alarm.Level==3 && w.Get<StackPanel>("ZoneList").Children.Count==5,
+                "delete exact enabled and disabled zones, other monitor uninterrupted");
+            click("DeleteZones");
+            foreach(var a in board.Areas)a.Card.Get<CheckBox>("MarkDelete").IsChecked=true;
+            click("ConfirmDelete");
+            Check(!w.Get<Button>("DeleteZones").IsEnabled && (string)w.Get<Button>("Toggle").Content=="开始监控" &&
+                board.Areas.Count==0 && cfg.Zones.Count==0 && !w.Get<Button>("CopyAlert").IsEnabled,"last deletion stops monitor");
+            var pending=new SelectionBatch(new Zone[0]);
+            pending.Items.AddRange(zones.Take(3).Select(a=>a.Zone));
+            Check(!pending.DeleteAt(new System.Drawing.Point(-280,90)) && pending.DeleteAt(new System.Drawing.Point(-140,88))
+                && pending.Items.Count==2 && pending.Items[0]==zones[1].Zone,"delete pending non-last on negative screen");
+        }
+        static void LaunchChecks()
+        {
+            var defaults=Settings.Parse("{\"Version\":2}");
+            Check(defaults.AutoMonitor && Launch.ReadyText(defaults).Contains("框选"),"old config defaults to automatic monitoring");
+            var art=new SplashArt();
+            var splash=Launch.Create(art);
+            Check(splash.Content==art && splash.WindowStyle==WindowStyle.None && splash.AllowsTransparency,"borderless splash");
+            splash.Content=null;
+            var box=new System.Windows.Size(SplashArt.W,SplashArt.H);
+            byte[] previous=null;
+            foreach(double phase in new[]{0.0,.45,.95}){
+                art.Frame(phase,Launch.ReadyText(defaults),true);
+                art.Measure(box);art.Arrange(new Rect(box));art.UpdateLayout();
+                var frame=new RenderTargetBitmap(SplashArt.W,SplashArt.H,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                frame.Render(art);
+                var pixels=new byte[SplashArt.W*SplashArt.H*4];
+                frame.CopyPixels(pixels,4*SplashArt.W,0);
+                Check(pixels.Any(v=>v!=0) && (previous==null || !pixels.SequenceEqual(previous)),"radar motion "+phase);
+                previous=pixels;
+            }
+            var opts=new Settings();
+            var automatic=new Dashboard(opts,false);
+            automatic.Main.Get<Button>("Mute").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            automatic.Commit(null,new Zone{Device="one",Width=168,Height=174,Location=new Place{Manual="Jita"}});
+            automatic.Commit(null,new Zone{Device="two",Width=168,Height=174,Location=new Place{Manual="Amarr"}});
+            automatic.Commit(null,new Zone{Device="unused",Width=168,Height=174,Enabled=false});
+            int calls=0;
+            Func<Zone,Bitmap> capture=z=>{calls++;return Sample(1);};
+            Check(Launch.ReadyText(opts).Contains("2 个"),"splash counts enabled regions");
+            automatic.StartOnce(capture);
+            Check(calls==2 && (string)automatic.Main.Get<Button>("Toggle").Content=="停止监控" && automatic.Areas[2].Live==null,"auto start enabled areas only");
+            automatic.StartOnce(capture);
+            Check(calls==2,"no second start");
+            automatic.Poll(capture);
+            Check(automatic.Areas[0].Alarm.Level==3 && automatic.Areas[1].Alarm.Level==3,"automatic monitoring runs actual scan");
+            automatic.Main.Get<Button>("Toggle").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            automatic.StartOnce(capture);
+            Check(calls==4 && automatic.Areas.All(a=>a.Live==null) && (string)automatic.Main.Get<Button>("Toggle").Content=="开始监控","manual stop survives redisplay");
+            var auto=automatic.Main.Get<CheckBox>("AutoMonitor");
+            auto.IsChecked=false;auto.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var codec=new System.Web.Script.Serialization.JavaScriptSerializer();
+            var off=Settings.Parse(codec.Serialize(opts));
+            var disabled=new Dashboard(off,false);
+            disabled.StartOnce(capture);
+            Check(!off.AutoMonitor && calls==4 && Launch.ReadyText(off).Contains("关闭"),"remember disabled option");
+            off.AutoMonitor=true;
+            foreach(var z in off.Zones)z.Enabled=false;
+            var none=new Dashboard(off,false);
+            none.StartOnce(capture);
+            Check(calls==4 && none.Main.Get<StackPanel>("ZoneManager").Visibility==Visibility.Visible && none.Main.Get<Border>("Drawer").Visibility==Visibility.Collapsed,"only disabled regions");
+            var empty=new Dashboard(defaults,false);
+            empty.StartOnce(capture);
+            Check(calls==4 && empty.Main.Get<TextBlock>("State").Text=="等待框选","first run guidance");
+            var failed=new Dashboard(opts,false);opts.AutoMonitor=true;
+            failed.StartOnce(z=>{throw new InvalidOperationException("No screen");});
+            Check(failed.Areas[0].Failed && !failed.Main.Get<Button>("CopyAlert").IsEnabled,"unavailable monitor no false report");
+            var work=new Rectangle(-1920,0,1920,1080);
+            var window=new Rectangle(-1770,60,1618,960);
+            var area=new Rectangle(-246,10,206,780);
+            var adjusted=Dashboard.PlaceWindow(window,work,1000,640,new[]{area});
+            Check(work.Contains(adjusted) && !area.IntersectsWith(adjusted) && adjusted.Size==window.Size,"non-overlap without resize on left monitor");
+            var left=new Rectangle(-1920,0,260,618);
+            adjusted=Dashboard.PlaceWindow(window,work,1000,640,new[]{area,left});
+            Check(adjusted.Width>=1000 && adjusted.Width<1618 && work.Contains(adjusted) && !left.IntersectsWith(adjusted) && !area.IntersectsWith(adjusted),"fit between two zones");
+            Check(Dashboard.PlaceWindow(window,work,1000,640,new[]{work})==window,"no room for window");
+        }
+        static void SoundChecks()
+        {
+            var policy=new SoundPolicy();
+            var config=new Settings();
+            var site=new SoundSite("4-HWWF",3);
+            site.AddReport(new Signal{Targets=new[]{"One Pilot"}});
+            Func<long,Notice> poll=now=>{
+                var alert=policy.Next(config,new[]{site},now);
+                if(alert!=null)policy.Played(alert,now);
+                return alert;
+            };
+            Check(poll(0).Cue==Cue.Initial&&poll(1000)==null&&poll(15000).Cause=="重复","short initial and first repeat");
+            Check(poll(30000)==null&&poll(59999)==null&&poll(60000)==null,"no repeat on quota expiry");
+            site.AddReport(new Signal{Targets=new[]{"One Pilot"},Quantity="3+"});
+            Check(poll(61000).Cause=="人数增加","more pilots bypass rate limit");
+            site.AddReport(new Signal{Hull="Sabre",Tags="堵门"});
+            Check(poll(63000).Cue==Cue.Details,"new ship or tactic bypasses quota");
+            site.AddReport(new Signal{Hull="Sabre",Tags="堵门"});
+            Check(poll(65000)==null,"duplicate detail suppressed");
+            site.Suspects.Add("One Pilot");
+            Check(poll(66000).Cue==Cue.Suspected&&poll(67000)==null,"single discovery cue");
+            site.Confirmed.Add("One Pilot");
+            Check(poll(68000).Cue==Cue.Confirmed&&poll(69500)==null,"single confirmation cue");
+            site.Count=1;poll(70000);site.Count=3;
+            Check(poll(71000)==null,"count flapping cannot bypass quota");
+            var replay=new SoundPolicy();
+            var mc=new SoundSite("MC6O-F",4){Count=1};
+            var times=new System.Collections.Generic.List<int>();
+            foreach(int sec in new[]{0,16,61,76,121,137,149}){
+                var alert=replay.Next(config,new[]{mc},sec*1000L);
+                if(alert==null)continue;
+                replay.Played(alert,sec*1000L);times.Add(sec);
+            }
+            Check(times.SequenceEqual(new[]{0,16}),"MC6O-F 02:44:38 to 02:46:55 only two sounds");
+            mc.Count=3;var update=replay.Next(config,new[]{mc},150000);
+            Check(update.Cue==Cue.Details,"late update remains audible");replay.Played(update,150000);
+            Check(replay.Next(config,new[]{mc},220000)==null,"no stale alert after growth");
+            replay.Next(config,new SoundSite[0],221000);
+            Check(replay.Next(config,new[]{mc},230000)!=null,"new episode re-arms");
+            var other=new SoundSite("7-K5EL",2){Count=1};
+            Check(policy.Next(config,new[]{site,other},73000).Site==other,"independent sites");
+            var nearby=new SoundSite("Test",0);nearby.AddLocal(1);nearby.AddLocal(1);
+            Check(nearby.Count==1,"same screen target is not summed");
+            var quiet=new SoundPolicy();config.Repeat=0;
+            var first=quiet.Next(config,new[]{nearby},0);quiet.Played(first,0);
+            Check(quiet.Next(config,new[]{nearby},65000)==null,"repeat off");
+            nearby.AddLocal(2);
+            Check(quiet.Next(config,new[]{nearby},66000).Cue==Cue.Details,"local increase still audible");
+            var far=new SoundSite("Outside",7);far.Suspects.Add("Outside Pilot");
+            Check(quiet.Next(config,new[]{far},67500)==null,"covert respects audible range");
+        }
+        static void AudioPreview()
+        {
+            using(var stream=new MemoryStream())
+            using(var writer=new BinaryWriter(stream))
+            {
+                for(int level=1;level<=3;level++)
+                {
+                    byte[] wav=Chime.Wave(level,Settings.DefaultVolume);
+                    byte[] previous=Chime.Wave(level,65);
+                    double energy=0,oldEnergy=0;
+                    for(int j=44;j<wav.Length;j+=2)
+                    {
+                        energy+=Math.Pow(BitConverter.ToInt16(wav,j),2);
+                        oldEnergy+=Math.Pow(BitConverter.ToInt16(previous,j),2);
+                    }
+                    double change=10*Math.Log10(energy/oldEnergy);
+                    Console.WriteLine("Tone "+level+" change "+change.ToString("F2")+" dB");
+                    Check(change< -6.6 && change> -6.8,"default volume");
+                    if(level==1)writer.Write(wav,0,44);
+                    else writer.Write(new byte[33076]);
+                    writer.Write(wav,44,wav.Length-44);
+                }
+                stream.Position=4;writer.Write((int)stream.Length-8);
+                stream.Position=40;writer.Write((int)stream.Length-44);
+                File.WriteAllBytes("check/white-orange-red.wav",stream.ToArray());
+                stream.SetLength(0);stream.Position=0;
+                foreach(Cue cue in new[]{Cue.Initial,Cue.Details,Cue.Suspected,Cue.Confirmed}){
+                    var clip=Chime.Wave(2,Settings.DefaultVolume,cue);
+                    if(stream.Length==0)writer.Write(clip,0,44);else writer.Write(new byte[22050]);
+                    writer.Write(clip,44,clip.Length-44);
+                }
+                stream.Position=4;writer.Write((int)stream.Length-8);
+                stream.Position=40;writer.Write((int)stream.Length-44);
+                File.WriteAllBytes("check/alert-cues.wav",stream.ToArray());
+            }
+        }
+        [STAThread] public static int Main(string[] args)
+        {
+            try{
+                Check(Picker.Normalize(new System.Drawing.Point(-100,450),new System.Drawing.Point(-260,-40))==new Rectangle(-260,-40,160,490),"negative coordinates");
+                foreach(double scale in new[]{0.85,1,1.25,1.5,2})
+                using(var bmp=Sample(scale)){
+                    var zone=new Zone{Width=bmp.Width,Height=bmp.Height,NameStart=(int)(18*scale)};
+                    var read=Reader.Scan(bmp,zone);
+                    Console.WriteLine(scale+"x: "+String.Join(" ",read.Rows.Select(r=>r.Kind.ToString())));
+                    Check(read.Rows.Count==8,"row count");
+                    Check(read.Count(false)==4 && read.Rows.Last().Kind==Relation.Self && read.Reds==1 && read.Oranges==1 && read.Count(true)==2,"standings");
+                    Check(read.Rows[5].Kind==Relation.Red && read.Rows[6].Kind==Relation.Orange && read.Level(false)==3,"red takes priority");
+                    zone.SelfHash=read.Rows[4].Signature;
+                    Check(Reader.Scan(bmp,zone).Count(false)==3,"self exception");
+                }
+                using(var blank=new Bitmap(170,200)) Check(Reader.Scan(blank,new Zone()).Rows.Count==0,"blank");
+                using(var roster=Sample(1)){
+                    var zone=new Zone{NameStart=18};
+                    var reading=Reader.Scan(roster,zone);
+                    var strips=reading.Rows.Where(r=>r.Threat(false)).Select(r=>NameOcr.Crop(roster,zone,reading,r)).ToArray();
+                    var names=System.Threading.Tasks.Task.Run(()=>NameOcr.Recognize(strips)).GetAwaiter().GetResult();
+                    Console.WriteLine("OCR: "+String.Join(" / ",names));
+                    Check(names.Length==4 && names[2]=="War Target" && names[3]=="Orange Sky","real Windows OCR and row mapping");
+                    foreach(var strip in strips)strip.Dispose();
+                }
+                VerifySso();
+                Check(EsiLocation.Code("GET /callback/?code=xyz&state=abc HTTP/1.1","abc")=="xyz","authorization callback");
+                Check(EsiLocation.Code("GET /callback/?code=xyz&state=bad HTTP/1.1","abc")==null,"OAuth state mismatch");
+                Check(EsiLocation.ParseName("[{\"category\":\"solar_system\",\"id\":30000142,\"name\":\"Jita\"}]",30000142)=="Jita","system name");
+                Check(Place.Clean("  1DQ1-A ")=="1DQ1-A" && Place.Clean("Jita 0.9")=="","location validation");
+                var report=Report.Merge("Jita",new[]{
+                    new Contact{Area=1,Name="Chribba",Kind=Relation.Red},
+                    new Contact{Area=1,Name="PilotTwo",Kind=Relation.Orange},
+                    new Contact{Area=1,Name="White",Kind=Relation.Unknown},
+                    new Contact{Area=1,Name="Yellow",Kind=Relation.Yellow},
+                    new Contact{Area=1,Key="missing",Kind=Relation.Unknown},
+                    new Contact{Area=2,Name="CHRIBBA",Kind=Relation.Unknown}});
+                Check(report.Message=="Jita 5 Chribba PilotTwo nv" && report.Enemies==2,"exact requested format");
+                report.Incomplete=true;Check(report.Message=="","partial data");
+                var solo=Report.Merge("Amarr",new[]{new Contact{Area=2,Name="Test Pilot",Kind=Relation.Yellow}});
+                Check(solo.Message=="Amarr 1 Test Pilot nv","only one name");
+                solo.SystemName="";Check(solo.Message=="","no location");
+                Check(Report.Merge("Jita",new Contact[0]).Message=="","no alert for zero");
+                var loc=new Locator();
+                var pref=new Place{Character=1,ProtectedRefresh="mock",Box=new Zone(),Manual="Jita"};
+                loc.ScreenName="Amarr";loc.Esi.Name="Tama";
+                Check(loc.Value(pref)=="Tama","ESI priority");loc.Esi.Name="";
+                Check(loc.Value(pref)=="Amarr","OCR fallback");pref.Box=null;
+                Check(loc.Value(pref)=="","no stale fallback");pref.Forget();Check(loc.Value(pref)=="Jita","manual location");
+                using(var star=new Bitmap(90,26))
+                using(var g=Graphics.FromImage(star))
+                using(var font=new Font("Segoe UI",17, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel))
+                {
+                    g.Clear(Color.FromArgb(17,25,39));
+                    g.DrawString("Jita",font,Brushes.White,3,1);g.Flush();
+                    string starName=System.Threading.Tasks.Task.Run(()=>NameOcr.Recognize(new[]{star})[0]).GetAwaiter().GetResult();
+                    Console.WriteLine("System OCR: "+starName);
+                    Check(starName=="Jita","system OCR");
+                }
+                var alarm=new Alarm();
+                Check(!alarm.Tick(2,1,0,15) && alarm.Tick(2,1,550,15),"confirm");
+                Check(!alarm.Tick(2,1,14000,15) && alarm.Tick(2,1,15550,15),"repeat");
+                Check(!alarm.Tick(2,2,16000,15) && alarm.Tick(2,2,16550,15) && alarm.Level==2,"white to orange");
+                Check(!alarm.Tick(2,3,16600,15) && alarm.Tick(2,3,16700,15) && alarm.Level==3,"orange to red");
+                Check(!alarm.Tick(0,0,17000,0) && !alarm.Tick(0,0,17550,0) && alarm.Confirmed==0,"clear");
+                Check(!alarm.Tick(1,1,18100,0) && alarm.Tick(1,1,18700,0) && !alarm.Tick(1,1,99999,0),"no repeat");
+                for(int level=1;level<=3;level++){
+                    Check(Chime.Duration(level,Cue.Initial)<Chime.Duration(level,Cue.Details),"long detail cue");
+                    Check(Chime.Wave(level,50,Cue.Suspected).Length!=Chime.Wave(level,50,Cue.Confirmed).Length,"different covert motifs");
+                }
+                Check(Lookup.Names(" Chribba\r\n Test User\nchribba\n").Length==2,"deduplicate");
+                try{Lookup.Names("http://test");Check(false,"bad name accepted");}catch(ArgumentException){passed++;}
+                var result=Lookup.Parse("{\"characters\":[{\"id\":196379789,\"name\":\"Chribba\"}],\"alliances\":[]}");
+                Check(result.Single().Link()=="https://zkillboard.com/character/196379789/","ESI response");
+                Check(Lookup.Parse("{}").Length==0,"no matches");
+                string ok="{\"id\":\"Test_123\",\"content\":[\"Chribba\"]}";
+                string[] expectedRoster={"Chribba"};
+                Check(Threat.Verify(ok,expectedRoster,"Test_123")=="Test_123","validate LT roster and report id");
+                Action<Action> reject=call=>{
+                    try{call();Check(false,"accepted invalid report");}catch(FormatException){passed++;}
+                };
+                reject(()=>Threat.Verify(ok,expectedRoster,"wrong"));
+                reject(()=>Threat.Verify(ok,new[]{"Other"}));
+                reject(()=>Threat.Verify(ok.Replace("Test_123","../x"),expectedRoster));
+                reject(()=>Threat.Verify(ok.Replace("\"Chribba\"","\"Chribba\",\"X\""),expectedRoster));
+                string sampleStats="{\"type\":\"characterID\",\"id\":123,\"shipsDestroyed\":46,\"shipsLost\":75,\"dangerRatio\":17,\"gangRatio\":91}";
+                Check(Threat.Stats(sampleStats,123).Contains("危险 17%"),"valid structured stats");
+                Check(Threat.Stats("{\"type\":\"characterID\",\"id\":123,\"shipsLost\":11}",123).Contains("击杀 —"),"missing fields not treated as zero");
+                reject(()=>Threat.Stats(sampleStats,321));
+                reject(()=>Threat.Stats(sampleStats.Replace("91","101"),123));
+                reject(()=>Threat.Stats(sampleStats.Replace("46","-1"),123));
+                reject(()=>Threat.Stats("{\"error\":\"Invalid type or id\"}",123));
+                string tagBody="{\"type\":\"characterID\",\"id\":123,\"activityTags\":{\"blops\":12},\"info\":{\"id\":123,\"name\":\"Pilot One\"}}";
+                Check(Threat.BlopsCount(tagBody,123,"Pilot One")==12 && Threat.BlopsCount(tagBody.Replace("blops","capital"),123,"Pilot One")==0,"only activityTags.blops confirms");
+                reject(()=>Threat.BlopsCount(tagBody,124,"Pilot One"));
+                reject(()=>Threat.BlopsCount(tagBody,123,"Other Name"));
+                reject(()=>Threat.BlopsCount(tagBody.Replace(":12}",":-1}"),123,"Pilot One"));
+                if(File.Exists("check/zk-blops.json"))
+                    Check(Threat.BlopsCount(File.ReadAllText("check/zk-blops.json"),96829268,"Dankguy")>0,"public positive BLOPS fixture");
+                if(args.Length>0){
+                    var online=Lookup.Resolve(new[]{"Chribba"}).GetAwaiter().GetResult();
+                    Check(EsiLocation.SystemName(30000142).GetAwaiter().GetResult()=="Jita","live ESI system");
+                    Check(online.First().Id==196379789,"live ESI lookup");Console.WriteLine("ESI online OK");
+                }
+                AudioPreview();
+                var app=new Application();
+                LaunchChecks();
+                DeleteChecks();GuardChecks();
+                var codec=new System.Web.Script.Serialization.JavaScriptSerializer();
+                var ranges=new Settings();
+                Check(Enumerable.Range(0,10).Select(ranges.RangeTone).SequenceEqual(new[]{3,3,3,2,2,1,1,0,0,0})&&ranges.RangeTone(-1)==0,"distance-only default bands");
+                var upgrade=Settings.Parse(codec.Serialize(new Settings{Version=2,UrgentJumps=2,MediumJumps=5,SoundJumps=8}));
+                Check(upgrade.Version==3 && upgrade.RangeTone(2)==3 && upgrade.RangeTone(4)==2 && upgrade.RangeTone(6)==1 && upgrade.RangeTone(7)==0,"upgrade old alarm bands");
+                var customized=Settings.Parse(codec.Serialize(new Settings{Version=2,UrgentJumps=1,MediumJumps=3,SoundJumps=7}));
+                Check(customized.RangeTone(2)==2&&customized.SoundJumps==7,"keep custom alarm thresholds");
+                SoundChecks();
+                var customRanges=Settings.Parse(codec.Serialize(new Settings{UrgentJumps=1,MediumJumps=4,SoundJumps=6,ChannelSound=false,MarkedDroppers=new System.Collections.Generic.List<string>{"Vex Marlow","VEX MARLOW"}}));
+                Check(customRanges.RangeTone(2)==2 && customRanges.RangeTone(5)==1&& customRanges.RangeTone(7)==0 && !customRanges.ChannelSound&&customRanges.MarkedDroppers.Count==1,"persist range preferences and normalized manual tags");
+                var oldZone=new Zone{X=-1800,Y=-20,Width=128,Height=821,NameStart=21,Device="second",SelfHash="self",Enabled=false};
+                var migrated=Settings.Parse(codec.Serialize(new{Zones=new[]{new Zone(),oldZone},Volume=65,RedOnly=true,Repeat=25}));
+                Check(migrated.Zones.Count==1 && migrated.Volume==30 && migrated.RedOnly && migrated.Repeat==25,"migrate and skip empty");
+                Check(migrated.Zones[0].Bounds()==oldZone.Bounds() && migrated.Zones[0].SelfHash=="self" && !migrated.Zones[0].Enabled,"preserve calibration");
+                var pair=Settings.Parse(codec.Serialize(new{Zones=new[]{oldZone,oldZone.Copy()},Volume=40}));
+                Check(pair.Zones.Count==2 && pair.Zones[1].Id==2 && pair.Volume==18,"both legacy zones and custom volume");
+                pair.Volume=84;
+                Check(Settings.Parse(codec.Serialize(pair)).Volume==84,"volume changes only once");
+                var settings=new Settings();
+                var board=new Dashboard(settings,false);
+                Check(board.Areas.Count==0 && board.Main.Get<TextBlock>("VolLabel").Text=="30%","empty UI");
+                board.Main.Width=1060;board.Main.Height=760;
+                Render(board.Main,"main");
+                var tactical=board.Tactical;
+                var atlas=tactical.Map;
+                Check(atlas.Stars.Count==8490 && atlas.Stars.Values.Count(s=>s.Plotted)==5485,"full SDE");
+                var jita=atlas.Find("Jita");var tama=atlas.Find("Tama");
+                Check(atlas.Find("吉他")==jita && jita.Id==30000142 && jita.Gates.Length==7,"SDE bilingual names");
+                var distances=atlas.Distances(jita);
+                var pairs=Routes.Parse(atlas,"Jita ↔ Tama\nTama -> Jita\n# note");
+                var transit=new Routes(atlas,jita,pairs);
+                Check(pairs.Count==1 && transit.Distance[tama.Id]==1 && transit.PathTo(tama).SequenceEqual(new[]{jita,tama}),"shortest bridge route");
+                Check(new Routes(atlas,tama,pairs).Distance[jita.Id]==1,"bidirectional bridges");
+                Check(new Routes(atlas,null,pairs).PathTo(jita).Count==0,"unknown origin");
+                Check(new Routes(atlas,jita,Routes.Parse(atlas,"")).Distance[tama.Id]==distances[tama.Id],"disabled bridges");
+                reject(()=>Routes.Parse(atlas,"Jita ↔ UnknownStar"));
+                reject(()=>Routes.Parse(atlas,"Jita ↔ Jita"));
+                var nfm=atlas.Find("NFM-0V");var h5=atlas.Find("H-5GUI");
+                Check(nfm.Tint==h5.Tint && nfm.FactionId==0 && atlas.Find("H-PA29").FactionId==500010 && nfm.Tint!=atlas.Find("H-PA29").Tint,"null-sec and NPC palette");
+                Check(atlas.Find("Amarr").Tint!=atlas.Find("Dodixie").Tint && atlas.Find("Amarr").FactionId==500003,"empire colors");
+                var bridgeData=Feed.Json("{\"type_id\":35841,\"solar_system_id\":30000230,\"name\":\"NFM-0V » H-5GUI - Sample\"}");
+                Check(BridgeSource.FromStructure(atlas,bridgeData)=="NFM-0V ↔ H-5GUI","validated ESI Ansiblex endpoints");
+                bridgeData["type_id"]=123;
+                Check(BridgeSource.FromStructure(atlas,bridgeData)==null,"ignore other structures");
+                var onlineRows=BridgeSource.ParseFeed(atlas,"from,to\nNFM-0V,H-5GUI\nH-5GUI,NFM-0V\n# sample");
+                Check(onlineRows=="NFM-0V ↔ H-5GUI","CSV subscription normalizes and deduplicates both directions");
+                Check(BridgeSource.ParseFeed(atlas,"1020000333444 NFM-0V » H-5GUI - Test")==onlineRows,"game export subscription");
+                Check(BridgeSource.ParseFeed(atlas,"{\"bridges\":[{\"from\":30000230,\"to\":\"H-5GUI\"},{\"from\":\"Jita\",\"to\":\"Tama\",\"disabled\":true}]}")==onlineRows,"JSON subscription resolves names and IDs");
+                foreach(string rejected in new[]{"","<html>login</html>","NFM-0V,H-5GUI\nFake,Jita","[]","[{\"from\":\"Jita\"}]","Jita,Jita"}){
+                    try{BridgeSource.ParseFeed(atlas,rejected);Check(false,"invalid subscription accepted");}catch(FormatException){passed++;}
+                }
+                foreach(string url in new[]{"http://example.org/list","file:///C:/sample.txt","https://user:pass@example.org","https://localhost/data"}){
+                    try{BridgeSource.ValidateUrl(url);Check(false,"unsafe subscription accepted");}catch(FormatException){passed++;}
+                }
+                Check(Tactical.Fresh(DateTime.UtcNow.AddMinutes(-1).Ticks,30)&&!Tactical.Fresh(DateTime.UtcNow.AddHours(-25).Ticks,1440),"bridge TTL");
+                Check(nfm.HasDot && h5.HasDot && nfm.DotX!=h5.DotX && atlas.Stars.Values.Count(a=>a.HasDot)>5000,"DOTLAN anchors");
+                Check(Math.Abs(nfm.LightYears(h5)-8.61)<.01 && h5.LightYears(nfm)==nfm.LightYears(h5),"SDE 3D light years");
+                Check(distances[atlas.Find("Perimeter").Id]==1 && distances[tama.Id]>1 && distances.Count>5000,"gate graph");
+                var logs=new LogBook(atlas);
+                var move=logs.Parse("\uFEFF[ 2026.12.15 01:02:17 ] EVE系统 > 频道更换为本地：吉他*","Test",null,true);
+                Check(move.At==jita && move.Kind=="移动","Chinese channel");
+                var move2=logs.Parse("[ 2026.12.15 01:03:17 ] EVE System > Channel changed to Local : Tama","Test",null,true);
+                Check(move2.At==tama,"English channel");
+                var alerts=logs.Parse("[ 2026.12.15 01:04:17 ] Scout > Tama 5 Test Pilot nv","Test",jita,false);
+                Check(alerts.Kind=="危险" && alerts.At==tama,"intel system parsing");
+                var now=DateTime.UtcNow;
+                Func<string,int,Signal> parseReport=(text,age)=>{
+                    var e=logs.Parse("[ 2026.12.15 01:05:00 ] Echo > "+text,"Client",null,false);
+                    e.Time=now.AddSeconds(-age);e.Channel="wc.Vale+Tr+Ge";return e;
+                };
+                var one=parseReport("Vex Marlow  T-ZWA1*",58);
+                Check(parseReport("T-ZWA1* 10+ nv",1).Crowd && !parseReport("T-ZWA1* 9 nv",1).Crowd,"deep red threshold");
+                Check(parseReport("T-ZWA1*  Vex Marlow  Redeemer",1).HighValue && parseReport("T-ZWA1*  帕拉丁级",1).HighValue &&
+                    !parseReport("T-ZWA1*  Vex Marlow Sabre",1).HighValue,"valuable reported hulls only");
+                Check(Ships.Name(33697)=="Prospect" && Ships.Description(33697).Contains("掘金者") && Ships.Name(0)==null,"embedded bilingual ship catalog");
+                Check(parseReport("T-ZWA1* Vex Marlow Vexor Navy Issue",0).Hull=="Vexor Navy Issue","longest ship first");
+                Check(parseReport("T-ZWA1* Vex Marlow  掘金者级",0).Hull=="掘金者级","SDE Chinese ship name");
+                foreach(var keyword in new[]{"dropper","投子","隐投","掘金","prospect","Prospect作战探针","combat scanner probes","战斗探针","blops"}){
+                    var suspect=parseReport("T-ZWA1*  Vex Marlow  "+keyword,0);
+                    var watched=IntelFrame.Build(new[]{suspect},now,75,true).Watches;
+                    Check(suspect.WatchReason!="" && watched.Count==1 && watched[0].Name=="Vex Marlow","watch exact target "+keyword);
+                }
+                foreach(string keyword in new[]{"秃鹰","秃鹰级","太阳神","太阳神级","咒逐","猎豹","猎犬","纳美西斯","净化","蝎尾怪","安抚者","克雷默斯","凯帝斯","收藏家","九头蛇","侧进蛇","Buzzard","Helios","Anathema","Cheetah","Nemesis","Manticore","Hound","Purifier","Chremoas","Caedes","Pacifier","Virtuoso","Hydra","Sidewinder","隐轰","隐形特勤舰","covert ops","covops","stealth bomber","bombers"}){
+                    var intel=parseReport("T-ZWA1*  Vex Marlow  "+keyword,0);
+                    Check(intel.Hull!="" && intel.WatchReason!="" && intel.Targets.Single()=="Vex Marlow" && !intel.HighValue,"scout tag "+keyword);
+                }
+                foreach(string negative in new[]{"不是秃鹰","没有隐轰","not a Helios","no bombers","Heron","Rifter","Houndish"})
+                    Check(parseReport("T-ZWA1*  Vex Marlow  "+negative,0).WatchReason=="","avoid scout false alarm "+negative);
+                var tagged=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase){"vex marlow"};
+                var manual=IntelFrame.Build(new[]{one},now,75,true,150,600,tagged);
+                Check(manual.Watches.Single().Manual && manual.Watches.Single().Blops==0 && one.WatchReason=="","manual watch is not BLOPS evidence");
+                var fleet=parseReport("T-ZWA1* 2 Alpha, Bravo  Buzzard",1);
+                tagged.Add("Bravo");
+                Check(IntelFrame.Build(new[]{fleet},now,75,true,150,600,tagged).Watches.Single().Name=="Bravo","manual watch respects a single marked fleet member");
+                Check(!IntelFrame.Build(new[]{one,parseReport("T-ZWA1 clr",0)},now,75,true,150,600,tagged).Watches.Any() && tagged.Contains("Vex Marlow"),"clr clears last location not saved tag");
+                Check(!IntelFrame.Build(new[]{one},now.AddSeconds(600),75,true,150,600,tagged).Risk.Any(),"expired manual position");
+                var linkedName=parseReport("T-ZWA1* Kira Vale dropper",8);
+                Check(linkedName.At==one.At && linkedName.Targets.Single()=="Kira Vale","linked system resolves pilot surname");
+                var note=parseReport("Vex Marlow dropper",20);
+                Check(IntelFrame.Build(new[]{note},now,75,true).Watches.Count==0 &&
+                    IntelFrame.Build(new[]{note,parseReport("T-ZWA1* Vex Marlow",0)},now,75,true).Watches.Single().Latest.At==one.At,
+                    "unlocated warning waits for a sighting");
+                var suspectReport=parseReport("T-ZWA1* Vex Marlow Prospect作战探针",100);
+                var again=parseReport("C-FP70* Vex Marlow nv",8);
+                var latestWatch=IntelFrame.Build(new[]{suspectReport,again},now,45,true);
+                Check(latestWatch.Watches.Single().Latest.At==again.At && latestWatch.Watches[0].Evidence.Hull=="Prospect" &&
+                    !latestWatch.Risk.Contains(suspectReport.At.Id),"watch transfer and evidence");
+                Check(IntelFrame.Build(new[]{suspectReport,again},now.AddSeconds(500),45,true).Watches.Count==0,"unconfirmed sightings do not renew suspicion");
+                Check(IntelFrame.Build(new[]{suspectReport,again,parseReport("C-FP70 clr",0)},now,45,true).Watches.Count==0,"clr releases watch");
+                var probeReport=parseReport("4-HWWF combat probes",0);
+                Check(probeReport.Targets.Length==0 && probeReport.Hull=="" && IntelFrame.Build(new[]{probeReport},now,45,true).Watches.Single().Name=="","probe report not a Probe ship or author");
+                Check(IntelFrame.Build(new[]{probeReport},now.AddSeconds(150),45,true).Watches.Count==0,"anonymous watch expires as ordinary alert");
+                Check(parseReport("4-HWWF Vex Marlow not a dropper",0).WatchReason=="" && parseReport("4-HWWF 不是隐投",0).WatchReason=="","negation");
+                Check(IntelFrame.Build(new[]{parseReport("4-HWWF 2 Alpha, Bravo dropper",0)},now,45,true).Watches.Single().Name=="","no blanket attribution");
+                Check(IntelFrame.Build(new[]{parseReport("4-HWWF Prospect?",0),parseReport("4-HWWF kill: Prospect",0)},now,45,true).Watches.Count==0,"questions and kill links are not watches");
+                var followup=parseReport("投子",40);ChannelIntel.Context(followup,new[]{one}.ToList());
+                Check(followup.At==one.At && followup.Targets.SequenceEqual(one.Targets) && followup.Inferred,"related follow-up");
+                var oldDanger=parseReport("T-ZWA1* Vex Marlow nv",149);
+                Check(IntelFrame.Build(new[]{oldDanger},now,75,true).Strength[one.At.Id]<.01 &&
+                    !IntelFrame.Build(new[]{oldDanger},now.AddSeconds(1),75,true).Risk.Any(),"comet fades then expires without clr");
+                Check(IntelFrame.Build(new[]{oldDanger,one},now,75,true).Strength[one.At.Id]>.5,"renew by new report");
+                var two=parseReport("C-FP70*  Vex Marlow  Sabre",28);
+                var three=parseReport("ZA0L-U*  Vex Marlow  Sabre",3);
+                Check(one.Targets.Single()=="Vex Marlow" && two.Targets.Single()==one.Targets.Single() && two.Hull=="Sabre","linked names before and after systems");
+                var trip=new[]{one,two,three};
+                var plotted=IntelFrame.Build(trip,now,75,true);
+                Check(plotted.Tracks.Single().Stops.SequenceEqual(trip) && plotted.Bubbles.Single()==three && plotted.Risk.SetEquals(new[]{three.At.Id}),"latest pilot location with three stops");
+                Check(IntelFrame.Build(trip,now,75,false).Tracks.Count==0,"disable motion");
+                Check(IntelFrame.Build(trip,now.AddSeconds(72),75,true).Bubbles.Count==0 && IntelFrame.Build(trip,now.AddSeconds(72),75,true).Risk.Contains(three.At.Id),"timed bubbles leave risk marker");
+                Check(IntelFrame.Build(trip,now.AddMinutes(16),75,true).Risk.Count==0,"stale reports expire");
+                var cleared=IntelFrame.Build(trip.Concat(new[]{parseReport("ZA0L-U* clr",1)}),now,75,true);
+                Check(cleared.Tracks.Count==0 && cleared.Risk.Count==0 && cleared.Bubbles.Single().Kind=="安全","clr removes danger and motion");
+                Check(IntelFrame.Build(new[]{one,parseReport("C-FP70*  Drifter Two",2)},now,75,true).Tracks.Count==0,"reporter not a target");
+                Check(IntelFrame.Build(new[]{one,parseReport("Jita Vex Marlow nv",1)},now,75,true).Tracks.Count==0,"non-adjacent not joined");
+                Check(IntelFrame.Build(new[]{parseReport("T-ZWA1  Vex Marlow",200),three},now,75,true).Tracks.Count==0,"gap resets trail");
+                Check(parseReport("T-ZWA1 clr?",0).Kind=="询问" && parseReport("T-ZWA1 not clear",0).Kind=="危险","questions and negative clears");
+                Check(parseReport("主赏金池：120 万  T-ZWA1*",0).Kind=="发言" && parseReport("频道置顶信息：范例 T-ZWA1 clr",0).At==null,"ignore topic and bounty");
+                Check(parseReport("T-ZWA1* kill: Test Pilot (Sabre)",0).Kind=="战报","kill links not live threats");
+                Check(parseReport("T-ZWA1 to C-FP70",0).At==null && parseReport("5+ nv",0).At==null,"do not guess missing or ambiguous systems");
+                var mixedNames=parseReport("NFM-0V 5 Vex Marlow Kira Vale nv",1);
+                Check(mixedNames.Summary.Contains("Vex Marlow Kira Vale") && mixedNames.Targets.Length==0,"ambiguous names remain visible without speculative links");
+                Check(parseReport("T-ZWA1* Kill: Example (Sabre) CLR",0).Kind=="安全","explicit clear following kill");
+                var stale=trip.Concat(new[]{parseReport("ZA0L-U*  Vex Marlow",0)});
+                Check(IntelFrame.Build(stale,now.AddSeconds(73),75,true).Tracks.Count==0,"stationary reports do not extend stale motion");
+                var camp=parseReport("4-HWWF* 5+ gate camp nv",0);
+                Check(camp.Quantity=="5+" && camp.Targets.Length==0 && camp.Summary.Contains("堵门"),"camp strength not a pilot");
+                Check(parseReport("NFM-0V +33",0).Quantity=="+33" && parseReport("NFM-0V 500KM",0).Quantity=="","count vs range");
+                Check(parseReport("戴默斯级*  Vex Marlow  T-ZWA1*",0).Targets.Single()=="Vex Marlow","localized ship name");
+                var extraShip=parseReport("苍鹭级*",32);
+                ChannelIntel.Context(extraShip,trip.Take(1).ToList());
+                Check(extraShip.At==one.At && extraShip.Inferred && extraShip.Hull=="苍鹭级","hull followup inferred");
+                var unrelated=parseReport("clr",20);unrelated.Pilot="Other";
+                ChannelIntel.Context(unrelated,trip.Take(1).ToList());
+                Check(unrelated.At==null,"unrelated clear not applied");
+                var cfg=Settings.Parse("{\"Version\":2}");
+                Check(cfg.EffectiveChannels()=="wc.Vale" && cfg.BubbleSeconds==75 && cfg.TrackReports,"default intel rules");
+                cfg.ChannelKeys="";Check(cfg.EffectiveChannels()=="","explicit opt out");
+                var rulesPath=Path.Combine("check","intel-logs");
+                Directory.CreateDirectory(rulesPath);
+                string synthetic="[ 2026.12.15 01:02:03 ] Scout > NFM-0V*  Vex Marlow nv\r\n[ 2026.12.15 01:02:15 ] Scout > MY-T2P  4+  gate camp\r\n[ 2026.12.15 01:02:20 ] Scout > NFM-0V clr\r\n";
+                foreach(string file in new[]{"wc.Vale+Tr+Ge_20261215_010200_111.txt","wc.Vale+Tr+Ge_20261215_010200_222.txt","Other_20261215_010200_333.txt"})
+                    File.WriteAllText(Path.Combine(rulesPath,file),synthetic,System.Text.Encoding.Unicode);
+                var matching=new LogBook(atlas);
+                matching.Update(rulesPath,"wc.vale，警报");
+                Check(matching.Intel.Count==3 && matching.Intel.All(r=>r.Channel=="wc.Vale+Tr+Ge"),"partial channel keyword and multiple clients deduplicated");
+                matching.Update(rulesPath,"wc.Vale","CAMP,诱导");
+                Check(matching.Intel.Count==2 && matching.Intel.Any(e=>e.Kind=="安全"),"body filter reapplied, clears preserved");
+                matching.Update(rulesPath,"unrelated");
+                Check(matching.Intel.Count==0 && matching.Events.Count==0,"changing channel clears stale reports");
+                var localPath=Path.Combine("check","sample-logs");
+                Directory.CreateDirectory(localPath);
+                var sampleFile=Path.Combine(localPath,"本地_20261215_010217_0001.txt");
+                File.WriteAllText(sampleFile,"  Listener: Test\r\n\uFEFF[ 2026.12.15 01:02:17 ] EVE系统 > 频道更换为本地：吉他*\r\n[ 2026.12.15 01:03:00 ] Test > ",System.Text.Encoding.Unicode);
+                logs.Update(localPath,"");
+                Check(logs.Positions.Count==1 && logs.Positions[0].At==jita && logs.Events.Count==1,"streaming partial record");
+                File.AppendAllText(sampleFile,"Tama clear\r\n",System.Text.Encoding.Unicode);
+                logs.Update(localPath,"");logs.Update(localPath,"");
+                Check(logs.Events.Count==2 && logs.Events.First().Kind=="安全","incremental log deduplication");
+                if(args.Length==0 && Directory.Exists(LogBook.DefaultPath)){
+                    logs.Update(LogBook.DefaultPath,"");
+                    Console.WriteLine("Actual logs: "+logs.Positions.Count(p=>p.At!=null)+" mapped positions, "+logs.Events.Count+" entries (text withheld)");
+                }
+                var sampleKill=Battle.Parse("{\"killmail_id\":10,\"sequence_id\":50,\"esi\":{\"killmail_time\":\"2026-12-15T00:03:04Z\",\"solar_system_id\":30000142,\"victim\":{\"ship_type_id\":585}},\"zkb\":{\"totalValue\":75000000,\"npc\":false,\"attackerCount\":3}}");
+                Check(sampleKill.Link=="https://zkillboard.com/kill/10/" && sampleKill.Amount.Contains("75"),"r2z2");
+                if(File.Exists("check/kill.json")){
+                    var actual=Battle.Parse(File.ReadAllText("check/kill.json"));
+                    Check(actual.Id>0 && actual.Seq>0 && atlas.Stars.ContainsKey(actual.SystemId),"real zKB payload");
+                }
+                Check(Feed.Backoff(1)>=6 && Feed.Backoff(4)>Feed.Backoff(1),"R2Z2 backoff");
+                if(args.Length>0){
+                    var root=Path.Combine("check","feed-test");
+                    Directory.CreateDirectory(root);
+                    string seed=Path.Combine(root,"r2z2.position");
+                    if(!File.Exists(seed) && File.Exists("check/kill.json")){
+                        var start=Battle.Parse(File.ReadAllText("check/kill.json"));
+                        File.WriteAllText(seed,(start.Seq+1)+" "+DateTimeOffset.UtcNow.ToUnixTimeSeconds()+" 0 0");
+                    }
+                    var streamed=new System.Collections.Generic.List<Battle>();
+                    using(var quit=new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(48))){
+                        try{
+                            Feed.Run(b=>{streamed.Add(b);if(streamed.Count==2)quit.Cancel();},
+                                msg=>Console.WriteLine("Feed: "+msg),quit.Token,root).GetAwaiter().GetResult();
+                        }catch(OperationCanceledException){}
+                    }
+                    Check(streamed.Count==2 && streamed[1].Seq==streamed[0].Seq+1,"live sequential feed");
+                    var kb=streamed[0];
+                    Check(File.ReadAllText(seed).StartsWith((streamed[1].Seq+1)+" "),"resume position");
+                    var types=Feed.ShipNames(new[]{kb.ShipId},System.Threading.CancellationToken.None).GetAwaiter().GetResult();
+                    Check(types.ContainsKey(kb.ShipId),"live type name");
+                    Console.WriteLine("Live feed tested: "+kb.Link+" / "+types[kb.ShipId]);
+                }
+                tactical.Window.Width=1618;tactical.Window.Height=960;
+                move.Time=DateTime.UtcNow.AddMinutes(-4);alerts.Time=DateTime.UtcNow.AddMinutes(-2);
+                tactical.ChooseHome(new System.Collections.Generic.List<Signal>{move},false);
+                Check(tactical.Chart.Projecting && tactical.Chart.Home==jita && tactical.Chart.Selected.Name=="4-HWWF","asynchronous position retains default umbrella");
+                board.Main.Get<Button>("Locate").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(!tactical.Chart.Projecting && tactical.Chart.Selected==jita,"return to home from 4-H");
+                tactical.ShowLog(new System.Collections.Generic.List<Signal>{alerts,move},"模拟频道  ·  布局测试");
+                var shipLabels=new[]{"Rifter","Caracal","Venture","Capsule","Ishtar","Drake","Merlin","Manticore","Condor","Moa","Jackdaw"};
+                int counter=0;
+                foreach(var star in new[]{jita,tama,atlas.Find("Amarr"),atlas.Find("Uedama")}.Concat(jita.Gates.Select(id=>atlas.Stars[id]))){
+                    var testKill=new Battle{Id=100+counter,Time=DateTime.UtcNow.AddMinutes(-counter),SystemId=star.Id,Attackers=3+counter,
+                        Value=(counter+1)*44620000,Ship=shipLabels[counter%shipLabels.Length]};
+                    tactical.Add(testKill);tactical.Add(testKill);counter++;
+                }
+                tactical.PaintFeed();
+                var feed=tactical.Window.Get<ListBox>("Battles");
+                var visible=feed.Items.Cast<KillRow>().ToArray();
+                Check(visible.Length>0 && visible.Length<counter && visible.All(r=>atlas.Stars[r.Kill.SystemId].Region==jita.Region) && visible.Select(r=>r.Kill.Id).Distinct().Count()==visible.Length,"only selected region, duplicate kill IDs");
+                Render(tactical.Window,"map");
+                Action<string> nav=key=>board.Main.Get<Button>(key).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                nav("All");Render(tactical.Window,"universe");
+                var chart=tactical.Chart;
+                var anchorAt=chart.Project(jita);double oldZoom=chart.Zoom;
+                chart.Scale(1.22,anchorAt);
+                Check((chart.Project(jita)-anchorAt).Length<.00001 && chart.Zoom>oldZoom,"cursor anchored zoom");
+                chart.Scale(100000);Check(chart.Zoom<=1250,"zoom bounded");
+                chart.Scale(.000001);Check(chart.Zoom>=2,"zoom out bounded");
+                settings.FeedBridges="Tama ↔ Jita";settings.EsiBridges="Jita ↔ Tama";
+                settings.FeedUpdated=settings.BridgeUpdated=DateTime.UtcNow.Ticks;
+                settings.UseBridges=true;tactical.RebuildRoutes();
+                Check(chart.Links.Count==1&&tactical.Network.Distance[tama.Id]==1,"two online sources merge into one active route");
+                settings.FeedUpdated=DateTime.UtcNow.AddHours(-25).Ticks;tactical.RebuildRoutes();
+                Check(chart.Links.Count==1,"stale subscription keeps fresh ESI");
+                settings.BridgeUpdated=settings.FeedUpdated;tactical.RebuildRoutes();
+                Check(chart.Links.Count==0&&tactical.Network.Distance[tama.Id]==distances[tama.Id],"expired online data removed from pathfinding");
+                string testList=Path.Combine("check","personal-test.txt");
+                File.WriteAllText(testList,"jita tama\nTama Jita");
+                tactical.LoadPersonal(testList);tactical.RebuildRoutes();
+                Check(chart.Links.Count==1 && tactical.Network.Distance[tama.Id]==1,"load personal list and merge reverse lines");
+                File.WriteAllText(testList,"Jita UnknownSystem");
+                Check(tactical.LoadPersonal(testList).Contains("读取失败"),"reject broken personal list");
+                tactical.RebuildRoutes();
+                Check(chart.Links.Count==1,"preserve last valid personal list on failed reload");
+                settings.Bridges="Jita ↔ Tama";settings.UseBridges=true;tactical.RebuildRoutes();
+                Check(chart.Links.Count==1,"manual and private routes deduplicated");
+                File.WriteAllText(testList,"");tactical.LoadPersonal(testList);
+                settings.Bridges="";tactical.RebuildRoutes();
+                Check(chart.Links.Count==0,"empty file clears personal list");
+                settings.Bridges="Jita ↔ Tama";tactical.RebuildRoutes();
+                tactical.ShowLog(new[]{parseReport("Tama* Vex Marlow nv",1)}.ToList(),"Test");
+                Check(tactical.NearestJumps==1 && settings.RangeTone(tactical.NearestJumps)==3,"bridge path puts report in urgent sound range");
+                var livePolicy=new SoundPolicy();
+                Func<long,Notice> ring=ms=>{
+                    var notice=livePolicy.Next(settings,board.ActiveSounds(),ms);
+                    if(notice!=null)livePolicy.Played(notice,ms);
+                    return notice;
+                };
+                var firstReport=parseReport("Tama* Vex Marlow nv",9);
+                tactical.ShowLog(new[]{firstReport}.ToList(),"Test");
+                Check(ring(0).Cue==Cue.Initial,"parsed pilot starts short cue");
+                var followUp=parseReport("Sabre",7);
+                ChannelIntel.Context(followUp,new[]{firstReport}.ToList());
+                tactical.ShowLog(new[]{firstReport,followUp}.ToList(),"Test");
+                Check(ring(2000).Cue==Cue.Details,"follow-up hull without repeated system triggers details");
+                tactical.ShowLog(new[]{parseReport("Tama* 4 nv",5)}.ToList(),"Test");
+                Check(ring(4000).Cause=="人数增加","parsed count growth bypasses quota");
+                tactical.ShowLog(new[]{parseReport("Tama* Vex Marlow Helios",3)}.ToList(),"Test");
+                Check(ring(6000).Cue==Cue.Suspected,"parsed scout triggers distinct cue");
+                chart.Intel.Watches.Single().Blops=1;
+                Check(ring(8000).Cue==Cue.Confirmed && ring(10000)==null,"BLOPS change rings once");
+                tactical.ShowLog(new[]{parseReport("Tama* clr",1)}.ToList(),"Test");
+                Check(!board.ActiveSounds().Any(),"clear stops all channel cues");
+                tactical.ShowLog(new[]{firstReport}.ToList(),"Test");
+                Check(ring(13000)==null,"rapid return does not reset quota");
+                var history=board.PrepareHistory();
+                Check(board.History.Count==0,"history starts empty");
+                board.RecordSound(3,1,false,"首次");
+                var stamp=new DateTime(2026,12,15,21,44,38,DateTimeKind.Utc);
+                board.History.First().Time=stamp;
+                Check(board.History.First().Clock==stamp.ToLocalTime().ToString("HH:mm:ss") && history.Get<Button>("HistoryTime").Content.ToString().Contains("本地"),"history defaults to system time");
+                history.Get<Button>("HistoryTime").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(board.History.First().Clock=="21:44:38" && board.Main.Get<TextBlock>("Clock").Text.StartsWith("UTC") && !settings.LocalTime,"UTC updates recorded events and main clock");
+                board.Main.Get<Button>("TimeMode").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(new Signal{Time=stamp}.ShortTime==stamp.ToLocalTime().ToString("HH:mm") && settings.LocalTime,"main clock restores local display for intel");
+                Check(board.History.First().Place=="Tama" && board.History.First().Level=="紧急","channel sound history snapshots route and tier");
+                for(int i=0;i<202;i++)board.RecordSound(3,1,false,"重复");
+                Check(board.History.Count==200 && board.History.Last().Cause=="重复","sound history cap");
+                history.Get<Button>("ClearHistory").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(board.History.Count==0,"clear sound history");
+                Check(tactical.AppendBridge("","吉他","Amarr")=="Jita ↔ Amarr","accept two normalized endpoints");
+                foreach(string destination in new[]{"","Jita","DoesNotExist","Tama"}){
+                    try{tactical.AppendBridge("Tama ↔ Jita","Jita",destination);Check(false,"bad or duplicate endpoint accepted");}
+                    catch(FormatException){passed++;}
+                }
+                chart.Pointed(tama);
+                Check(board.Main.Get<TextBlock>("RouteLine").Text.Contains("跳桥") && chart.Route.Count==2,"hover shows bridge route");
+                chart.Pointed(null);settings.UseBridges=false;tactical.RebuildRoutes();
+                Check(tactical.Network.Distance[tama.Id]==distances[tama.Id],"toggle restores gate distances");
+                Check(tactical.NearestJumps==distances[tama.Id],"channel sound follows active routing");
+                tactical.ShowLog(new[]{parseReport("Jita* 1 nv",1),parseReport("Tama* 2 nv",1)}.ToList(),"Test");
+                Check(tactical.NearestJumps==0,"closest report wins");
+                tactical.ShowLog(new[]{parseReport("Jita* 1 nv",2),parseReport("Jita* clr",1)}.ToList(),"Test");
+                Check(tactical.NearestJumps==-1&&settings.RangeTone(tactical.NearestJumps)==0,"clear mutes channel alarm");
+                nav("Dotlan");Check(chart.Dotlan && chart.Regional,"enter DOTLAN");
+                tactical.Select(nfm,true);nav("SetRally");
+                Check(chart.Rally==nfm && !chart.Reach.Contains(h5.Id) && chart.Reach.Count>10 && chart.Reach.All(id=>atlas.Stars[id].LightYears(nfm)<=6),"3D range overlay");
+                Render(board.Main,"range");
+                int shortRange=chart.Reach.Count;
+                nav("BlopsRange");
+                Check(chart.Reach.Count>shortRange&&chart.Reach.SetEquals(atlas.Stars.Values.Where(a=>a.Plotted&&a!=nfm&&a.LightYears(nfm)<=8).Select(a=>a.Id)),"8 ly 3D membership");
+                Check(Settings.Parse(codec.Serialize(settings)).RangeLy==8,"8 ly choice persists");
+                nav("TitanRange");
+                Check(chart.Reach.Count==shortRange&&settings.RangeLy==6,"back to 6 ly");
+                var oldHome=chart.Home;var hub=atlas.Find("4-HWWF");
+                nav("Projection");Render(board.Main,"projection");
+                Check(chart.Projecting&&chart.Rally==hub&&chart.Home==oldHome&&settings.Rally==nfm.Name && settings.RangeLy==6,"fixed projection independent of manual rally and current location");
+                var projected=atlas.Stars.Values.Where(chart.InProjection).ToArray();
+                Check(projected.Length==199&&chart.Reach.Count==163&&chart.InnerCount==95&&chart.EdgeCount==35,"4-HWWF shell counts");
+                Check(projected.All(a=>a==hub||chart.Reach.Contains(a.Id)||a.Gates.Any(chart.Reach.Contains))&&projected.Select(chart.Project).Distinct().Count()==projected.Length,"unique layout and one gate fringe");
+                Check(chart.Reach.SetEquals(atlas.Stars.Values.Where(a=>a.Plotted&&a!=hub&&a.LightYears(hub)<=8).Select(a=>a.Id)),"projection matches CCP distances");
+                tactical.ShowLog(new[]{parseReport("4-HWWF* 3 nv",2)}.ToList(),"Test");Render(board.Main,"umbrella-alert");
+                Check(chart.CloseButtons.Count>0,"umbrella shows live intel");
+                Action<string> switchLayer=key=>{
+                    var box=board.Main.Get<CheckBox>(key);box.IsChecked=box.IsChecked!=true;
+                    box.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                };
+                switchLayer("FocusLabels");switchLayer("ShowBubbles");Render(board.Main,"umbrella-quiet");
+                Check(chart.FocusLabels && chart.CloseButtons.Count==0 && chart.Risk.Contains(hub.Id),"suppress cards without clearing risk");
+                switchLayer("FocusLabels");switchLayer("ShowBubbles");
+                chart.Scale(1.25);nav("CenterUmbrella");Render(board.Main,"umbrella-reset");
+                Check(chart.Zoom==1 && chart.CloseButtons.Count>0 && chart.Projecting,"restore cards after recenter");
+                var otherRegion=projected.First(a=>a.Region!=hub.Region&&chart.Reach.Contains(a.Id));
+                chart.Chosen(otherRegion);
+                Check(chart.Projecting && chart.Selected==otherRegion && chart.Rally==hub && chart.Home==oldHome,"click across region retains projection");
+                nav("All");
+                Check(!chart.Projecting && !chart.Regional && chart.Rally==nfm && chart.Reach.Count==shortRange,"restore saved 6 ly after universe");
+                nav("Projection");nav("Projection");
+                Check(!chart.Projecting&&chart.Dotlan&&chart.Rally==nfm && chart.Reach.Count==shortRange,"toggle back to previous regional layout");
+                tactical.Select(atlas.Stars.Values.First(a=>a.Region=="Pochven" && a.Plotted),true);
+                Check(!chart.Dotlan && chart.Regional,"missing layout uses 2D fallback");
+                nav("Fit");Check(!settings.Dotlan && chart.Regional,"2D region");
+                var showRange=board.Main.Get<CheckBox>("Range");showRange.IsChecked=false;
+                showRange.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                Check(chart.Reach.Count==0 && chart.Rally==null,"turn range off");
+                tactical.Select(atlas.Find("Amarr"),true);
+                Check(feed.Items.Count==1 && ((KillRow)feed.Items[0]).Place=="Amarr" && tactical.Chart.Hits.Count==1,"change region removes old kill links");
+                tactical.Select(atlas.Find("NFM-0V"),true);
+                Check(feed.Items.Count==0 && tactical.Chart.Hits.Count==0,"no hits in empty region");
+                tactical.Add(new Battle{Id=9001,SystemId=nfm.Id,ShipId=33697,Time=DateTime.UtcNow,Alliance="Example"});
+                tactical.PaintFeed(true);
+                Check(((KillRow)feed.Items[0]).Type=="Prospect" && chart.Losses.Single().Hull=="Prospect" && chart.Intel.Watches.Count==0,"local zKB ship lookup and separate loss bubble");
+                chart.ExpireKills(DateTime.UtcNow.AddSeconds(76));
+                Check(chart.Losses.Count==0 && chart.Hits[nfm.Id]==1,"loss bubble independent of historic hit count");
+                foreach(int beaconId in new[]{60244,92183})tactical.Add(new Battle{Id=beaconId,SystemId=h5.Id,ShipId=beaconId,Time=DateTime.UtcNow});
+                tactical.PaintFeed(true);
+                Check(feed.Items.Count==3 && !chart.Hits.ContainsKey(h5.Id) && !chart.Losses.Any(k=>k.At==h5) && !chart.Newest.Contains(h5.Id),"both analysis beacons feed only");
+                tactical.ShowLog(new[]{parseReport("NFM-0V* Vex Marlow  Prospect",1),parseReport("H-5GUI* 10+ Paladin nv",3)}.ToList(),"Test");
+                Render(board.Main,"links");
+                var link=chart.PilotLinks.First(k=>k.Item2=="Vex Marlow");
+                Check(chart.PilotAt(new System.Windows.Point(link.Item1.Left+1,link.Item1.Top+1))=="Vex Marlow" && chart.PilotAt(new System.Windows.Point(1,1))==null,"bubble name bounds");
+                Check(chart.Intel.Crowds.Contains(h5.Id) && chart.Intel.Valuable.Contains(h5.Id),"simultaneous high value and large group");
+                var mark=chart.MarkButtons.Single(k=>k.Item2=="Vex Marlow");
+                var hit=new System.Windows.Point(mark.Item1.Left+3,mark.Item1.Top+3);
+                Check(chart.MarkAt(hit)=="Vex Marlow" && chart.PilotAt(hit)==null,"tag hit area separate from zKB");
+                var focused=chart.Intel.Watches.Single().Latest;
+                var dismiss=chart.CloseButtons.Single(c=>c.Item2==focused.BubbleKey);
+                var crossPoint=new System.Windows.Point(dismiss.Item1.Left+12,dismiss.Item1.Top+12);
+                Check(chart.CloseAt(crossPoint)==focused.BubbleKey && chart.PilotAt(crossPoint)==null && chart.MarkAt(crossPoint)==null,"close control isolated");
+                int beforeClose=tactical.NearestJumps;
+                chart.DismissBubble(focused.BubbleKey);chart.DismissBubble("kb/9001");
+                tactical.PaintFeed(true);Render(board.Main,"closed");
+                Check(!chart.CloseButtons.Any(c=>c.Item2==focused.BubbleKey||c.Item2=="kb/9001") && chart.PilotLinks.Count==0 && chart.Intel.Watches.Count==1 && chart.Risk.Contains(nfm.Id)&&tactical.NearestJumps==beforeClose&&chart.Hits[nfm.Id]==1,"hide across feed refresh without clearing risk, range, watch or kill");
+                var newer=parseReport("NFM-0V* Vex Marlow  Prospect",0);
+                tactical.ShowLog(new[]{newer}.ToList(),"Test");Render(board.Main,"fresh-bubble");
+                Check(chart.CloseButtons.Any(c=>c.Item2==newer.BubbleKey)&&chart.PilotLinks.Any(c=>c.Item2=="Vex Marlow"),"new observation restores bubble");
+                chart.ToggleDropper("Vex Marlow");
+                Check(chart.Intel.Watches.Single().Manual && settings.MarkedDroppers.Single()=="Vex Marlow","bubble mark persists");
+                tactical.ShowLog(new[]{parseReport("NFM-0V* Vex Marlow nv",1)}.ToList(),"Test");
+                Check(chart.Intel.Watches.Single().Manual&&chart.Intel.Watches.Single().Latest.At==nfm,"new report uses persistent tag");
+                chart.ToggleDropper("Vex Marlow");
+                Check(chart.Intel.Watches.Count==0 && settings.MarkedDroppers.Count==0,"manual unmark");
+                board.Main.Get<Button>("SoundLess").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(settings.SoundJumps==5,"range control applies to settings");
+                board.Main.Get<Button>("DefaultRange").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(settings.SoundJumps==6&&settings.MediumJumps==4,"range control resets to defaults");
+                board.ApplyLimit("Urgent","7");Check(settings.UrgentJumps==7&&settings.MediumJumps==7,"editable range keeps limits ordered");
+                board.ApplyLimit("Sound","4");Check(settings.UrgentJumps==4 && settings.RangeTone(5)==0,"numeric outer limit");
+                board.ApplyLimit("Sound","99");Check(settings.SoundJumps==4,"reject out of range input");
+                board.Main.Get<Button>("DefaultRange").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var workspace=board.Main.Get<Grid>("Workspace");
+                var layoutRoot=(FrameworkElement)board.Main.Content;
+                var highDpi=new System.Windows.Size(2560,1440);
+                layoutRoot.Measure(highDpi);layoutRoot.Arrange(new Rect(highDpi));layoutRoot.UpdateLayout();
+                Check(workspace.ActualWidth==2560 && chart.ActualWidth>2000 && feed.ActualHeight>350,"4K at 150 percent Windows scale");
+                var wide=new System.Windows.Size(3840,2160);layoutRoot.Measure(wide);layoutRoot.Arrange(new Rect(wide));layoutRoot.UpdateLayout();
+                Check(workspace.ActualWidth==3840 && workspace.ActualHeight==2160 && chart.ActualWidth>3100 && feed.ActualHeight>600,"4K expands map and feed instead of magnifying");
+                tactical.ShowLog(new System.Collections.Generic.List<Signal>(),"Test");Render(board.Main,"links-cleared");
+                Check(chart.PilotLinks.Count==0 && chart.MarkButtons.Count==0,"expired link bounds removed");
+                tactical.Select(jita,true);
+                var dialog=UI.Read<Window>("Location.xaml");dialog.Resources=board.Main.Resources;
+                dialog.Get<TextBlock>("Heading").Text="区域 1  ·  星系定位";
+                dialog.Get<TextBlock>("Pilot").Text="尚未授权，可直接框选或手填";
+                dialog.Get<TextBox>("Callback").Text=EsiLocation.Callback;
+                Render(dialog,"location");
+                var demo=Dashboard.Sample(board.Main);
+                Render(demo,"sample");
+                var members=demo.Get<StackPanel>("WithHeader");
+                var numbered=new RenderTargetBitmap(220,121,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                numbered.Render(members);
+                var numberPng=new PngBitmapEncoder();numberPng.Frames.Add(BitmapFrame.Create(numbered));
+                using(var buffer=new MemoryStream()){
+                    numberPng.Save(buffer);buffer.Position=0;
+                    using(var b=new Bitmap(buffer)){
+                        var zone=new Zone{Width=220,Height=121,Device="a",NameStart=20};
+                        var read=Reader.Scan(b,zone);
+                        Check(!read.CountBox.IsEmpty && read.Rows.Count==4 && read.Count(false)==0,"person header excluded from standings");
+                        using(var crop=b.Clone(read.CountBox,PixelFormat.Format32bppRgb))
+                            Check(RosterCount.Recognize(crop)==27,"first number after person icon");
+                        var cal=new Calibration(board.Main,b,zone,"1",false);
+                        Render(cal.Dialog,"count-tune");
+                        Check(cal.Dialog.Get<TextBlock>("CountHint").Text.Contains("27"),"calibration detects local population");
+                        zone.Population=new PopulationBox{X=18,Y=1,Width=55,Height=22};
+                        var saved=Settings.Parse(codec.Serialize(new Settings{Zones={zone}})).Zones[0];
+                        var marked=Reader.Scan(b,saved);
+                        Check(marked.Rows.Count==4 && marked.CountBox==zone.Population.Bounds(),"manual ROI persistence");
+                        var meter=new RosterCount();
+                        for(int wait=0;wait<60 && !marked.Population.HasValue;wait++){
+                            meter.Update(b,marked,wait*50);
+                            System.Threading.Thread.Sleep(25);
+                        }
+                        Check(marked.HeaderInk && new RosterGuard().Inspect(saved,marked)==null,"valid digits in manual header");
+                        var guard=new RosterGuard();var autoZone=new Zone{Width=220,Height=121,NameStart=20};
+                        Check(guard.Inspect(autoZone,read)==null&&guard.Inspect(autoZone,read)==null,"learn existing person header");
+                        Check(marked.Population==27,"background population OCR");
+                        using(var g=Graphics.FromImage(b))g.FillRectangle(Brushes.Black,marked.CountBox);
+                        var changed=Reader.Scan(b,saved);
+                        Check(new RosterGuard().Inspect(saved,changed)!=null && guard.Inspect(autoZone,Reader.Scan(b,autoZone))!=null,"covered calibrated and automatic headers");
+                        meter.Update(b,changed,4000);
+                        Check(!changed.Population.HasValue,"changed crop does not carry stale total");
+                    }
+                }
+                Check(RosterCount.Parse("1,204")==1204 && RosterCount.Parse("227 42")==227 && RosterCount.Parse("Pilot 7")==null,"reject names and parse first count");
+                string[] ids={"Good","White","Missing","Yellow","Orange","Red"};
+                int[] levels={0,1,0,1,2,3};
+                for(int j=0;j<ids.Length;j++){
+                    demo.Get<Button>(ids[j]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var roster=members;roster.UpdateLayout();
+                    var frame=new RenderTargetBitmap(220,121,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                    frame.Render(roster);
+                    var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(frame));
+                    using(var stream=new MemoryStream()){
+                        png.Save(stream);stream.Position=0;
+                        using(var bmp=new Bitmap(stream)){
+                            var read=Reader.Scan(bmp,new Zone{NameStart=20});
+                            Console.WriteLine(ids[j]+": "+String.Join(" ",read.Rows.Select(r=>r.Kind.ToString())));
+                            if(ids[j]=="Yellow")Check(read.Yellows==1,"yellow tag");
+                            Check(read.Rows.Count==4 && read.Level(false)==levels[j],"demo "+ids[j]);
+                        }
+                    }
+                }
+                using(var bmp=Sample(1)){
+                    var z=new Zone{Width=bmp.Width,Height=bmp.Height,NameStart=18};
+                    var cal=new Calibration(board.Main,bmp,z,"1",false);cal.Dialog.MaxHeight=650;
+                    Render(cal.Dialog,"tune");
+                    board.Main.Get<TextBox>("Input").Text="Chribba";
+                    board.Main.Get<StackPanel>("Empty").Visibility=Visibility.Collapsed;
+                    board.Main.Get<ListBox>("Pilots").ItemsSource=result;
+                    var batch=new SelectionBatch(settings.Zones);
+                    var left=new Rectangle(-1920,-100,1920,1080);
+                    var right=new Rectangle(0,0,1920,1080);
+                    Check(batch.Add(new Rectangle(-45,0,168,174),"left",left,1)!="","no spanning");
+                    Check(batch.Add(new Rectangle(10,0,18,12),"right",right,1)!="","too small");
+                    for(int i=0;i<4;i++)
+                    {
+                        var r=new Rectangle(i==0?-300:i*200,80,168,174);
+                        Check(batch.Add(r,i==0?@"\\.\DISPLAY2":@"\\.\DISPLAY1",i==0?left:right,1)=="","multiple selections");
+                    }
+                    batch.Undo();Check(batch.Items.Count==3,"undo");
+                    Check(batch.Add(new Rectangle(820,100,190,220),"right",right,1.5)=="" && batch.Items[3].NameStart==26 && batch.Items[0].NameStart==17,"mixed scaling");
+                    batch.Undo();
+                    Check(batch.Add(batch.Items[2].Bounds(),"right",right,1)!="","ignore duplicate");
+                    foreach(var item in batch.Items){
+                        item.Location=new Place{Manual="Jita"};
+                        board.Commit(null,item);
+                    }
+                    Check(board.Areas.Count==3 && settings.Zones.Count==3 && board.Areas[2].Zone.Id==3,"append");
+                    var stored=Settings.Parse(codec.Serialize(settings));
+                    Check(stored.Zones.Count==3 && stored.Zones[0].X==-300 && stored.Zones[2].Id==3,"persist multiple");
+                    board.Main.Get<Button>("Mute").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Func<Zone,Bitmap> capture=area=>Sample(1);
+                    board.Poll(capture);board.Poll(capture);
+                    var demoLocal=board.Areas[0].Delay;
+                    demoLocal.Reset();for(int k=0;k<=4;k++)demoLocal.Tick(2,k*550);
+                    board.RecordSound(3,0,true,"新增");
+                    Check(board.History.First().Source=="本地"&&board.History.First().Place=="Jita","local history includes active system");
+                    Check(board.Areas.All(a=>a.Alarm.Level==3) && board.Main.Get<TextBlock>("State").Text.Contains("3 区"),"all regions monitored");
+                    board.Poll(zoneView=>zoneView.Id==1?new Bitmap(168,174):capture(zoneView));
+                    Check(demoLocal.Audible==0 && board.Areas[0].Live==null && board.Areas[0].Paused!="" &&
+                        board.Areas[1].Alarm.Level==3 && !board.Main.Get<Button>("CopyAlert").IsEnabled,"obstruction cancels one local alert and blocks stale copy");
+                    board.Poll(capture);
+                    Check(board.Areas[0].Paused=="" && demoLocal.Audible==0 && !board.Areas[0].Stable,"restored list starts confirmation from scratch");
+                    for(int wait=0;wait<80 && !board.Main.Get<Button>("CopyAlert").IsEnabled;wait++){
+                        System.Threading.Thread.Sleep(60);board.Poll(capture);
+                    }
+                    Check(board.Main.Get<TextBox>("Message").Text=="Jita 4 War Target Orange Sky nv","three regions deduplicated");
+                    var editor=board.Main.Get<TextBox>("Message");editor.Text="Jita 4 edited nv";board.Poll(capture);
+                    Check(editor.Text=="Jita 4 edited nv" && board.Main.Get<Button>("ResetMessage").IsEnabled,"stable draft survives polling");
+                    nav("ResetMessage");
+                    Check(editor.Text=="Jita 4 War Target Orange Sky nv" && board.Main.FindName("CopyKey")==null,"click to restore, no alert shortcut");
+                    Check(stored.Zones[0].Location.Manual=="Jita","location persistence");
+                    board.Main.Get<Button>("Toggle").Content="停止监控";
+                    var strip=board.Main.Get<System.Windows.Controls.Primitives.UniformGrid>("GroupStrip");
+                    Check(strip.Children.Count==1 && tactical.Chart.Local[jita.Id]==4,"three views one local badge");
+                    foreach(var view in board.Areas)view.Live.Population=27;
+                    board.RefreshReport();
+                    Check(board.Main.Get<TextBlock>("Population").Text=="本地 27" && board.Main.Get<TextBox>("Message").Text=="Jita 4 War Target Orange Sky nv","population distinct from threat count, never summed");
+                    board.Areas[0].Live.Population=28;board.RefreshReport();
+                    Check(board.Main.Get<TextBlock>("Population").Text=="本地 待核对" && tactical.Chart.Local[jita.Id]==4,"inconsistent counts do not change alarms");
+                    board.Areas[0].Live.Population=27;board.RefreshReport();
+                    Render(board.Main,"results");
+                    board.Areas[2].Zone.Location.Manual="jita";
+                    board.RefreshReport();
+                    Check(!board.Main.Get<Button>("Next").IsEnabled,"case insensitive system grouping");
+                    board.Areas[2].Zone.Location.Manual="Amarr";board.Poll(capture);
+                    Check(!tactical.Chart.Local.ContainsKey(atlas.Find("Amarr").Id),"no old roster on first frame after travel");
+                    board.Poll(capture);
+                    Check(strip.Children.Count==2 && tactical.Chart.Local.Count==2,"two simultaneous local groups");
+                    ((Button)strip.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(tactical.Chart.Selected==atlas.Find("Amarr") && feed.Items.Count==1,"monitor group selects map and feed");
+                    Check(board.Main.Get<TextBox>("Message").Text.StartsWith("Amarr 4 "),"separate systems");
+                    tactical.Select(jita,true);
+                    Check(board.Main.Get<TextBox>("Message").Text.StartsWith("Amarr 4 "),"map browsing does not redirect copy target");
+                    settings.RedOnly=true;
+                    board.Poll(capture);board.Poll(capture);
+                    Check(board.Main.Get<TextBox>("Message").Text.StartsWith("Amarr 4 ") && board.Areas[2].Alarm.Confirmed==2,"all four colors despite audio filter");
+                    settings.RedOnly=false;
+                    board.Poll(a=>a.Id==3?new Bitmap(168,174):capture(a));
+                    Check(!board.Main.Get<Button>("CopyAlert").IsEnabled && !tactical.Chart.Local.ContainsKey(atlas.Find("Amarr").Id),"lost region suppresses alert");
+                    board.Poll(capture);board.Poll(capture);
+                    board.Main.Get<Button>("LookupTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Render(board.Main,"lookup");
+                    Check(board.Main.Get<Border>("IntelPanel").Visibility==Visibility.Visible && board.Main.Get<Border>("Drawer").Visibility==Visibility.Visible,"query alongside monitoring");
+                    for(int k=0;k<4;k++){
+                        var extra=batch.Items[1].Copy();
+                        extra.X+=600+k*200;
+                        board.Commit(null,extra);
+                    }
+                    for(int index=3;index<7;index++)board.Areas[index].Zone.Location.Manual=new[]{"Tama","Perimeter","Uedama","NFM-0V"}[index-3];
+                    board.Poll(capture);board.Poll(capture);
+                    for(int step=0;step<4;step++)board.Main.Get<Button>("Next").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(board.Main.Get<TextBlock>("SystemName").Text=="NFM-0V" && strip.Children.Count==2,"page to sixth monitor group");
+                    board.Main.Get<Button>("Next").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(board.Main.Get<TextBlock>("SystemName").Text=="Jita","wrap around monitor groups");
+                    Render(board.Main,"many");
+                    Check(board.Main.Get<ScrollViewer>("ZoneScroll").ScrollableHeight>0,"scrolling list");
+                    var seven=Settings.Parse(codec.Serialize(settings));
+                    Check(seven.Zones.Count==7 && seven.Zones.Last().Id==7,"restore seven areas");
+                    while(board.Areas.Count>3)board.Remove(board.Areas.Last());
+                    var third=board.Areas[2];
+                    board.Remove(board.Areas[1]);
+                    Check(board.Areas.Count==2 && board.Areas[1]==third && third.Alarm.Level==3,"remove middle without reset");
+                    var replacement=third.Zone.Copy();replacement.X=500;
+                    board.Commit(third,replacement);
+                    Check(settings.Zones[1].X==500 && settings.Zones[1].Id==3 && third.Alarm.Level==0,"reselect");
+                    var enabled=third.Card.Get<CheckBox>("Enable");
+                    enabled.IsChecked=false;enabled.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    board.Poll(capture);board.Poll(capture);
+                    Check(!third.Zone.Enabled && board.Main.Get<TextBlock>("State").Text.Contains("1 区"),"disabled area ignored");
+                    board.Remove(third);board.Remove(board.Areas[0]);
+                    Check(tactical.Chart.Local.Count==0 && !board.Main.Get<Button>("CopyAlert").IsEnabled,"clear local map markers and copy state");
+                    Check(board.Areas.Count==0 && settings.Zones.Count==0 && board.Main.Get<StackPanel>("NoZones").Visibility==Visibility.Visible,"clear regions");
+                }
+                Console.WriteLine("PASSED "+passed+" checks + XAML render");return 0;
+            }catch(Exception e){Console.WriteLine(e);return 1;}
+        }
+    }
+}

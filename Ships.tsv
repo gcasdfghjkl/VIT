@@ -1,0 +1,430 @@
+582	Bantam	矮脚鸡级	Frigate
+583	Condor	秃鹫级	Frigate
+584	Griffin	狮鹫级	Frigate
+585	Slasher	伐木者级	Frigate
+586	Probe	探索级	Frigate
+587	Rifter	裂谷级	Frigate
+588	Reaper	死神号	Corvette
+589	Executioner	刽子手级	Frigate
+590	Inquisitor	检察官级	Frigate
+591	Tormentor	巨神兵级	Frigate
+592	Navitas	纳维达斯级	Frigate
+593	Tristan	特里斯坦级	Frigate
+594	Incursus	因卡萨斯级	Frigate
+596	Impairor	帝国号	Corvette
+597	Punisher	惩罚者级	Frigate
+598	Breacher	分裂者级	Frigate
+599	Burst	爆发级	Frigate
+601	Ibis	伊毕斯号	Corvette
+602	Kestrel	茶隼级	Frigate
+603	Merlin	小鹰级	Frigate
+605	Heron	苍鹭级	Frigate
+606	Velator	维拉托尔号	Corvette
+607	Imicus	伊米卡斯级	Frigate
+608	Atron	阿特龙级	Frigate
+609	Maulus	毛鲁斯级	Frigate
+615	Immolator	献祭者级	Corvette
+617	Echo	回声级	Corvette
+620	Osprey	鱼鹰级	Cruiser
+621	Caracal	狞獾级	Cruiser
+622	Stabber	刺客级	Cruiser
+623	Moa	巨鸟级	Cruiser
+624	Maller	暴君级	Cruiser
+625	Augoror	奥格诺级	Cruiser
+626	Vexor	狂怒者级	Cruiser
+627	Thorax	托勒克斯级	Cruiser
+628	Arbitrator	主宰级	Cruiser
+629	Rupture	断崖级	Cruiser
+630	Bellicose	挑战级	Cruiser
+631	Scythe	镰刀级	Cruiser
+632	Blackbird	黑鸟级	Cruiser
+633	Celestis	星空级	Cruiser
+634	Exequror	送葬者级	Cruiser
+635	Opux Luxury Yacht	奥普克斯级豪华游轮	Special Edition Yachts
+638	Raven	乌鸦级	Battleship
+639	Tempest	狂暴级	Battleship
+640	Scorpion	毒蝎级	Battleship
+641	Megathron	万王宝座级	Battleship
+642	Apocalypse	灾难级	Battleship
+643	Armageddon	末日沙场级	Battleship
+644	Typhoon	台风级	Battleship
+645	Dominix	多米尼克斯级	Battleship
+648	Badger	獾级	Hauler
+649	Tayra	狐鼬级	Hauler
+650	Nereus	涅鲁斯级	Hauler
+651	Hoarder	囤积者级	Hauler
+652	Mammoth	猛犸级	Hauler
+653	Wreathe	环绕级	Hauler
+654	Kryos	克琉斯级	Hauler
+655	Epithal	埃比斯级	Hauler
+656	Miasmos	米亚莫斯级	Hauler
+657	Iteron Mark V	伊特龙级MKV	Hauler
+670	Capsule	太空舱	Capsule
+671	Erebus	俄洛巴斯级	Titan
+672	Caldari Shuttle	加达里穿梭机	Shuttle
+1944	Bestower	恩赐者级	Hauler
+2006	Omen	启示级	Cruiser
+2078	Zephyr	微风级	Prototype Exploration Ship
+2161	Crucifier	磨难级	Frigate
+2834	Utu	乌图级	Assault Frigate
+2836	Adrestia	复仇女神级	Heavy Assault Cruiser
+2863	Primae	元始级	Hauler
+2998	Noctis	黑夜级	Hauler
+3514	Revenant	归魂者级	Supercarrier
+3516	Malice	恶意级	Assault Frigate
+3518	Vangel	传道者级	Heavy Assault Cruiser
+3532	Echelon	梯队级	Frigate
+3756	Gnosis	灵感级	Combat Battlecruiser
+3764	Leviathan	勒维亚坦级	Titan
+3766	Vigil	守夜者级	Frigate
+4302	Oracle	预言级	Attack Battlecruiser
+4306	Naga	娜迦级	Attack Battlecruiser
+4308	Talos	塔洛斯级	Attack Battlecruiser
+4310	Tornado	龙卷风级	Attack Battlecruiser
+4363	Miasmos Quafe Ultra Edition	米亚莫斯级酷菲特强版	Hauler
+4388	Miasmos Quafe Ultramarine Edition	米亚莫斯级酷菲深蓝版	Hauler
+11011	Guardian-Vexor	狂怒守卫者级	Cruiser
+11129	Gallente Shuttle	盖伦特穿梭机	Shuttle
+11132	Minmatar Shuttle	米玛塔尔穿梭机	Shuttle
+11134	Amarr Shuttle	艾玛穿梭机	Shuttle
+11172	Helios	太阳神级	Covert Ops
+11174	Keres	克勒斯级	Electronic Attack Ship
+11176	Crow	黑鸦级	Interceptor
+11178	Raptor	猛禽级	Interceptor
+11182	Cheetah	猎豹级	Covert Ops
+11184	Crusader	十字军级	Interceptor
+11186	Malediction	咒灭级	Interceptor
+11188	Anathema	咒逐级	Covert Ops
+11190	Sentinel	哨兵级	Electronic Attack Ship
+11192	Buzzard	秃鹰级	Covert Ops
+11194	Kitsune	狐妖级	Electronic Attack Ship
+11196	Claw	利爪级	Interceptor
+11198	Stiletto	短剑级	Interceptor
+11200	Taranis	塔纳尼斯级	Interceptor
+11202	Ares	阿瑞斯级	Interceptor
+11365	Vengeance	复仇级	Assault Frigate
+11371	Wolf	猎狼级	Assault Frigate
+11377	Nemesis	纳美西斯级	Stealth Bomber
+11379	Hawk	战鹰级	Assault Frigate
+11381	Harpy	女妖级	Assault Frigate
+11387	Hyena	土狼级	Electronic Attack Ship
+11393	Retribution	审判者级	Assault Frigate
+11400	Jaguar	美洲虎级	Assault Frigate
+11567	Avatar	神使级	Titan
+11936	Apocalypse Imperial Issue	灾难级帝国型	Battleship
+11938	Armageddon Imperial Issue	末日沙场级帝国型	Battleship
+11940	Gold Magnate	黄金富豪级	Frigate
+11942	Silver Magnate	白银富豪级	Frigate
+11957	Falcon	战隼级	Force Recon Ship
+11959	Rook	白嘴鸦级	Combat Recon Ship
+11961	Huginn	休津级	Combat Recon Ship
+11963	Rapier	长剑级	Force Recon Ship
+11965	Pilgrim	朝圣级	Force Recon Ship
+11969	Arazu	埃拉兹级	Force Recon Ship
+11971	Lachesis	拉克希斯级	Combat Recon Ship
+11978	Scimitar	曲剑级	Logistics
+11985	Basilisk	皇冠蜥级	Logistics
+11987	Guardian	守卫级	Logistics
+11989	Oneiros	奥内罗斯级	Logistics
+11993	Cerberus	希尔博拉斯级	Heavy Assault Cruiser
+11995	Onyx	奥尼克斯级	Heavy Interdiction Cruiser
+11999	Vagabond	流浪级	Heavy Assault Cruiser
+12003	Zealot	狂热级	Heavy Assault Cruiser
+12005	Ishtar	伊什塔级	Heavy Assault Cruiser
+12011	Eagle	银鹰级	Heavy Assault Cruiser
+12013	Broadsword	阔刀级	Heavy Interdiction Cruiser
+12015	Muninn	缪宁级	Heavy Assault Cruiser
+12017	Devoter	奉献级	Heavy Interdiction Cruiser
+12019	Sacrilege	渎圣级	Heavy Assault Cruiser
+12021	Phobos	伏波斯级	Heavy Interdiction Cruiser
+12023	Deimos	戴默斯级	Heavy Assault Cruiser
+12032	Manticore	蝎尾怪级	Stealth Bomber
+12034	Hound	猎犬级	Stealth Bomber
+12038	Purifier	净化级	Stealth Bomber
+12042	Ishkur	伊什库尔级	Assault Frigate
+12044	Enyo	恩尤级	Assault Frigate
+12729	Crane	天鹤级	Blockade Runner
+12731	Bustard	大鸨级	Deep Space Transport
+12733	Prorator	分裂级	Blockade Runner
+12735	Prowler	徘徊者级	Blockade Runner
+12743	Viator	旅行者级	Blockade Runner
+12745	Occator	奥卡托级	Deep Space Transport
+12747	Mastodon	巨象级	Deep Space Transport
+12753	Impel	激进级	Deep Space Transport
+13202	Megathron Federate Issue	万王宝座级联邦型	Battleship
+16227	Ferox	猛鲑级	Combat Battlecruiser
+16229	Brutix	布鲁提克斯级	Combat Battlecruiser
+16231	Cyclone	飓风级	Combat Battlecruiser
+16233	Prophecy	先知级	Combat Battlecruiser
+16236	Coercer	强制者级	Destroyer
+16238	Cormorant	海燕级	Destroyer
+16240	Catalyst	促进级	Destroyer
+16242	Thrasher	长尾鲛级	Destroyer
+17476	Covetor	妄想级	Mining Barge
+17478	Retriever	回旋者级	Mining Barge
+17480	Procurer	猎获级	Mining Barge
+17619	Caldari Navy Hookbill	加达里海军霍克比尔级	Frigate
+17634	Caracal Navy Issue	狞獾级海军型	Cruiser
+17636	Raven Navy Issue	乌鸦级海军型	Battleship
+17703	Imperial Navy Slicer	帝国海军切割机级	Frigate
+17709	Omen Navy Issue	启示级海军型	Cruiser
+17713	Stabber Fleet Issue	刺客级舰队型	Cruiser
+17715	Gila	毒蜥级	Cruiser
+17718	Phantasm	幽灵级	Cruiser
+17720	Cynabal	塞纳波级	Cruiser
+17722	Vigilant	警惕级	Cruiser
+17726	Apocalypse Navy Issue	灾难级海军型	Battleship
+17728	Megathron Navy Issue	万王宝座级海军型	Battleship
+17732	Tempest Fleet Issue	狂暴级舰队型	Battleship
+17736	Nightmare	噩梦级	Battleship
+17738	Machariel	马克瑞级	Battleship
+17740	Vindicator	复仇者级	Battleship
+17812	Republic Fleet Firetail	共和舰队火尾鸡级	Frigate
+17841	Federation Navy Comet	联邦海军彗星级	Frigate
+17843	Vexor Navy Issue	狂怒者级海军型	Cruiser
+17918	Rattlesnake	响尾蛇级	Battleship
+17920	Bhaalgorn	巴戈龙级	Battleship
+17922	Ashimmu	阿什姆级	Cruiser
+17924	Succubus	魔女级	Frigate
+17926	Cruor	凝血级	Frigate
+17928	Daredevil	夜魔侠级	Frigate
+17930	Worm	潜龙级	Frigate
+17932	Dramiel	德拉米尔级	Frigate
+19720	Revelation	神示级	Dreadnought
+19722	Naglfar	纳迦法级	Dreadnought
+19724	Moros	莫洛级	Dreadnought
+19726	Phoenix	凤凰级	Dreadnought
+19744	Sigil	魔符级	Hauler
+20125	Curse	诅咒级	Combat Recon Ship
+20183	Providence	普罗维登斯级	Freighter
+20185	Charon	渡神级	Freighter
+20187	Obelisk	方尖塔级	Freighter
+20189	Fenrir	芬利厄级	Freighter
+21097	Goru's Shuttle	高鲁的穿梭机	Shuttle
+21628	Guristas Shuttle	古斯塔斯穿梭机	Shuttle
+22428	Redeemer	救世级	Black Ops
+22430	Sin	罪恶级	Black Ops
+22436	Widow	寡妇级	Black Ops
+22440	Panther	黑豹级	Black Ops
+22442	Eos	曙光女神级	Command Ship
+22444	Sleipnir	斯雷普尼级	Command Ship
+22446	Vulture	兀鹫级	Command Ship
+22448	Absolution	救赎级	Command Ship
+22452	Heretic	异端级	Interdictor
+22456	Sabre	剑齿虎级	Interdictor
+22460	Eris	厄里斯级	Interdictor
+22464	Flycatcher	飞燕级	Interdictor
+22466	Astarte	阿施塔特级	Command Ship
+22468	Claymore	月刃级	Command Ship
+22470	Nighthawk	夜鹰级	Command Ship
+22474	Damnation	永灭级	Command Ship
+22544	Hulk	霍克级	Exhumer
+22546	Skiff	轻舟级	Exhumer
+22548	Mackinaw	麦基诺级	Exhumer
+22852	Hel	冥府级	Supercarrier
+23757	Archon	执政官级	Carrier
+23773	Ragnarok	拉格纳洛克级	Titan
+23911	Thanatos	绝念级	Carrier
+23913	Nyx	夜神级	Supercarrier
+23915	Chimera	奇美拉级	Carrier
+23917	Wyvern	飞龙级	Supercarrier
+23919	Aeon	万古级	Supercarrier
+24483	Nidhoggur	尼铎格尔级	Carrier
+24688	Rokh	鹏鲲级	Battleship
+24690	Hyperion	亥伯龙神级	Battleship
+24692	Abaddon	地狱天使级	Battleship
+24694	Maelstrom	死亡漩涡级	Battleship
+24696	Harbinger	先驱者级	Combat Battlecruiser
+24698	Drake	幼龙级	Combat Battlecruiser
+24700	Myrmidon	弥洱米顿级	Combat Battlecruiser
+24702	Hurricane	暴风级	Combat Battlecruiser
+26840	Raven State Issue	乌鸦级政府型	Battleship
+26842	Tempest Tribal Issue	狂暴级部族型	Battleship
+28352	Rorqual	长须鲸级	Capital Industrial Ship
+28606	Orca	逆戟鲸级	Industrial Command Ship
+28659	Paladin	帕拉丁级	Marauder
+28661	Kronos	克洛诺斯级	Marauder
+28665	Vargur	恶狼级	Marauder
+28710	Golem	魔像级	Marauder
+28844	Rhea	奥鸟级	Jump Freighter
+28846	Nomad	游牧者级	Jump Freighter
+28848	Anshar	安莎尔级	Jump Freighter
+28850	Ark	方舟级	Jump Freighter
+29248	Magnate	富豪级	Frigate
+29266	Apotheosis	神圣穿梭机	Shuttle
+29336	Scythe Fleet Issue	镰刀级舰队型	Cruiser
+29337	Augoror Navy Issue	奥格诺级海军型	Cruiser
+29340	Osprey Navy Issue	鱼鹰级海军型	Cruiser
+29344	Exequror Navy Issue	送葬者级海军型	Cruiser
+29984	Tengu	金鹏级	Strategic Cruiser
+29986	Legion	圣卒级	Strategic Cruiser
+29988	Proteus	海神级	Strategic Cruiser
+29990	Loki	洛基级	Strategic Cruiser
+30842	InterBus Shuttle	星际捷运穿梭机	Shuttle
+32207	Freki	暴狼级	Assault Frigate
+32209	Mimir	弥米尔级	Heavy Assault Cruiser
+32305	Armageddon Navy Issue	末日沙场级海军型	Battleship
+32307	Dominix Navy Issue	多米尼克斯级海军型	Battleship
+32309	Scorpion Navy Issue	毒蝎级海军型	Battleship
+32311	Typhoon Fleet Issue	台风级舰队型	Battleship
+32788	Cambion	魔裔级	Assault Frigate
+32790	Etana	伊塔那级	Logistics
+32811	Miasmos Amastris Edition	米亚莫斯级阿玛斯翠丝版	Hauler
+32872	Algos	阿尔格斯级	Destroyer
+32874	Dragoon	龙骑兵级	Destroyer
+32876	Corax	渡鸦级	Destroyer
+32878	Talwar	弯刀级	Destroyer
+32880	Venture	冲锋者级	Frigate
+33079	Hematos	溢血级	Corvette
+33081	Taipan	毒蛇级	Corvette
+33083	Violator	违逆者级	Corvette
+33151	Brutix Navy Issue	布鲁提克斯级海军型	Combat Battlecruiser
+33153	Drake Navy Issue	幼龙级海军型	Combat Battlecruiser
+33155	Harbinger Navy Issue	先驱者级海军型	Combat Battlecruiser
+33157	Hurricane Fleet Issue	暴风级舰队型	Combat Battlecruiser
+33328	Capsule - Genolution 'Auroral' 197-variant	太空舱 - 格鲁汀 曙光 197-衍生型	Capsule
+33395	Moracha	莫拉查级	Force Recon Ship
+33397	Chremoas	克雷默斯级	Covert Ops
+33468	Astero	阿斯特罗级	Frigate
+33470	Stratios	斯特修斯级	Cruiser
+33472	Nestor	涅斯托级	Battleship
+33513	Leopard	美洲豹级	Shuttle
+33553	Stratios Emergency Responder	斯特修斯级应急反应型	Cruiser
+33673	Whiptail	长尾蜥级	Interceptor
+33675	Chameleon	变色龙级	Force Recon Ship
+33697	Prospect	掘金者级	Expedition Frigate
+33816	Garmur	加姆级	Frigate
+33818	Orthrus	奥苏斯级	Cruiser
+33820	Barghest	巴盖斯级	Battleship
+34317	Confessor	忏悔者级	Tactical Destroyer
+34328	Bowhead	弓头鲸级	Freighter
+34496	Council Diplomatic Shuttle	议会外交穿梭机	Shuttle
+34562	Svipul	斯威普级	Tactical Destroyer
+34590	Victorieux Luxury Yacht	凯旋奢华游艇	Special Edition Yachts
+34828	Jackdaw	寒鸦级	Tactical Destroyer
+35683	Hecate	赫卡特级	Tactical Destroyer
+35779	Imp	小鬼级	Interceptor
+35781	Fiend	恶魔级	Heavy Interdiction Cruiser
+37135	Endurance	永恒者级	Expedition Frigate
+37453	Crucifier Navy Issue	磨难级海军型	Frigate
+37454	Vigil Fleet Issue	守夜者级舰队型	Frigate
+37455	Griffin Navy Issue	狮鹫级海军型	Frigate
+37456	Maulus Navy Issue	毛鲁斯级海军型	Frigate
+37457	Deacon	执事级	Logistics Frigate
+37458	Kirin	麒麟级	Logistics Frigate
+37459	Thalia	塔利亚级	Logistics Frigate
+37460	Scalpel	手术刀级	Logistics Frigate
+37480	Bifrost	天梯级	Command Destroyer
+37481	Pontifex	教皇级	Command Destroyer
+37482	Stork	鹳鸟级	Command Destroyer
+37483	Magus	占星级	Command Destroyer
+37604	Apostle	使徒级	Force Auxiliary
+37605	Minokawa	龙鸟级	Force Auxiliary
+37606	Lif	利夫级	Force Auxiliary
+37607	Ninazu	尼纳苏级	Force Auxiliary
+42124	Vehement	猛烈级	Dreadnought
+42125	Vendetta	仇恨级	Supercarrier
+42126	Vanquisher	征服者级	Titan
+42241	Molok	摩洛克级	Titan
+42242	Dagon	大衮级	Force Auxiliary
+42243	Chemosh	基抹级	Dreadnought
+42244	Porpoise	海豚级	Industrial Command Ship
+42245	Rabisu	拉比苏级	Logistics
+42246	Caedes	凯帝斯级	Covert Ops
+42685	Sunesis	旭日级	Destroyer
+44993	Pacifier	安抚者级	Covert Ops
+44995	Enforcer	执法者级	Force Recon Ship
+44996	Marshal	元帅级	Black Ops
+45530	Virtuoso	收藏家级	Stealth Bomber
+45531	Victor	胜利者级	Force Recon Ship
+45534	Monitor	监视者级	Flag Cruiser
+45645	Loggerhead	赤龟级	Force Auxiliary
+45647	Caiman	凯门鳄级	Dreadnought
+45649	Komodo	科莫多级	Titan
+47269	Damavik	达玛维克级	Frigate
+47270	Vedmak	维德马克级	Cruiser
+47271	Leshak	勒沙克级	Battleship
+47466	Praxis	实践级	Battleship
+48635	Tiamat	提亚玛特级	Force Recon Ship
+48636	Hydra	九头蛇级	Covert Ops
+49710	Kikimora	奇奇莫拉级	Destroyer
+49711	Drekavac	德雷卡瓦级	Combat Battlecruiser
+49712	Rodiva	洛迪瓦级	Cruiser
+49713	Zarmazd	扎玛德级	Logistics
+52250	Nergal	涅伽尔级	Assault Frigate
+52252	Ikitursa	伊基图萨级	Heavy Assault Cruiser
+52254	Draugur	德拉古级	Command Destroyer
+52907	Zirnitra	泽尼塔级	Dreadnought
+54731	Skybreaker	破天级	Frigate
+54732	Stormbringer	唤风级	Cruiser
+54733	Thunderchild	雷裔级	Battleship
+60764	Laelaps	猎獒级	Heavy Interdiction Cruiser
+60765	Raiju	雷兽级	Electronic Attack Ship
+64034	Boobook	鹰鸮级	Shuttle
+72811	Cyclone Fleet Issue	飓风级舰队型	Combat Battlecruiser
+72812	Ferox Navy Issue	猛鲑级海军型	Combat Battlecruiser
+72869	Myrmidon Navy Issue	弥洱米顿级海军型	Combat Battlecruiser
+72872	Prophecy Navy Issue	先知级海军型	Combat Battlecruiser
+72903	Probe Fleet Issue	探索级舰队型	Frigate
+72904	Heron Navy Issue	苍鹭级海军型	Frigate
+72907	Magnate Navy Issue	富豪级海军型	Frigate
+72913	Imicus Navy Issue	伊米卡斯级海军型	Frigate
+73787	Naglfar Fleet Issue	纳迦法级舰队型	Dreadnought
+73789	Coercer Navy Issue	强制者级海军型	Destroyer
+73790	Revelation Navy Issue	神示级海军型	Dreadnought
+73792	Moros Navy Issue	莫洛级海军型	Dreadnought
+73793	Phoenix Navy Issue	凤凰级海军型	Dreadnought
+73794	Thrasher Fleet Issue	长尾鲛级舰队型	Destroyer
+73795	Cormorant Navy Issue	海燕级海军型	Destroyer
+73796	Catalyst Navy Issue	促进级海军型	Destroyer
+74141	Geri	格里级	Assault Frigate
+74316	Bestla	贝斯特拉级	Heavy Assault Cruiser
+77114	Metamorphosis	变形级	Frigate
+77281	Hubris	狂徒级	Lancer Dreadnought
+77283	Bane	破坏者级	Lancer Dreadnought
+77284	Karura	迦楼罗级	Lancer Dreadnought
+77288	Valravn	血鸦级	Lancer Dreadnought
+77726	Cybele	西布勒级	Heavy Assault Cruiser
+78333	Mekubal	梅库巴尔级	Destroyer
+78366	Alligator	短吻鳄级	Combat Battlecruiser
+78367	Mamba	曼巴级	Destroyer
+78369	Khizriel	希兹里尔级	Combat Battlecruiser
+78414	Shapash	沙帕什级	Assault Frigate
+78576	Azariel	阿扎里尔级	Titan
+81008	Squall	狂风级	Hauler
+81040	Avalanche	雪崩级	Freighter
+81046	Deluge	洪水级	Blockade Runner
+81047	Torrent	湍流级	Deep Space Transport
+85062	Sidewinder	侧进蛇级	Covert Ops
+85086	Cenotaph	纪念碑级	Combat Battlecruiser
+85087	Tholos	穹顶级	Destroyer
+85229	Cobra	眼镜蛇级	Force Recon Ship
+85236	Python	巨蟒级	Black Ops
+87381	Sarathiel	萨拉希尔	Dreadnought
+88001	Babaroga	巴巴罗加级	Marauder
+89240	Pioneer	开拓者级	Destroyer
+89607	Odysseus	奥德修斯级	Expedition Command Ship
+89647	Pioneer Consortium Issue	开拓者级财团型	Destroyer
+89648	Venture Consortium Issue	冲锋者级财团型	Frigate
+89649	Outrider	先驱级	Command Destroyer
+89807	Anhinga	蛇鹈级	Attack Battlecruiser
+89808	Skua	贼鸥级	Tactical Destroyer
+91174	Perseverance	坚毅者级	Destroyer
+91775	Dragoon Navy Issue	龙骑兵级海军型	Destroyer
+91849	Algos Navy Issue	阿尔格斯级海军型	Destroyer
+91857	Corax Navy Issue	渡鸦级海军型	Destroyer
+91858	Talwar Fleet Issue	弯刀级舰队型	Destroyer
+92282	Tenzin YC128 Campaign Bus	YC128年丹增竞选巴士	Special Edition Yachts
+92283	Moreau YC128 Campaign Bus	YC128年莫罗竞选巴士	Special Edition Yachts
+92284	Roden YC128 Campaign Bus	YC128年莱登竞选巴士	Special Edition Yachts
+92822	Salvation	拯救级	Command Carrier
+92823	Simurgh	西莫夫级	Command Carrier
+92824	Gaia	盖亚级	Command Carrier
+92825	Ymir	伊米尔级	Command Carrier
+95629	Oracle Navy Issue	预言级海军型	Attack Battlecruiser
+95630	Naga Navy Issue	娜迦级海军型	Attack Battlecruiser
+95631	Talos Navy Issue	塔洛斯级海军型	Attack Battlecruiser
+95632	Tornado Fleet Issue	龙卷风级舰队型	Attack Battlecruiser
+95741	Akoman	阿科曼级	Attack Battlecruiser
+97793	Herald	传令官级	Electronic Attack Ship
+97904	Penitence	赎罪级	Combat Recon Ship
