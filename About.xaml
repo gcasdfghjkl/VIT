@@ -14,7 +14,7 @@
     <StackPanel Orientation="Horizontal">
      <TextBlock Text="Vale Intel Tool" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
      <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="7,1" Margin="10,0,0,0" VerticalAlignment="Center">
-      <TextBlock Name="AboutVersion" Text="2.4.1-beta.5" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
+      <TextBlock Name="AboutVersion" Text="2.4.2-beta.1" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
      </Border>
     </StackPanel>
     <TextBlock Text="EVE Online 本地监控 · 频道情报 · 星图战术预警工具" FontSize="12.5" Foreground="{DynamicResource Dim}" Margin="0,4,0,0"/>

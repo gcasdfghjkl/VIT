@@ -2,13 +2,13 @@
 
 为 EVE Online 国际服 Tranquility 设计的 Windows 桌面情报工具。默认打开 4-HWWF 周围 8 光年的星图，集中显示本地名单、频道报点、移动轨迹和当前星域的 zKillboard 战报。
 
-**[下载 2.4.1 Beta 5 · Windows x64](https://github.com/gcasdfghjkl/VIT/releases/download/v2.4.1-beta.5/VIT-2.4.1-beta.5-win-x64.zip)**  ·  [版本说明与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.4.1-beta.5)  ·  [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
+**[下载 2.4.2 Beta 1 · Windows x64](https://github.com/gcasdfghjkl/VIT/releases/download/v2.4.2-beta.1/VIT-2.4.2-beta.1-win-x64.zip)**  ·  [版本说明与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.4.2-beta.1)  ·  [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
 
-![4-H 伞范围与频道情报，界面使用模拟数据](https://raw.githubusercontent.com/gcasdfghjkl/VIT/v2.4.1-beta.5/docs/umbrella.png)
+![4-H 伞范围与频道情报，界面使用模拟数据](https://raw.githubusercontent.com/gcasdfghjkl/VIT/v2.4.2-beta.1/docs/umbrella.png)
 
 ## 快速开始
 
-1. 下载上方 ZIP 并完整解压，在同一目录保留 `VIT.exe` 和 `JumpBridges.txt`。当前公开测试版为 `2.4.1-beta.5`，程序未签名。
+1. 下载上方 ZIP 并完整解压，在同一目录保留 `VIT.exe` 和 `JumpBridges.txt`。当前公开测试版为 `2.4.2-beta.1`，程序未签名。
 2. 打开 **预警规则**，检查频道名关键词和日志目录。确认左上角的位置与游戏一致，再查看跳数。
 3. 打开 **选区管理**，先用模拟名单校准，再框选游戏里的本地频道成员列表。
 4. 附带 14 条双向跳桥。确认角色可用后勾选 **使用跳桥**，同时更新寻路和声音预警距离。

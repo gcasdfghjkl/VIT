@@ -10,21 +10,17 @@ using System.Windows.Threading;
 
 namespace LocalWatch
 {
-    // Cached deep-space astrometric stage + dynamic multi-ring 4-HWWF umbrella boot telemetry (WPF DIPs).
+    // Proposal B ("Stealth Vector") carbon-obsidian startup stage with kinetic delta-wing assembly & diagonal scan animation.
     sealed class SplashArt : FrameworkElement
     {
         public const int W=760,H=410;
-        readonly Point origin=new Point(548,176);
+        readonly Point stageCenter=new Point(552,172);
         readonly Rect bounds=new Rect(.5,.5,W-1,H-1);
-        readonly DrawingGroup background=new DrawingGroup(),sweep=new DrawingGroup(),vernier=new DrawingGroup(),wordmark=new DrawingGroup();
+        readonly DrawingGroup background=new DrawingGroup(),identity=new DrawingGroup();
         readonly Dictionary<string,Brush> colors=new Dictionary<string,Brush>();
-        readonly Point[] sites={
-            new Point(398,132),new Point(432,148),new Point(458,98),new Point(508,114),
-            new Point(524,66),new Point(590,52),new Point(614,98),new Point(666,118),
-            new Point(692,170),new Point(626,180),new Point(592,144),new Point(548,176),
-            new Point(494,196),new Point(450,224),new Point(506,246),new Point(549,276),
-            new Point(588,226),new Point(630,288),new Point(664,232),new Point(568,316)};
-        readonly Brush glow=Halo("#CC4DF2CB"),hot=Halo("#FFFF8F5A"),hubGlow=Halo("#AA38D9FF");
+        readonly Geometry bladeGeom,wingGeom,notchGeom,squircleClip;
+        readonly Brush cyanHalo=Halo("#B838BDF8"),amberHalo=Halo("#CCFB923C"),softGlow=Halo("#5238BDF8");
+        readonly Brush bladeFill,wingFill,chassisFill,chassisStroke;
         double phase;
         string status="正在读取本地设置";
         bool complete;
@@ -32,14 +28,44 @@ namespace LocalWatch
         public SplashArt()
         {
             Width=W;Height=H;
-            using(var d=background.Open())Sky(d);
-            using(var d=sweep.Open())Sector(d);
-            using(var d=vernier.Open())DrawVernier(d);
-            using(var d=wordmark.Open())DrawIdentity(d);
-            background.Freeze();sweep.Freeze();vernier.Freeze();wordmark.Freeze();
+            bladeGeom=FreezeGeom("M 22,85 L 104,23 L 81,100 L 62,72 Z");
+            wingGeom=FreezeGeom("M 22,85 L 56,79 L 77,106 L 45,98 Z");
+            notchGeom=FreezeGeom("M 66,53 L 88,37 L 77,62 Z");
+            squircleClip=new RectangleGeometry(new Rect(4,4,120,120),24,24);
+            squircleClip.Freeze();
+
+            bladeFill=Grad("#FFFFFF","#CBD5E1",0,0,1,1,"#E8EEF5",0.5);
+            wingFill=Grad("#56D2FF","#0284C7",0,0,1,1,"#38BDF8",0.48);
+            chassisFill=Grad("#171A24","#08090D",0,0,1,1,"#0E1017",0.55);
+            chassisStroke=Grad("#464F64","#1F2633",0,0,1,1,"#2C3344",0.5);
+
+            using(var d=background.Open())DrawBackdrop(d);
+            using(var d=identity.Open())DrawIdentity(d);
+            background.Freeze();identity.Freeze();
         }
 
         static Color ColorOf(string value){return (Color)ColorConverter.ConvertFromString(value);}
+
+        static Geometry FreezeGeom(string data)
+        {
+            var g=Geometry.Parse(data);
+            g.Freeze();
+            return g;
+        }
+
+        static Brush Grad(string c0,string c1,double x0,double y0,double x1,double y1,string mid,double midOff)
+        {
+            var b=new LinearGradientBrush{StartPoint=new Point(x0,y0),EndPoint=new Point(x1,y1)};
+            b.GradientStops.Add(new GradientStop(ColorOf(c0),0));
+            if(!string.IsNullOrEmpty(mid))b.GradientStops.Add(new GradientStop(ColorOf(mid),midOff));
+            b.GradientStops.Add(new GradientStop(ColorOf(c1),1));
+            b.Freeze();
+            return b;
+        }
+
+        static double Clamp01(double v){return v<0?0:(v>1?1:v);}
+        static double EaseOutCubic(double t){t=Clamp01(t);double u=1-t;return 1-u*u*u;}
+        static double EaseOutQuint(double t){t=Clamp01(t);double u=1-t;return 1-u*u*u*u*u;}
 
         Brush Ink(string value)
         {
@@ -58,7 +84,7 @@ namespace LocalWatch
         Point Polar(double radius,double angle)
         {
             double a=angle*Math.PI/180;
-            return origin+new Vector(radius*Math.Cos(a),radius*Math.Sin(a));
+            return stageCenter+new Vector(radius*Math.Cos(a),radius*Math.Sin(a));
         }
 
         StreamGeometry Arc(double radius,double startDeg,double sweepDeg)
@@ -95,160 +121,238 @@ namespace LocalWatch
             }
         }
 
-        void Sky(DrawingContext d)
+        void DrawBackdrop(DrawingContext d)
         {
-            // Layered obsidian-midnight tactical canvas
-            var bg=new LinearGradientBrush(ColorOf("#050A12"),ColorOf("#0B192B"),22);
-            bg.GradientStops.Add(new GradientStop(ColorOf("#081220"),0.52));
+            // Carbon-obsidian stealth canvas
+            var bg=new LinearGradientBrush(ColorOf("#07080C"),ColorOf("#111520"),24);
+            bg.GradientStops.Add(new GradientStop(ColorOf("#0B0D13"),0.52));
             d.DrawRectangle(bg,null,bounds);
 
-            // Deep astrometric nebulae
-            d.DrawEllipse(Halo("#3E146B64"),null,origin,265,245);
-            d.DrawEllipse(Halo("#2E244C8E"),null,new Point(445,58),320,190);
-            d.DrawEllipse(Halo("#223F2A6E"),null,new Point(640,265),210,165);
+            // Subtle cold sky-cyan & deep slate ambient washes around right emblem stage
+            d.DrawEllipse(Halo("#2E38BDF8"),null,stageCenter,245,215);
+            d.DrawEllipse(Halo("#1C0284C7"),null,new Point(468,64),260,150);
+            d.DrawEllipse(Halo("#16F97316"),null,new Point(648,256),155,120);
 
-            // Fine astrometric coordinate grid
-            var gridPen=new Pen(Ink("#1248789C"),.8);
-            for(int i=0;i<15;i++){
-                double x=origin.X+38*(i-9);
-                if(x>160 && x<W)d.DrawLine(gridPen,new Point(x,0),new Point(x,344));
+            // Precision orthogonal micro-grid (right stage)
+            var gridPen=new Pen(Ink("#142C364A"),.8);
+            for(int i=0;i<14;i++){
+                double x=stageCenter.X+36*(i-8);
+                if(x>220 && x<W)d.DrawLine(gridPen,new Point(x,0),new Point(x,344));
             }
             for(int i=0;i<9;i++){
-                double y=origin.Y+38*(i-4);
-                if(y>0 && y<344)d.DrawLine(gridPen,new Point(160,y),new Point(W,y));
+                double y=stageCenter.Y+36*(i-4);
+                if(y>0 && y<344)d.DrawLine(gridPen,new Point(220,y),new Point(W,y));
             }
 
-            // Starfield
-            var rand=new Random(506);
-            for(int i=0;i<640;i++){
-                double x=rand.Next(W),y=rand.Next(344),r=.28+rand.NextDouble()*.78;
-                if(x<330 && y<310 && i%7!=0)continue;
-                string starTint=i%14==0?"#C4D7F5FF":i%5==0?"#828EC2E6":"#4C5F8EAE";
+            // Signature diagonal stealth vector guide rails (-37 deg, parallel to Proposal B blade)
+            var diagPen=new Pen(Ink("#1C38BDF8"),.9);
+            var diagFaint=new Pen(Ink("#123F495E"),.8);
+            d.DrawLine(diagPen,new Point(358,320),new Point(744,28));
+            d.DrawLine(diagFaint,new Point(324,296),new Point(692,16));
+            d.DrawLine(diagFaint,new Point(392,344),new Point(760,64));
+
+            // Sparse high-contrast deep-space starfield
+            var rand=new Random(242);
+            for(int i=0;i<360;i++){
+                double x=rand.Next(W),y=rand.Next(344),r=.25+rand.NextDouble()*.7;
+                if(x<345 && y<315 && i%6!=0)continue;
+                string starTint=i%15==0?"#B0E0F2FE":i%5==0?"#687D8FA8":"#38525F75";
                 d.DrawEllipse(Ink(starTint),null,new Point(x,y),r,r);
             }
 
-            // Concentric 4-HWWF umbrella projection shells (42 inner, 92 = 6 LY Titan, 138 = 8 LY BLOPS, 158 vernier, 198/244 fringe)
-            d.DrawEllipse(null,new Pen(Ink("#3A5896B0"),.75),origin,42,42);
-            d.DrawEllipse(null,new Pen(Ink("#7852C8F6"),1.15),origin,92,92);
-            d.DrawEllipse(null,new Pen(Ink("#9657E2BC"),1.35),origin,138,138);
-            d.DrawEllipse(null,new Pen(Ink("#384D7B98"),.75),origin,158,158);
-            d.DrawEllipse(null,new Pen(Ink("#28436D88"),.7),origin,198,198);
-            d.DrawEllipse(null,new Pen(Ink("#1C3A5E78"),.7),origin,244,244);
-
-            // 144 precision degree ticks & radial spokes
-            for(int i=0;i<144;i++){
-                double deg=i*2.5;
-                if(i%18==0)d.DrawLine(new Pen(Ink("#2E5590AA"),.75),Polar(16,deg),Polar(196,deg));
+            // Static precision outer stealth compass rings
+            d.DrawEllipse(null,new Pen(Ink("#223B4559"),.9),stageCenter,124,124);
+            d.DrawEllipse(null,new Pen(Ink("#1B38BDF8"),.85),stageCenter,148,148);
+            for(int i=0;i<72;i++){
+                double deg=i*5.0;
                 bool major=i%6==0;
-                d.DrawLine(new Pen(Ink(major?"#A66EEAD2":"#4D6A9EB4"),major?1.5:.75),
-                    Polar(153,deg),Polar(major?162:157,deg));
+                d.DrawLine(new Pen(Ink(major?"#667DD3FC":"#2E475569"),major?1.3:.7),
+                    Polar(143,deg),Polar(major?153:147,deg));
             }
 
-            // Range callout tags on rings
-            d.DrawRoundedRectangle(Ink("#D8071322"),new Pen(Ink("#5552C8F6"),.8),new Rect(origin.X-92-18,origin.Y-9,36,17),3,3);
-            Text(d,"6 LY","Consolas",10,"#7AD7FF",origin.X-92-12,origin.Y-6.5,FontWeights.Bold);
-            d.DrawRoundedRectangle(Ink("#D8071322"),new Pen(Ink("#6657E2BC"),.8),new Rect(origin.X-138-18,origin.Y-9,36,17),3,3);
-            Text(d,"8 LY","Consolas",10,"#72F2CE",origin.X-138-12,origin.Y-6.5,FontWeights.Bold);
+            // Subtle 6 LY / 8 LY range ticks on outer ring
+            d.DrawRoundedRectangle(Ink("#D80B0E14"),new Pen(Ink("#3C38BDF8"),.8),new Rect(stageCenter.X-148-20,stageCenter.Y-9,40,18),3,3);
+            Text(d,"8 LY","Consolas",10,"#7DD3FC",stageCenter.X-148-13,stageCenter.Y-6.5,FontWeights.Bold);
+            d.DrawRoundedRectangle(Ink("#D80B0E14"),new Pen(Ink("#38F97316"),.8),new Rect(stageCenter.X+128-18,stageCenter.Y+74,56,18),3,3);
+            Text(d,"4-HWWF","Consolas",9.5,"#FDBA74",stageCenter.X+128-12,stageCenter.Y+76.5,FontWeights.Bold);
 
-            // Regional stargate network
-            var gatePen=new Pen(Ink("#78569BC0"),1.05);
-            foreach(var route in new[]{new[]{0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,9,18,17,15,19},new[]{1,12,14,16,11,3,6,10}}){
-                for(int i=1;i<route.Length;i++)d.DrawLine(gatePen,sites[route[i-1]],sites[route[i]]);
-            }
-
-            // Curved dashed Ansiblex jump-bridge corridors from 4-HWWF (sites[11])
-            var bridgePen=new Pen(Ink("#B5B58CFF"),1.35){DashStyle=new DashStyle(new double[]{3.2,2.4},0)};
-            foreach(int target in new[]{3,9,14,17}){
-                Point a=sites[11],b=sites[target];
-                Vector mid=(b-a)*.5;
-                Vector perp=new Vector(-mid.Y,mid.X)*.24;
-                var curve=new StreamGeometry();
-                using(var c=curve.Open()){
-                    c.BeginFigure(a,false,false);
-                    c.QuadraticBezierTo(a+mid+perp,b,true,false);
-                }
-                d.DrawGeometry(null,bridgePen,curve);
-            }
-
-            foreach(var p in sites)d.DrawEllipse(Ink("#0E2D3D"),new Pen(Ink("#7FB8CC"),1),p,3.2,3.2);
-
-            // Left deck vignette & HUD framing
-            var leftMask=new LinearGradientBrush(ColorOf("#F6050A13"),ColorOf("#00050A13"),0);
-            leftMask.GradientStops.Add(new GradientStop(ColorOf("#DC060D19"),0.66));
-            d.DrawRectangle(leftMask,null,new Rect(0,0,408,344));
-            d.DrawRectangle(new LinearGradientBrush(ColorOf("#00050A12"),ColorOf("#F4050A12"),90),null,new Rect(0,294,W,50));
+            // Left deck dark vignette for crisp typography contrast
+            var leftMask=new LinearGradientBrush(ColorOf("#F807080C"),ColorOf("#0007080C"),0);
+            leftMask.GradientStops.Add(new GradientStop(ColorOf("#E2090B10"),0.68));
+            d.DrawRectangle(leftMask,null,new Rect(0,0,412,344));
+            d.DrawRectangle(new LinearGradientBrush(ColorOf("#0007080C"),ColorOf("#F507080C"),90),null,new Rect(0,296,W,48));
 
             // Bottom telemetry footer deck
-            d.DrawRectangle(Ink("#060C15"),null,new Rect(0,344,W,H-344));
-            d.DrawLine(new Pen(Ink("#1E334B"),1),new Point(0,344),new Point(W,344));
+            d.DrawRectangle(Ink("#08090D"),null,new Rect(0,344,W,H-344));
+            d.DrawLine(new Pen(Ink("#1E2330"),1),new Point(0,344),new Point(W,344));
 
-            // Corner HUD tactical brackets
-            var bracket=new Pen(Ink("#5557E2BC"),1.2);
+            // Minimalist machined corner HUD brackets
+            var bracket=new Pen(Ink("#5238BDF8"),1.2);
             d.DrawLine(bracket,new Point(18,26),new Point(18,16));d.DrawLine(bracket,new Point(18,16),new Point(28,16));
             d.DrawLine(bracket,new Point(W-18,26),new Point(W-18,16));d.DrawLine(bracket,new Point(W-18,16),new Point(W-28,16));
             d.DrawLine(bracket,new Point(18,322),new Point(18,332));d.DrawLine(bracket,new Point(18,332),new Point(28,332));
             d.DrawLine(bracket,new Point(W-18,322),new Point(W-18,332));d.DrawLine(bracket,new Point(W-18,332),new Point(W-28,332));
         }
 
-        void Sector(DrawingContext d)
-        {
-            for(int i=0;i<70;i++){
-                int opacity=(int)(82*Math.Pow(1-i/70.0,2.1));
-                var piece=new StreamGeometry();
-                using(var c=piece.Open()){
-                    c.BeginFigure(origin,true,true);
-                    c.LineTo(Polar(137,-i),true,false);
-                    c.LineTo(Polar(137,-i-1.4),true,false);
-                }
-                d.DrawGeometry(Ink("#"+opacity.ToString("X2")+"38F0C8"),null,piece);
-            }
-            d.DrawLine(new Pen(Ink("#4A57F5D4"),5.2),origin,Polar(137,0));
-            d.DrawLine(new Pen(Ink("#C2FFF0"),1.6),origin,Polar(137,0));
-            d.DrawEllipse(Ink("#EEFFFA"),null,Polar(137,0),2.8,2.8);
-        }
-
-        void DrawVernier(DrawingContext d)
-        {
-            d.DrawGeometry(null,new Pen(Ink("#8857E2BC"),2.0),Arc(147,-38,52));
-            d.DrawGeometry(null,new Pen(Ink("#7072C8FF"),1.6),Arc(147,142,44));
-            d.DrawGeometry(null,new Pen(Ink("#66B48EFF"),1.5),Arc(104,55,64));
-        }
-
         void DrawIdentity(DrawingContext d)
         {
-            // Brand emblem with ambient back-halo
-            d.DrawEllipse(Halo("#3A48F0C8"),null,new Point(66,58),38,38);
-            d.DrawImage(Brand.Mark,new Rect(42,34,48,48));
+            // Proposal B brand icon with clean ambient glow
+            d.DrawEllipse(Halo("#3438BDF8"),null,new Point(64,58),34,34);
+            d.DrawImage(Brand.Mark,new Rect(42,36,44,44));
 
             // Top telemetry capsule
-            d.DrawRoundedRectangle(Ink("#0C1929"),new Pen(Ink("#233C56"),1),new Rect(102,40,148,20),4,4);
-            d.DrawEllipse(Ink("#57E2BC"),null,new Point(113,50),2.8,2.8);
-            Tracked(d,"TRANQUILITY · TQ",122,44,118,10.5,"#9CC0DA");
-            Tracked(d,"ASTROMETRIC INTEL CONSOLE",103,65,176,9.5,"#5E84A4");
+            d.DrawRoundedRectangle(Ink("#11141C"),new Pen(Ink("#272D3B"),1),new Rect(100,40,152,20),4,4);
+            d.DrawEllipse(Ink("#38BDF8"),null,new Point(111,50),2.7,2.7);
+            Tracked(d,"TRANQUILITY · TQ",120,44,122,10.5,"#CBD5E1");
+            Tracked(d,"STEALTH VECTOR INTEL",101,65,168,9.5,"#71717A");
 
             // Hero geometric wordmark & subtitle
-            d.DrawImage(Brand.Wordmark,new Rect(44,116,232,62));
-            Tracked(d,"VALE INTEL TOOL",46,192,226,15,"#74F0CE");
+            d.DrawImage(Brand.Wordmark,new Rect(43,116,228,62));
+            Tracked(d,"VALE INTEL TOOL",45,192,224,15,"#7DD3FC");
 
-            // Accent tactical divider rule with glowing diamond
-            d.DrawLine(new Pen(new LinearGradientBrush(ColorOf("#57E2BC"),ColorOf("#0057E2BC"),0),1.2),new Point(45,222),new Point(288,222));
-            d.PushTransform(new RotateTransform(45,48,222));
-            d.DrawRectangle(Ink("#57E2BC"),null,new Rect(45.5,219.5,5,5));
-            d.Pop();
-
-            // 4-HWWF hub callout tag on chart
-            d.DrawRoundedRectangle(Ink("#E6081626"),new Pen(Ink("#7757E2BC"),1),new Rect(origin.X+15,origin.Y-11,66,21),3.5,3.5);
-            Tracked(d,"4-HWWF",origin.X+22,origin.Y-8,52,11,"#E8FFFA");
+            // Accent divider rule echoing Proposal B twin amber/cyan signal bars
+            d.DrawLine(new Pen(new LinearGradientBrush(ColorOf("#38BDF8"),ColorOf("#0038BDF8"),0),1.2),new Point(74,222),new Point(292,222));
+            d.DrawRoundedRectangle(Ink("#F97316"),null,new Rect(44,219.5,14,4.5),1,1);
+            d.DrawRoundedRectangle(Ink("#38BDF8"),null,new Rect(61,219.5,9,4.5),1,1);
         }
 
         void DrawStage(DrawingContext d,double y,string code,string label,bool active,bool done)
         {
-            string dotColor=done?"#57E2BC":active?"#7AD7FF":"#2A4159";
-            string textColor=done?"#D6E8F8":active?"#F2F7FD":"#617D99";
-            if(done||active)d.DrawEllipse(Halo(done?"#5557E2BC":"#447AD7FF"),null,new Point(50,y+7),8,8);
-            d.DrawEllipse(Ink(dotColor),null,new Point(50,y+7),3.0,3.0);
-            Text(d,code,"Consolas",10.5,done?"#6FF0CD":"#6F8FAD",63,y,FontWeights.Bold);
+            string dotColor=done?"#38BDF8":active?"#F97316":"#2E3442";
+            string textColor=done?"#E2E8F0":active?"#FAFAFA":"#6B7280";
+            if(done||active)d.DrawEllipse(Halo(done?"#4D38BDF8":"#55F97316"),null,new Point(50,y+7),8,8);
+            d.DrawEllipse(Ink(dotColor),null,new Point(50,y+7),2.9,2.9);
+            Text(d,code,"Consolas",10.5,done?"#7DD3FC":active?"#FDBA74":"#64748B",63,y,FontWeights.Bold);
             Text(d,label,"Segoe UI Semibold",11,textColor,90,y-.5,FontWeights.SemiBold);
+        }
+
+        void DrawStealthHero(DrawingContext d)
+        {
+            // Rotating dual stealth vernier arcs around emblem
+            d.PushTransform(new RotateTransform(-28+140*phase,stageCenter.X,stageCenter.Y));
+            d.DrawGeometry(null,new Pen(Ink("#8838BDF8"),1.8),Arc(136,-42,58));
+            d.DrawGeometry(null,new Pen(Ink("#66F97316"),1.5),Arc(136,138,34));
+            d.Pop();
+
+            d.PushTransform(new RotateTransform(22-96*phase,stageCenter.X,stageCenter.Y));
+            d.DrawGeometry(null,new Pen(Ink("#447DD3FC"),1.3),Arc(114,35,72));
+            d.DrawGeometry(null,new Pen(Ink("#3694A3B8"),1.2),Arc(114,215,52));
+            d.Pop();
+
+            // Expanding stealth pulse ring
+            double pulseWave=(phase*1.35)%1.0;
+            d.PushOpacity((1-pulseWave)*0.42);
+            d.DrawEllipse(null,new Pen(Ink("#38BDF8"),1.3),stageCenter,72+88*pulseWave,72+88*pulseWave);
+            d.Pop();
+
+            // Hero Proposal B emblem rendered in 0..128 vector space scaled to 164x164 centered on stageCenter
+            const double size=164.0;
+            double scale=size/128.0;
+            double ox=stageCenter.X-size*.5,oy=stageCenter.Y-size*.5;
+
+            double frameT=EaseOutCubic(phase/0.24);
+            double axisT=EaseOutCubic((phase-0.04)/0.34);
+            double bladeT=EaseOutQuint((phase-0.06)/0.48);
+            double wingT=EaseOutQuint((phase-0.14)/0.50);
+            double barT=EaseOutCubic((phase-0.44)/0.36);
+
+            // Ambient under-chassis glow intensifies as wings lock
+            double glowR=74+24*bladeT;
+            d.PushOpacity(0.32+0.48*bladeT);
+            d.DrawEllipse(softGlow,null,stageCenter,glowR,glowR);
+            d.Pop();
+
+            d.PushTransform(new TranslateTransform(ox,oy));
+            d.PushTransform(new ScaleTransform(scale,scale));
+
+            // 1. Carbon squircle chassis
+            double chassisScale=0.92+0.08*frameT;
+            d.PushOpacity(0.28+0.72*frameT);
+            d.PushTransform(new ScaleTransform(chassisScale,chassisScale,64,64));
+            d.DrawRoundedRectangle(chassisFill,new Pen(chassisStroke,2.2),new Rect(3,3,122,122),25,25);
+
+            // Clipped interior animations
+            d.PushClip(squircleClip);
+
+            // 2. Diagonal radar vector axis drawing itself from (18,106) -> (108,20)
+            if(axisT>0.01){
+                Point a0=new Point(18,106);
+                Point a1=new Point(18+(108-18)*axisT,106+(20-106)*axisT);
+                d.DrawLine(new Pen(Ink("#293244"),1.8),a0,a1);
+                if(axisT<0.98){
+                    d.DrawLine(new Pen(Ink("#9938BDF8"),2.2),new Point(a1.X-14,a1.Y+13.4),a1);
+                    d.DrawEllipse(Ink("#E0F2FE"),null,a1,2.6,2.6);
+                }
+            }
+
+            // 3. Lower sky-cyan kinetic wing flying in along stealth vector
+            double wingShift=(1-wingT);
+            d.PushOpacity(0.12+0.88*wingT);
+            d.PushTransform(new TranslateTransform(-28*wingShift,22*wingShift));
+            if(wingShift>0.04){
+                d.PushOpacity(wingShift*0.55);
+                d.DrawLine(new Pen(Ink("#6638BDF8"),5.0),new Point(22,85),new Point(22-22*wingShift,85+17*wingShift));
+                d.Pop();
+            }
+            d.DrawGeometry(wingFill,null,wingGeom);
+            d.Pop();
+            d.Pop();
+
+            // 4. Main titanium stealth delta blade gliding in & locking into place
+            double bladeShift=(1-bladeT);
+            d.PushOpacity(0.18+0.82*bladeT);
+            d.PushTransform(new TranslateTransform(-36*bladeShift,27*bladeShift));
+            d.DrawGeometry(bladeFill,null,bladeGeom);
+            d.DrawGeometry(Ink("#0B0D12"),null,notchGeom);
+
+            // 5. Diagonal specular scanline sweep across the assembled blade (phase 0.28 -> 0.96)
+            if(phase>=0.24){
+                double scanT=Clamp01((phase-0.24)/0.72);
+                double sweepPos=-36+188*scanT;
+                d.PushClip(bladeGeom);
+                d.PushTransform(new RotateTransform(-38,64,64));
+                var beam=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,0)};
+                beam.GradientStops.Add(new GradientStop(ColorOf("#0038BDF8"),0));
+                beam.GradientStops.Add(new GradientStop(ColorOf("#4038BDF8"),0.38));
+                beam.GradientStops.Add(new GradientStop(ColorOf("#C8E0F2FE"),0.52));
+                beam.GradientStops.Add(new GradientStop(ColorOf("#00FFFFFF"),1));
+                d.DrawRectangle(beam,null,new Rect(sweepPos-16,-20,34,168));
+                d.Pop();
+                d.Pop();
+            }
+            d.Pop();
+            d.Pop();
+
+            // 6. Twin telemetry lock bars (amber + cyan) expanding & pulsing on lock
+            if(barT>0.01){
+                double w1=15*barT,w2=10*barT;
+                d.DrawRoundedRectangle(Ink("#F97316"),null,new Rect(90,87,w1,5.5),1.2,1.2);
+                d.DrawRoundedRectangle(Ink("#38BDF8"),null,new Rect(90,96.5,w2,4.5),1.2,1.2);
+                if(phase>0.55){
+                    double lockPulse=0.55+0.45*Math.Sin((phase-0.55)*Math.PI*6);
+                    d.PushOpacity(0.65*lockPulse);
+                    d.DrawEllipse(amberHalo,null,new Point(97.5,89.7),16,9);
+                    d.Pop();
+                }
+            }
+
+            d.Pop(); // squircleClip
+            d.Pop(); // chassisScale
+            d.Pop(); // chassisOpacity
+            d.Pop(); // scale
+            d.Pop(); // translate
+
+            // Live micro-beacon nodes on outer compass ring
+            double[] nodeAngles={-38,142,226};
+            for(int i=0;i<nodeAngles.Length;i++){
+                Point p=Polar(148,nodeAngles[i]);
+                double blink=0.45+0.55*Math.Sin(phase*Math.PI*5+i*2.1);
+                bool hotNode=(i==0);
+                d.PushOpacity(blink);
+                d.DrawEllipse(hotNode?amberHalo:cyanHalo,null,p,8,8);
+                d.DrawEllipse(Ink(hotNode?"#F97316":"#38BDF8"),null,p,2.6,2.6);
+                d.Pop();
+            }
         }
 
         public void Frame(double progress,string message,bool ready)
@@ -263,62 +367,14 @@ namespace LocalWatch
             d.PushClip(clip);
             d.DrawDrawing(background);
 
-            // Expanding sonar wavefront from 4-HWWF hub
-            double wave=((phase*1.4)%1.0);
-            double waveR=16+142*wave;
-            d.PushOpacity((1-wave)*0.55);
-            d.DrawEllipse(null,new Pen(Ink("#74FFE0"),1.5),origin,waveR,waveR);
-            d.Pop();
-
-            // Counter-rotating vernier arcs
-            d.PushTransform(new RotateTransform(35-210*phase,origin.X,origin.Y));
-            d.DrawDrawing(vernier);
-            d.Pop();
-
-            // Primary astrometric radar sweep
-            double angle=-122+452*phase;
-            d.PushTransform(new RotateTransform(angle,origin.X,origin.Y));
-            d.DrawDrawing(sweep);
-            d.Pop();
-
-            // Dynamic node lock-on pulses & hostile diamond reticles
-            foreach(int id in new[]{2,3,4,6,9,12,14,16,17,18}){
-                Point p=sites[id];var delta=p-origin;
-                double since=(angle-Math.Atan2(delta.Y,delta.X)*180/Math.PI+720)%360;
-                double pulse=Math.Max(0,1-since/155);
-                bool threat=id==6 || id==14;
-                var color=Ink(threat?"#FFAA6E":"#72FFE0");
-                double r=10+14*pulse;
-                d.PushOpacity(.48+.52*pulse);
-                d.DrawEllipse(threat?hot:glow,null,p,r,r);
-                d.DrawEllipse(color,null,p,3.4,3.4);
-                if(pulse>0){
-                    d.PushOpacity(pulse);
-                    if(threat){
-                        double box=6+12*(1-pulse);
-                        d.PushTransform(new RotateTransform(45,p.X,p.Y));
-                        d.DrawRectangle(null,new Pen(color,1.45),new Rect(p.X-box,p.Y-box,box*2,box*2));
-                        d.Pop();
-                    }else{
-                        d.DrawEllipse(null,new Pen(color,1.35),p,5+18*(1-pulse),5+18*(1-pulse));
-                    }
-                    d.Pop();
-                }
-                d.Pop();
-            }
-
-            // 4-HWWF central umbrella hub beacon
-            double hubPulse=.85+.15*Math.Sin(phase*Math.PI*6);
-            d.DrawEllipse(hubGlow,null,origin,28*hubPulse,28*hubPulse);
-            d.DrawEllipse(glow,null,origin,20,20);
-            d.DrawEllipse(Ink("#08222B"),new Pen(Ink("#74FFE0"),2.0),origin,10.5,10.5);
-            d.DrawEllipse(Ink("#D4FFF4"),null,origin,4.2,4.2);
+            // Proposal B Stealth Vector kinetic hero animation
+            DrawStealthHero(d);
 
             // Smooth reveal of left identity & live boot telemetry stages
-            double reveal=1-Math.Pow(1-Math.Min(1,phase*3.8),3);
-            d.PushOpacity(.3+.7*reveal);
-            d.PushTransform(new TranslateTransform(0,9*(1-reveal)));
-            d.DrawDrawing(wordmark);
+            double reveal=1-Math.Pow(1-Math.Min(1,phase*3.6),3);
+            d.PushOpacity(.32+.68*reveal);
+            d.PushTransform(new TranslateTransform(0,8*(1-reveal)));
+            d.DrawDrawing(identity);
             DrawStage(d,240,"[01]","LOCAL MONITOR & OCR ENGINE",phase>=0.05 && phase<0.38,phase>=0.38 || complete);
             DrawStage(d,264,"[02]","NEW EDEN SDE · 8,490 SYSTEMS",phase>=0.38 && phase<0.78,phase>=0.78 || complete);
             DrawStage(d,288,"[03]","4-HWWF UMBRELLA · 8.0 LY SHELL",phase>=0.78 && !complete,complete || phase>=0.98);
@@ -328,26 +384,28 @@ namespace LocalWatch
             // Precision glowing progress bar along footer top edge
             double effective=complete?phase:Math.Min(.92,phase);
             double barWidth=676*effective;
-            d.DrawRoundedRectangle(Ink("#16283C"),null,new Rect(42,343,676,3),1.5,1.5);
+            d.DrawRoundedRectangle(Ink("#181C26"),null,new Rect(42,343,676,3),1.5,1.5);
             if(barWidth>1){
-                var barFill=new LinearGradientBrush(ColorOf("#1C8773"),ColorOf("#78FFE2"),0);
+                var barFill=new LinearGradientBrush(ColorOf("#0284C7"),ColorOf("#38BDF8"),0);
+                barFill.GradientStops.Add(new GradientStop(ColorOf("#7DD3FC"),0.88));
+                barFill.GradientStops.Add(new GradientStop(ColorOf("#F97316"),1.0));
                 d.DrawRoundedRectangle(barFill,null,new Rect(42,343,barWidth,3),1.5,1.5);
-                d.DrawEllipse(glow,null,new Point(42+barWidth,344.5),15,6);
-                d.DrawEllipse(Ink("#E8FFFA"),null,new Point(42+barWidth,344.5),2.5,2.5);
+                d.DrawEllipse(cyanHalo,null,new Point(42+barWidth,344.5),14,6);
+                d.DrawEllipse(Ink("#F8FAFC"),null,new Point(42+barWidth,344.5),2.4,2.4);
             }
 
-            // Footer status message & live percentage / release tag
-            Text(d,status,"Microsoft YaHei UI",13,"#D4E4F4",42,366,FontWeights.Normal);
+            // Footer status message & live percentage / version tag
+            Text(d,status,"Microsoft YaHei UI",13,"#E2E8F0",42,366,FontWeights.Normal);
             string pct=((int)Math.Round(effective*100)).ToString()+"%";
-            Text(d,pct,"Consolas",12.5,"#6FF0CD",578,367,FontWeights.Bold);
-            d.DrawLine(new Pen(Ink("#253D57"),1),new Point(622,367),new Point(622,383));
-            Tracked(d,"BETA · 01",636,368,80,11,"#93B3CC");
+            Text(d,pct,"Consolas",12.5,"#7DD3FC",556,367,FontWeights.Bold);
+            d.DrawLine(new Pen(Ink("#272D3B"),1),new Point(598,367),new Point(598,383));
+            Tracked(d,"2.4.2-BETA.1",610,368,108,10.5,"#94A3B8");
 
             d.Pop();
 
-            // Crisp dual bevel window frame
-            d.DrawRoundedRectangle(null,new Pen(Ink("#2E4A66"),1.2),bounds,10,10);
-            d.DrawRoundedRectangle(null,new Pen(Ink("#2057E2BC"),1),new Rect(1.5,1.5,W-3,H-3),9,9);
+            // Crisp carbon-titanium dual bevel window frame
+            d.DrawRoundedRectangle(null,new Pen(Ink("#32394A"),1.2),bounds,10,10);
+            d.DrawRoundedRectangle(null,new Pen(Ink("#2238BDF8"),1),new Rect(1.5,1.5,W-3,H-3),9,9);
         }
     }
 

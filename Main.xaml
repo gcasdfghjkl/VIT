@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Vale Intel Tool  ·  VIT  ·  2.4.1-beta.5  ·  EVE 本地预警" Width="1618" Height="960" MinWidth="1000" MinHeight="640" WindowStartupLocation="CenterScreen"
+ Title="Vale Intel Tool  ·  VIT  ·  2.4.2-beta.1  ·  EVE 本地预警" Width="1618" Height="960" MinWidth="1000" MinHeight="640" WindowStartupLocation="CenterScreen"
  Background="{DynamicResource CanvasBg}" Foreground="{DynamicResource TextBrush}" FontFamily="Microsoft YaHei UI" FontSize="14" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
  <Window.Resources>
   <!-- Dynamic theme palette tokens (updated live by Themes.ApplyResources) -->

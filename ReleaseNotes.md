@@ -1,3 +1,18 @@
+### 2.4.2-beta.1
+
+Vale Intel Tool 2.4.2 Beta 1 公开测试版，适用于 EVE Online 国际服 Tranquility。
+
+### 下载与运行
+
+下载 **VIT-2.4.2-beta.1-win-x64.zip**，将全部文件解压到同一目录，运行 `VIT.exe`。需要 Windows 10 或 11 x64、.NET Framework 4.8 和 Windows 英语 OCR。旧版用户请先退出程序并备份自行修改过的跳桥表。
+
+### 2.4.2 Beta 1 更新内容
+
+- **全新 LOGO「深空折翼 / Stealth Vector」（方案 B）**：全面重绘 `VIT.xaml` 矢量图标与多尺寸 `VIT.ico`（16–256px），采用碳黑圆角底板 + 银白非对称隐形三角折翼 + 天蓝动能副翼 + 扫描切口与橙蓝双遥测信号条，同步更新托盘图标、窗口图标、关于页徽标及配套 `VIT` 金属字标。
+- **全新方案 B 启动动画**：重构开屏动画（`SplashArt`）为碳黑隐形战术舞台，支持折翼两段式斜向飞入锁定、斜向激光校准轴绘制、主翼高光扫描线掠过、橙蓝遥测条弹出锁脉冲与实时加载进度。
+
+---
+
 ### 2.4.1-beta.5
 
 Vale Intel Tool 2.4.1 Beta 5 公开测试版，适用于 EVE Online 国际服 Tranquility。
