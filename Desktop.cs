@@ -11,7 +11,7 @@ namespace LocalWatch
     static class Brand
     {
         public const string Title="Vale Intel Tool";
-        public const string Agent="ValeIntelTool/2.4.1-beta.3";
+        public const string Agent="ValeIntelTool/2.4.1-beta.4";
         public static readonly DrawingImage Mark=Load("VIT.xaml"),Wordmark=Load("Wordmark.xaml");
         static DrawingImage Load(string resource)
         {

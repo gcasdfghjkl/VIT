@@ -989,6 +989,31 @@ namespace LocalWatch
                 var aboutWin=board.CreateAboutDialog();
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");
+                // Theme switching: 5 curated themes including refined teal and deep graphite, persisted cleanly.
+                Check(Themes.All.Length==5 && settings.Theme=="carbon","five themes with carbon default");
+                board.ApplyTheme("teal",false);
+                Check(Themes.Current.Id=="teal" && settings.Theme=="teal" && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["Accent"]).Color.ToString()=="#FF57E2BC","switch to refined teal theme");
+                Render(board.Main,"theme-teal");
+                board.ApplyTheme("graphite",false);
+                Check(Themes.Current.Id=="graphite" && settings.Theme=="graphite" && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["CanvasBg"]).Color.ToString()=="#FF16181D","switch to deep graphite theme");
+                Render(board.Main,"theme-graphite");
+                Check(Settings.Parse(codec.Serialize(settings)).Theme=="graphite","theme preference persists");
+                board.ApplyTheme("carbon",false);
+                // Mass-entry spike detection (>10 pilots) & excluded systems list (default 4-HWWF).
+                Check(settings.SpikeAlert && settings.SpikeThreshold==10 && settings.ExcludedSystems.Contains("4-HWWF"),"spike alert and 4-HWWF default exclusion");
+                var oldJson=Settings.Parse("{\"Version\":3}");
+                Check(oldJson.ExcludedSystems.Contains("4-HWWF") && oldJson.SpikeThreshold==10,"legacy settings get default 4-HWWF exclusion");
+                var spikesBefore=board.SpikeCuesPlayed;
+                Check(board.CheckGroupSpikes("4-HWWF",10,50000)==0 && board.CheckGroupSpikes("4-HWWF",28,51000)==0 && board.SpikeCuesPlayed==spikesBefore,"excluded 4-HWWF suppresses mass-entry spike");
+                Check(board.CheckGroupSpikes("T-ZWA1",10,50000)==0,"initial baseline does not fire spike");
+                Check(board.CheckGroupSpikes("T-ZWA1",20,51000)==0,"+10 does not exceed threshold 10");
+                Check(board.CheckGroupSpikes("T-ZWA1",21,52000)==11 && board.SpikeCuesPlayed==spikesBefore+1,"+11 triggers immediate mass-entry alert");
+                Check(board.CheckGroupSpikes("T-ZWA1",21,53000)==0,"baseline resets after spike alert");
+                Check(board.AddExcludedSystem("吉他")=="" && board.IsExcludedSystem("Jita"),"Chinese system name resolves into excluded list");
+                Check(board.CheckGroupSpikes("Jita",5,60000)==0 && board.CheckGroupSpikes("Jita",30,61000)==0,"newly excluded Jita suppresses spike");
+                Check(board.RemoveExcludedSystem("Jita") && !board.IsExcludedSystem("Jita"),"remove excluded system");
+                var persistedEx=Settings.Parse(codec.Serialize(settings));
+                Check(persistedEx.ExcludedSystems.Single()=="4-HWWF" && persistedEx.SpikeThreshold==10,"excluded systems persist");
                 board.Main.Get<Button>("SoundLess").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(settings.SoundJumps==5,"range control applies to settings");
                 board.Main.Get<Button>("DefaultRange").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

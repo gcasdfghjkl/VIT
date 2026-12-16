@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 namespace LocalWatch
 {
-    enum Cue { Initial, Details, Suspected, Confirmed, Clear, KillBurst }
+    enum Cue { Initial, Details, Suspected, Confirmed, Clear, KillBurst, MassEntry }
 
     // One observation per system, even if several screens or channels see it.
     sealed class SoundSite
@@ -144,7 +144,33 @@ namespace LocalWatch
     partial class Dashboard
     {
         readonly SoundPolicy soundPolicy=new SoundPolicy();
-        internal int ClearCuesPlayed,BurstCuesPlayed;
+        internal int ClearCuesPlayed,BurstCuesPlayed,SpikeCuesPlayed;
+        internal bool IsExcludedSystem(string systemName)
+        {
+            if(String.IsNullOrWhiteSpace(systemName) || config.ExcludedSystems==null || config.ExcludedSystems.Count==0)return false;
+            var star=Tactical==null?null:Tactical.Map.Find(systemName);
+            string canonical=star==null?systemName.Trim():star.Name;
+            foreach(string entry in config.ExcludedSystems){
+                if(String.Equals(entry,canonical,StringComparison.OrdinalIgnoreCase))return true;
+                var ex=Tactical==null?null:Tactical.Map.Find(entry);
+                if(ex!=null && star!=null && ex.Id==star.Id)return true;
+            }
+            return false;
+        }
+        internal bool NotifyMassEntry(string systemName,int delta,int totalPop,long? nowMs=null)
+        {
+            long now=nowMs??watch.ElapsedMilliseconds;
+            if(!soundPolicy.CanPlayCue(Cue.MassEntry,now))return false;
+            if(!muted && interactive && !exiting && !editing){
+                if(!Play(3,Cue.MassEntry))return false;
+            }else if(muted)return false;
+            soundPolicy.RecordCue(Cue.MassEntry,3,now);
+            SpikeCuesPlayed++;
+            var site=new SoundSite(systemName,0){LocalCount=totalPop,Count=totalPop};
+            RecordSound(3,0,true,"大量进人 +"+delta,site);
+            Log("大量进人预警 · "+systemName+" 短时增加 +"+delta+" 人（当前 "+totalPop+" 人）",true);
+            return true;
+        }
         internal bool NotifyAllClear(string systemName,int hops,long? nowMs=null)
         {
             long now=nowMs??watch.ElapsedMilliseconds;
@@ -175,11 +201,15 @@ namespace LocalWatch
         internal List<SoundSite> ActiveSounds()
         {
             var sites=new Dictionary<string,SoundSite>(StringComparer.OrdinalIgnoreCase);
-            if(config.ChannelSound)foreach(var site in Tactical.ChannelSites())sites[site.Place]=site;
+            if(config.ChannelSound)foreach(var site in Tactical.ChannelSites()){
+                if(config.ExcludedMuteAll && IsExcludedSystem(site.Place))continue;
+                sites[site.Place]=site;
+            }
             if(running)foreach(var area in Areas.Where(a=>a.Zone.Enabled&&a.Delay.Audible>0)){
                 string key=GroupKey(area);
                 var star=Tactical.Map.Find(key);
                 if(star!=null)key=star.Name;
+                if(config.ExcludedMuteAll && IsExcludedSystem(key))continue;
                 SoundSite site;
                 if(!sites.TryGetValue(key,out site))sites[key]=site=new SoundSite(key,0);
                 site.AddLocal(area.Delay.Audible);

@@ -121,4 +121,44 @@ namespace LocalWatch
             return Audible>was;
         }
     }
+
+    // Detect sudden local population spikes (e.g. >10 pilots entering within 15s)
+    // immediately without waiting for the 2.2s standing confirmation delay.
+    sealed class SpikeTracker
+    {
+        const long WindowMs=15000,StaleMs=10000;
+        readonly Dictionary<string,Queue<Tuple<long,int>>> history=new Dictionary<string,Queue<Tuple<long,int>>>(StringComparer.OrdinalIgnoreCase);
+        public void Clear(){history.Clear();}
+        public void Reset(string key){if(!String.IsNullOrEmpty(key))history.Remove(key);}
+        public int Check(string key,int population,long nowMs,int threshold)
+        {
+            if(String.IsNullOrEmpty(key) || population<0)return 0;
+            Queue<Tuple<long,int>> q;
+            if(!history.TryGetValue(key,out q)){
+                q=new Queue<Tuple<long,int>>();
+                q.Enqueue(Tuple.Create(nowMs,population));
+                history[key]=q;
+                return 0;
+            }
+            if(q.Count>0 && nowMs-q.Last().Item1>StaleMs){
+                q.Clear();
+                q.Enqueue(Tuple.Create(nowMs,population));
+                return 0;
+            }
+            while(q.Count>0 && nowMs-q.Peek().Item1>WindowMs)q.Dequeue();
+            if(q.Count==0){
+                q.Enqueue(Tuple.Create(nowMs,population));
+                return 0;
+            }
+            int minPop=q.Min(x=>x.Item2);
+            q.Enqueue(Tuple.Create(nowMs,population));
+            int delta=population-minPop;
+            if(delta>threshold){
+                q.Clear();
+                q.Enqueue(Tuple.Create(nowMs,population));
+                return delta;
+            }
+            return 0;
+        }
+    }
 }

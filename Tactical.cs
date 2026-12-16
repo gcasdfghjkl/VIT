@@ -146,8 +146,8 @@ namespace LocalWatch
                 Get<ScrollViewer>("History").Visibility=Get<Button>("ClearLog").Visibility=history?Visibility.Visible:Visibility.Collapsed;
                 foreach(string key in new[]{"Intelligence","Records"}){
                     bool active=history==(key=="Records");
-                    Get<Button>(key).Background=UI.Ink(active?"#27272F":"Transparent");
-                    Get<Button>(key).Foreground=UI.Ink(active?"#FAFAFA":"#A1A1AA");
+                    Get<Button>(key).Background=UI.Ink(active?Themes.Current.Active:"Transparent");
+                    Get<Button>(key).Foreground=UI.Ink(active?Themes.Current.Text:Themes.Current.Dim);
                 }
             };
             Get<Button>("Records").Click+=delegate{showLog(true);};
@@ -378,7 +378,7 @@ namespace LocalWatch
         }
         void OpenWatches()
         {
-            var menu=new ContextMenu{PlacementTarget=Get<Button>("Watchlist"),Background=UI.Ink("#18181C"),BorderBrush=UI.Ink("#3F3F46"),Foreground=UI.Ink("#FAFAFA")};
+            var menu=new ContextMenu{PlacementTarget=Get<Button>("Watchlist")};
             foreach(var w in Chart.Intel.Watches){
                 var item=new MenuItem{Header=w.Detail+"    剩余 "+Math.Max(0,(int)(w.Until-DateTime.UtcNow).TotalSeconds)+" 秒",
                     ToolTip=w.Evidence.Explanation,Padding=new Thickness(8,5,8,5)};
@@ -521,8 +521,8 @@ namespace LocalWatch
             for(int i=0;i<names.Length;i++){
                 var btn=Get<Button>(names[i]);
                 bool active=i==kbTab;
-                btn.Background=UI.Ink(active?"#27272F":"Transparent");
-                btn.Foreground=UI.Ink(active?"#FAFAFA":"#A1A1AA");
+                btn.Background=UI.Ink(active?Themes.Current.Active:"Transparent");
+                btn.Foreground=UI.Ink(active?Themes.Current.Text:Themes.Current.Dim);
             }
             Get<System.Windows.Shapes.Ellipse>("KbDotNorth").Visibility=kbUnread[1]?Visibility.Visible:Visibility.Collapsed;
             Get<System.Windows.Shapes.Ellipse>("KbDotWest").Visibility=kbUnread[2]?Visibility.Visible:Visibility.Collapsed;

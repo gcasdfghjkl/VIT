@@ -13,6 +13,7 @@ namespace LocalWatch
     partial class Dashboard
     {
         readonly NameCache names=new NameCache();
+        internal readonly SpikeTracker Spikes=new SpikeTracker();
         bool intelReady;
         int pinnedArea;
         string selected="",lastDisplay="";
@@ -33,7 +34,7 @@ namespace LocalWatch
             CloseDeletion();
             Main.Get<StackPanel>("ZoneManager").Visibility=open?Visibility.Visible:Visibility.Collapsed;
             Main.Get<Button>("ManageZones").ToolTip=open?"收起选区管理":"选区管理 · 新增、校准或删除选区";
-            Main.Get<Button>("ManageZones").Background=UI.Ink(open?"#27272F":"Transparent");
+            Main.Get<Button>("ManageZones").Background=UI.Ink(open?Themes.Current.Active:"Transparent");
             SizeRoster();
             Main.Get<Button>("NoAreas").Visibility=open||AnyZone()?Visibility.Collapsed:Visibility.Visible;
             Main.Get<Grid>("OptionsBar").Visibility=Visibility.Collapsed;
@@ -43,7 +44,7 @@ namespace LocalWatch
         {
             Main.Get<Border>("Drawer").Visibility=visible?Visibility.Visible:Visibility.Collapsed;
             Main.Get<Button>("LookupTab").ToolTip=visible?"收起查询":"角色查询";
-            Main.Get<Button>("LookupTab").Background=UI.Ink(visible?"#27272F":"Transparent");
+            Main.Get<Button>("LookupTab").Background=UI.Ink(visible?Themes.Current.Active:"Transparent");
             Main.Get<Grid>("OptionsBar").Visibility=Visibility.Collapsed;
         }
         void SetUpIntel()
@@ -97,6 +98,7 @@ namespace LocalWatch
                 area.InvalidateReading();
                 area.Locator.Reset();
             }
+            Spikes.Clear();
             latest=-10000;feedbackUntil=0;RefreshReport();
         }
         void Observe(RegionView area,Bitmap bmp,Reading reading)
@@ -181,13 +183,22 @@ namespace LocalWatch
                 labels.Children.Add(new TextBlock{Text="屏幕 "+devices+"  ·  本地 "+(report.PopulationConflict?"待核对":report.Population.HasValue?report.Population.ToString():"—"),FontSize=11,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=UI.Ink("#ABC0D4")});
                 content.Children.Add(labels);
                 content.Children.Add(new TextBlock{Text=value,FontSize=failed?13:22,FontWeight=FontWeights.Bold,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,0,9,0),Foreground=UI.Ink(color)});
-                var tile=new Border{Height=45,Background=UI.Ink(active?(hot?"#392533":"#27272F"):"#18181C"),CornerRadius=new CornerRadius(4),BorderThickness=new Thickness(2,0,0,0),BorderBrush=UI.Ink(active?color:"#3F3F46"),Child=content};
+                var tile=new Border{Height=45,Background=UI.Ink(active?(hot?"#392533":Themes.Current.Active):Themes.Current.Raised),CornerRadius=new CornerRadius(4),BorderThickness=new Thickness(2,0,0,0),BorderBrush=UI.Ink(active?color:Themes.Current.Line),Child=content};
                 var button=new Button{Tag=key,Height=45,Padding=new Thickness(0),Background=System.Windows.Media.Brushes.Transparent,Margin=new Thickness(2,0,2,0),Content=tile,
                     ToolTip=key+"  非友善 "+value+"\n"+String.Join("\n",group.Select(a=>a.Label+"  "+a.Locator.Source(a.Zone.Location)+"  "+a.Card.Get<TextBlock>("Info").Text))};
                 button.SizeChanged+=(sender,args)=>tile.Width=Math.Max(1,args.NewSize.Width);
                 button.Click+=delegate{Pick(key);};
                 strip.Children.Add(button);
             }
+        }
+        internal int CheckGroupSpikes(string key,int population,long? nowMs=null)
+        {
+            if(!config.SpikeAlert)return 0;
+            if(IsExcludedSystem(key)){Spikes.Reset(key);return 0;}
+            long now=nowMs??watch.ElapsedMilliseconds;
+            int delta=Spikes.Check(key,population,now,config.SpikeThreshold);
+            if(delta>0)NotifyMassEntry(key,delta,population,now);
+            return delta;
         }
         internal void RefreshReport()
         {
@@ -211,6 +222,15 @@ namespace LocalWatch
             bool located=selected!="" && !selected.StartsWith("#");
             bool available=views.Any(a=>a.Live!=null);
             var summaries=groups.ToDictionary(g=>g.Key,g=>Summarize(g.Key,g.ToList()));
+            if(running){
+                foreach(var grp in groups){
+                    var rep=summaries[grp.Key];
+                    if(rep.PopulationConflict || !rep.Population.HasValue || grp.Any(a=>a.Failed || a.Paused!="")){
+                        Spikes.Reset(grp.Key);continue;
+                    }
+                    CheckGroupSpikes(grp.Key,rep.Population.Value);
+                }
+            }
             current=group==null?new Report{Incomplete=true}:summaries[selected];
             ShowGroups(groups,summaries);
             bool waitingForNames=views.Count>1 && current.Members.Any(c=>c.Name==null);
@@ -219,9 +239,9 @@ namespace LocalWatch
             var setPlace=Main.Get<Button>("SetPlace");
             setPlace.Visibility=views.Count>0?Visibility.Visible:Visibility.Collapsed;
             setPlace.Content=located?"更改星系":"设置星系";
-            setPlace.Background=UI.Ink(located?"#18181C":"#1B2B38");
-            setPlace.BorderBrush=UI.Ink(located?"#3F3F46":"#38BDF8");
-            setPlace.Foreground=UI.Ink(located?"#A1A1AA":"#7DD3FC");
+            setPlace.Background=UI.Ink(located?Themes.Current.Raised:Themes.Current.Active);
+            setPlace.BorderBrush=UI.Ink(located?Themes.Current.Line:Themes.Current.Accent);
+            setPlace.Foreground=UI.Ink(located?Themes.Current.Dim:Themes.Current.AccentSoft);
             Main.Get<Button>("Prev").IsEnabled=Main.Get<Button>("Next").IsEnabled=choices.Count>1;
             string hint=views.Count==0?"无图标按本人排除":
                 String.Join("  ",views.Select(a=>"#"+a.Zone.Id+" "+a.Locator.Source(a.Zone.Location)))+

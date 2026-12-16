@@ -22,9 +22,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.4.1.3")]
-[assembly: AssemblyFileVersion("2.4.1.3")]
-[assembly: AssemblyInformationalVersion("2.4.1-beta.3")]
+[assembly: AssemblyVersion("2.4.1.4")]
+[assembly: AssemblyFileVersion("2.4.1.4")]
+[assembly: AssemblyInformationalVersion("2.4.1-beta.4")]
 
 namespace LocalWatch
 {
@@ -295,7 +295,10 @@ namespace LocalWatch
             Main.Get<Button>("TestConfirmed").Click+=delegate{Play(2,Cue.Confirmed);};
             Main.Get<Button>("TestClear").Click+=delegate{Play(1,Cue.Clear);};
             Main.Get<Button>("TestBurst").Click+=delegate{Play(2,Cue.KillBurst);};
+            Main.Get<Button>("TestSpike").Click+=delegate{Play(3,Cue.MassEntry);};
             Main.Get<Button>("TestWhite").Click+=delegate{Play(1);};
+            Main.Get<Button>("ThemeButton").Click+=delegate{OpenThemeMenu();};
+            SetupSpikeSettings();
             Main.Get<Button>("TestOrange").Click+=delegate{Play(2);};
             Main.Get<Button>("TestRed").Click+=delegate{Play(3);};
             Main.Get<Slider>("Vol").Value=config.Volume;
@@ -341,6 +344,8 @@ namespace LocalWatch
             UpdateRule();
             SetUpWorkspace();SetUpLookup();SetUpIntel();
             Tactical=new Tactical(this,config,interactive,atlas);
+            ApplyTheme(config.Theme,false);
+            DisplaySpikeSettings();
             timer.Tick+=delegate{Poll(Reader.Capture);};
             if(!AnyZone())Log("框选并校准本地名单后，点击「开始监控」。",false);
             Log("自动读屏预警有账号风险，请先查看 CCP 第三方政策。",true);
@@ -566,6 +571,186 @@ namespace LocalWatch
             config.Repeat=Math.Max(0,Math.Min(120,config.Repeat+by));UpdateRule();Save();
             foreach(var area in Areas)area.Alarm=new Alarm();
         }
+        internal void ApplyTheme(string id,bool persist=true)
+        {
+            var palette=Themes.Find(id);
+            Themes.Current=palette;
+            config.Theme=palette.Id;
+            Themes.ApplyResources(Main.Resources,palette);
+            var themeBtn=Main.Get<Button>("ThemeButton");
+            themeBtn.ToolTip="界面配色 · 当前："+palette.Name+"\n点击切换 5 套配色方案";
+            var toggle=Main.Get<Button>("Toggle");
+            toggle.Background=UI.Ink(running?"#FDA4AF":palette.PrimaryBg);
+            toggle.Foreground=UI.Ink(running?"#09090B":palette.PrimaryFg);
+            Main.Get<Button>("ManageZones").Background=UI.Ink(Zoning?palette.Active:"Transparent");
+            Main.Get<Button>("LookupTab").Background=UI.Ink(Main.Get<Border>("Drawer").Visibility==Visibility.Visible?palette.Active:"Transparent");
+            Main.Get<Button>("HistoryToggle").Background=UI.Ink(config.ShowHistory?palette.Active:"Transparent");
+            if(Tactical!=null){
+                Tactical.Chart.ApplyTheme(palette);
+                Tactical.RefreshTheme();
+            }
+            stripStamp=null;
+            if(intelReady)RefreshReport();
+            if(persist)Save();
+        }
+        void OpenThemeMenu()
+        {
+            var anchor=Main.Get<Button>("ThemeButton");
+            var menu=new ContextMenu{PlacementTarget=anchor,Placement=System.Windows.Controls.Primitives.PlacementMode.Right};
+            menu.Items.Add(new MenuItem{Header="界面配色方案",IsEnabled=false});
+            menu.Items.Add(new Separator());
+            foreach(var theme in Themes.All){
+                var choice=theme;
+                var row=new StackPanel{Orientation=Orientation.Horizontal};
+                var swatch=new Border{Width=16,Height=16,CornerRadius=new CornerRadius(3),Margin=new Thickness(0,0,8,0),
+                    Background=UI.Ink(choice.Card),BorderBrush=UI.Ink(choice.Accent),BorderThickness=new Thickness(1.5),
+                    Child=new System.Windows.Shapes.Ellipse{Width=6,Height=6,Fill=UI.Ink(choice.Accent)}};
+                row.Children.Add(swatch);
+                row.Children.Add(new TextBlock{Text=choice.Name,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,8,0)});
+                row.Children.Add(new TextBlock{Text=choice.Description,FontSize=11.5,Foreground=UI.Ink(Themes.Current.Dim)});
+                var item=new MenuItem{Header=row,IsChecked=String.Equals(config.Theme,choice.Id,StringComparison.OrdinalIgnoreCase)};
+                item.Click+=delegate{ApplyTheme(choice.Id,true);Log("已切换界面配色 · "+choice.Name,false);};
+                menu.Items.Add(item);
+            }
+            menu.IsOpen=true;
+        }
+        void SetupSpikeSettings()
+        {
+            var toggle=Main.Get<CheckBox>("SpikeAlert");
+            toggle.IsChecked=config.SpikeAlert;
+            toggle.Click+=delegate{config.SpikeAlert=toggle.IsChecked==true;if(!config.SpikeAlert)Spikes.Clear();DisplaySpikeSettings();Save();};
+            var field=Main.Get<TextBox>("SpikeLimit");
+            field.GotKeyboardFocus+=delegate{field.SelectAll();};
+            field.LostKeyboardFocus+=delegate{ApplySpikeLimit(field.Text);};
+            field.KeyDown+=(s,e)=>{
+                if(e.Key==System.Windows.Input.Key.Enter || e.Key==System.Windows.Input.Key.Escape){
+                    e.Handled=true;
+                    if(e.Key==System.Windows.Input.Key.Enter)ApplySpikeLimit(field.Text);else DisplaySpikeSettings();
+                    field.SelectAll();
+                }
+            };
+            Main.Get<Button>("SpikeLess").Click+=delegate{AdjustSpikeLimit(-1);};
+            Main.Get<Button>("SpikeMore").Click+=delegate{AdjustSpikeLimit(1);};
+            Main.Get<Button>("ManageExcluded").Click+=delegate{OpenExcludedSystemsDialog();};
+        }
+        internal void ApplySpikeLimit(string text)
+        {
+            int n;
+            if(!Int32.TryParse((text??"").Trim(),out n)||n<3||n>200){
+                DisplaySpikeSettings();Main.Get<TextBlock>("RangeInfo").Text="大量进人阈值请输入 3 到 200 之间的整数。";return;
+            }
+            config.SpikeThreshold=n;DisplaySpikeSettings();Save();
+        }
+        void AdjustSpikeLimit(int by)
+        {
+            config.SpikeThreshold=Math.Max(3,Math.Min(200,config.SpikeThreshold+by));
+            DisplaySpikeSettings();Save();
+        }
+        internal void DisplaySpikeSettings()
+        {
+            Main.Get<CheckBox>("SpikeAlert").IsChecked=config.SpikeAlert;
+            Main.Get<TextBox>("SpikeLimit").Text=config.SpikeThreshold.ToString();
+            Main.Get<Button>("ManageExcluded").Content="不预警星系 ("+config.ExcludedSystems.Count+")";
+            var preview=Main.Get<TextBlock>("ExcludedPreview");
+            preview.Text=config.ExcludedSystems.Count==0?"无排除星系":"排除："+String.Join("、",config.ExcludedSystems)+(config.ExcludedMuteAll?" · 含普通预警":"");
+            preview.ToolTip=preview.Text;
+        }
+        internal string AddExcludedSystem(string raw)
+        {
+            string input=(raw??"").Trim();
+            if(input=="")return "请输入英文或中文星系名";
+            var star=Tactical==null?null:Tactical.Map.Find(input);
+            string name=star!=null?star.Name:Place.Clean(input);
+            if(name=="")return "未找到匹配的星系名（例如 4-HWWF 或 吉他）";
+            if(config.ExcludedSystems.Any(s=>String.Equals(s,name,StringComparison.OrdinalIgnoreCase)))return name+" 已在列表中";
+            config.ExcludedSystems.Add(name);
+            Spikes.Reset(name);
+            DisplaySpikeSettings();Save();
+            return "";
+        }
+        internal bool RemoveExcludedSystem(string name)
+        {
+            int removed=config.ExcludedSystems.RemoveAll(s=>String.Equals(s,name,StringComparison.OrdinalIgnoreCase));
+            if(removed>0){DisplaySpikeSettings();Save();}
+            return removed>0;
+        }
+        void OpenExcludedSystemsDialog()
+        {
+            var win=new Window{Title="不预警星系列表",Width=460,Height=470,Owner=Main.IsVisible?Main:null,
+                WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize,
+                Resources=Main.Resources,Icon=Brand.Mark,Background=UI.Ink(Themes.Current.Canvas),
+                Foreground=UI.Ink(Themes.Current.Text),FontFamily=Main.FontFamily};
+            var root=new DockPanel{Margin=new Thickness(20,16,20,16)};
+            var footer=new DockPanel{Margin=new Thickness(0,12,0,0)};
+            DockPanel.SetDock(footer,Dock.Bottom);
+            var reset=new Button{Content="恢复默认 (4-HWWF)",Height=30,Padding=new Thickness(10,0,10,0)};
+            var done=new Button{Content="完成",IsCancel=true,IsDefault=true,Width=84,Height=30};
+            DockPanel.SetDock(done,Dock.Right);
+            footer.Children.Add(done);footer.Children.Add(reset);
+            root.Children.Add(footer);
+            var muteAll=new CheckBox{Content="同时静音列表中星系的普通本地与频道预警",IsChecked=config.ExcludedMuteAll,Margin=new Thickness(0,10,0,0),FontSize=13};
+            DockPanel.SetDock(muteAll,Dock.Bottom);
+            root.Children.Add(muteAll);
+            var top=new StackPanel{Margin=new Thickness(0,0,0,10)};
+            DockPanel.SetDock(top,Dock.Top);
+            top.Children.Add(new TextBlock{Text="不预警星系管理",FontSize=17,FontWeight=FontWeights.Bold});
+            top.Children.Add(new TextBlock{Text="普通监测星系短时进人超过 "+config.SpikeThreshold+" 人将立刻预警；以下星系默认不触发大量进人预警。",
+                Foreground=UI.Ink(Themes.Current.Dim),FontSize=12.5,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,10)});
+            var addBar=new DockPanel();
+            var addBtn=new Button{Content="添加星系",Width=88,Height=30,Margin=new Thickness(8,0,0,0)};
+            DockPanel.SetDock(addBtn,Dock.Right);
+            var inputBox=new TextBox{Height=30,Padding=new Thickness(8,0,8,0),VerticalContentAlignment=VerticalAlignment.Center,MaxLength=40};
+            addBar.Children.Add(addBtn);addBar.Children.Add(inputBox);
+            top.Children.Add(addBar);
+            var errText=new TextBlock{Foreground=UI.Ink("#FF9D79"),FontSize=12,Margin=new Thickness(0,5,0,0)};
+            top.Children.Add(errText);
+            root.Children.Add(top);
+            var listPanel=new StackPanel();
+            var scroll=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Content=listPanel};
+            var listBorder=new Border{Background=UI.Ink(Themes.Current.Card),BorderBrush=UI.Ink(Themes.Current.SubtleLine),
+                BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(5),Padding=new Thickness(8),Child=scroll};
+            root.Children.Add(listBorder);
+            Action rebuild=null;
+            rebuild=()=>{
+                listPanel.Children.Clear();
+                if(config.ExcludedSystems.Count==0){
+                    listPanel.Children.Add(new TextBlock{Text="当前无不预警星系，所有监测星系均启用大量进人预警。",
+                        Foreground=UI.Ink(Themes.Current.Dim),FontSize=12.5,Margin=new Thickness(4,12,4,12),TextAlignment=TextAlignment.Center});
+                    return;
+                }
+                foreach(string sys in config.ExcludedSystems.ToArray()){
+                    string currentSys=sys;
+                    var star=Tactical==null?null:Tactical.Map.Find(currentSys);
+                    var row=new DockPanel{Margin=new Thickness(2,3,2,3)};
+                    var del=new Button{Content="移除",Height=24,Padding=new Thickness(8,0,8,0),FontSize=12,
+                        Background=UI.Ink("#351C27"),BorderBrush=UI.Ink("#5A2E3D"),Foreground=UI.Ink("#FFA9B1")};
+                    DockPanel.SetDock(del,Dock.Right);
+                    del.Click+=delegate{RemoveExcludedSystem(currentSys);rebuild();};
+                    row.Children.Add(del);
+                    var info=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+                    info.Children.Add(new TextBlock{Text=currentSys,FontWeight=FontWeights.SemiBold,FontFamily=new System.Windows.Media.FontFamily("Consolas, Microsoft YaHei UI"),FontSize=13.5});
+                    if(star!=null)info.Children.Add(new TextBlock{Text="  ·  "+star.Region+"  ("+star.Sec+")",Foreground=UI.Ink(Themes.Current.Dim),FontSize=12});
+                    row.Children.Add(info);
+                    listPanel.Children.Add(new Border{BorderBrush=UI.Ink(Themes.Current.Divider),BorderThickness=new Thickness(0,0,0,1),Padding=new Thickness(4,4,4,5),Child=row});
+                }
+            };
+            Action doAdd=()=>{
+                string msg=AddExcludedSystem(inputBox.Text);
+                errText.Text=msg;
+                if(msg==""){inputBox.Clear();rebuild();}
+            };
+            addBtn.Click+=delegate{doAdd();};
+            inputBox.KeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Enter){e.Handled=true;doAdd();}};
+            muteAll.Click+=delegate{config.ExcludedMuteAll=muteAll.IsChecked==true;DisplaySpikeSettings();Save();};
+            reset.Click+=delegate{
+                config.ExcludedSystems=new List<string>{"4-HWWF"};
+                config.ExcludedMuteAll=false;muteAll.IsChecked=false;
+                errText.Text="";DisplaySpikeSettings();Save();rebuild();
+            };
+            rebuild();
+            win.Content=root;
+            win.ShowDialog();
+        }
         void SetupRange()
         {
             var toggle=Main.Get<CheckBox>("ChannelSound");
@@ -715,7 +900,8 @@ namespace LocalWatch
             foreach(var area in Areas)area.Clear();
             var b=Main.Get<Button>("Toggle");
             b.Content=running?"停止监控":"开始监控";
-            b.Background=UI.Ink(running?"#FDA4AF":"#F4F4F5");
+            b.Background=UI.Ink(running?"#FDA4AF":Themes.Current.PrimaryBg);
+            b.Foreground=UI.Ink(running?"#09090B":Themes.Current.PrimaryFg);
             ResetIntel();
             if(running){
                 if(interactive)timer.Start();

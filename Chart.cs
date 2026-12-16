@@ -41,7 +41,22 @@ namespace LocalWatch
         readonly Dictionary<string,Brush> palette=new Dictionary<string,Brush>();
         readonly Pen line=new Pen(UI.Ink("#34506B"),0.85),dim=new Pen(UI.Ink("#283D56"),0.55),near=new Pen(UI.Ink("#638DB9"),1.35);
         readonly Star[] nodes;
-        readonly DrawingGroup sky=new DrawingGroup();
+        DrawingGroup sky=new DrawingGroup();
+        internal void ApplyTheme(ThemePalette p)
+        {
+            var next=new DrawingGroup();
+            using(var d=next.Open()){
+                d.DrawRectangle(Ink(p.ChartSky),null,new Rect(0,0,1100,650));
+                var rng=new Random(14);
+                for(int i=0;i<380;i++){
+                    double r=rng.NextDouble()*0.72;
+                    d.DrawEllipse(Ink(i%3==0?p.StarDust:p.StarDim),null,new Point(rng.Next(1100),rng.Next(650)),r,r);
+                }
+            }
+            next.Freeze();
+            sky=next;
+            InvalidateVisual();
+        }
         static Brush Glow(string hex)
         {
             var color=(Color)ColorConverter.ConvertFromString(hex);
@@ -104,15 +119,7 @@ namespace LocalWatch
                 }
             };
             LostMouseCapture+=delegate{down=null;};
-            using(var d=sky.Open()){
-                d.DrawRectangle(Ink("#09090B"),null,new Rect(0,0,1100,650));
-                var rng=new Random(14);
-                for(int i=0;i<380;i++){
-                    double r=rng.NextDouble()*0.72;
-                    d.DrawEllipse(Ink(i%3==0?"#52525B":"#27272A"),null,new Point(rng.Next(1100),rng.Next(650)),r,r);
-                }
-            }
-            sky.Freeze();
+            ApplyTheme(Themes.Current);
         }
         void RefreshHover()
         {

@@ -141,9 +141,9 @@ namespace LocalWatch
             var btn=Get<Button>("UmbrellaIslands");
             bool on=Chart.UmbrellaIslands;
             Get<TextBlock>("UmbrellaLabel").Text=on?"环形分层":"DOTLAN 分岛";
-            btn.Background=UI.Ink(on?"#232329":"#18181C");
-            btn.BorderBrush=UI.Ink(on?"#38BDF8":"#3F3F46");
-            btn.Foreground=UI.Ink(on?"#7DD3FC":"#FAFAFA");
+            btn.Background=UI.Ink(on?Themes.Current.Active:Themes.Current.Raised);
+            btn.BorderBrush=UI.Ink(on?Themes.Current.Accent:Themes.Current.Line);
+            btn.Foreground=UI.Ink(on?Themes.Current.AccentSoft:Themes.Current.Text);
         }
         void UpdateDotlanButton()
         {
@@ -151,9 +151,9 @@ namespace LocalWatch
             bool on=Chart.Regional && Chart.Dotlan;
             btn.Visibility=Chart.Regional?Visibility.Visible:Visibility.Collapsed;
             Get<TextBlock>("DotlanLabel").Text=on?"2D 布局":"DOTLAN";
-            btn.Background=UI.Ink(on?"#232329":"#18181C");
-            btn.BorderBrush=UI.Ink(on?"#38BDF8":"#3F3F46");
-            btn.Foreground=UI.Ink(on?"#7DD3FC":"#FAFAFA");
+            btn.Background=UI.Ink(on?Themes.Current.Active:Themes.Current.Raised);
+            btn.BorderBrush=UI.Ink(on?Themes.Current.Accent:Themes.Current.Line);
+            btn.Foreground=UI.Ink(on?Themes.Current.AccentSoft:Themes.Current.Text);
             btn.ToolTip=on?"当前为 DOTLAN 布局 · 点击切换 2D 星域布局":"当前为 2D 星域布局 · 点击切换 DOTLAN 布局";
         }
         void PickReach(int radius)
@@ -176,8 +176,8 @@ namespace LocalWatch
             foreach(string name in new[]{"TitanRange","BlopsRange"}){
                 bool active=(name=="TitanRange"?6:8)==config.RangeLy;
                 var button=Get<Button>(name);
-                button.Background=UI.Ink(active?Chart.RangeColor:"#18181C");
-                button.Foreground=UI.Ink(active?"#09090B":"#D4D4D8");
+                button.Background=UI.Ink(active?Chart.RangeColor:Themes.Current.Raised);
+                button.Foreground=UI.Ink(active?"#09090B":Themes.Current.Sub);
             }
             if(on && !config.RangeEnabled)Write("Hover","请先选择集结星系");
             ShowRoute(pointer);Chart.InvalidateVisual();if(persist)board.Save();
@@ -215,12 +215,32 @@ namespace LocalWatch
                 Write("SystemCount",Map.Stars.Values.Count(n=>n.Region==region && n.Plotted)+" 个星系");
             }
             string activeKey=key=="Dotlan"?"Fit":key;
+            currentMode=activeKey;
             foreach(var k in new[]{"All","Nearby","Fit","Projection"}){
                 var b=Get<Button>(k);
-                b.Background=UI.Ink(k==activeKey?"#27272F":"Transparent");
-                b.Foreground=UI.Ink(k==activeKey?"#FAFAFA":"#A1A1AA");
+                b.Background=UI.Ink(k==activeKey?Themes.Current.Active:"Transparent");
+                b.Foreground=UI.Ink(k==activeKey?Themes.Current.Text:Themes.Current.Dim);
             }
             if(Chart!=null){pointer=null;ShowRoute(null);}
+        }
+        string currentMode="All";
+        internal void RefreshTheme()
+        {
+            UpdateKbTabs();
+            UpdateUmbrellaButton();
+            UpdateDotlanButton();
+            foreach(var k in new[]{"All","Nearby","Fit","Projection"}){
+                var b=Get<Button>(k);
+                b.Background=UI.Ink(k==currentMode?Themes.Current.Active:"Transparent");
+                b.Foreground=UI.Ink(k==currentMode?Themes.Current.Text:Themes.Current.Dim);
+            }
+            bool hist=Get<ScrollViewer>("History").Visibility==Visibility.Visible;
+            foreach(string key in new[]{"Intelligence","Records"}){
+                bool active=hist==(key=="Records");
+                Get<Button>(key).Background=UI.Ink(active?Themes.Current.Active:"Transparent");
+                Get<Button>(key).Foreground=UI.Ink(active?Themes.Current.Text:Themes.Current.Dim);
+            }
+            if(!Chart.Projecting)SetRange(config.RangeEnabled,false);
         }
         internal void RebuildRoutes()
         {

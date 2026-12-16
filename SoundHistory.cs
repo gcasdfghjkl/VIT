@@ -46,9 +46,10 @@ namespace LocalWatch
             var now=DateTime.UtcNow;
             bool clear=cause=="解除警报";
             bool burst=cause.StartsWith("战报激增");
+            bool spike=cause.StartsWith("大量进人");
             History.Insert(0,new SoundEntry{Time=now,Place=place,Source=burst?"zKB":local?"本地":"频道",
-                Distance=hops<0?"外围":hops+" 跳",Level=clear?"安全":burst?"激增":tone==3?"紧急":tone==2?"中档":"轻提示",Cause=cause,
-                Tint=clear?"#6AE6C5":burst?"#FDBA74":tone==3?"#FF8493":tone==2?"#FFBA6F":"#A9D6FC",Note=detail});
+                Distance=hops<0?"外围":hops+" 跳",Level=clear?"安全":burst?"激增":spike?"进人":tone==3?"紧急":tone==2?"中档":"轻提示",Cause=cause,
+                Tint=clear?"#6AE6C5":burst?"#FDBA74":spike?"#FF576B":tone==3?"#FF8493":tone==2?"#FFBA6F":"#A9D6FC",Note=detail});
             if(History.Count>200)History.RemoveAt(200);
             RefreshHistory();
         }
@@ -76,7 +77,7 @@ namespace LocalWatch
         {
             config.ShowHistory=show;
             Main.Get<Button>("HistoryToggle").ToolTip=show?"收起浮窗":"响铃记录";
-            Main.Get<Button>("HistoryToggle").Background=UI.Ink(show?"#27272F":"Transparent");
+            Main.Get<Button>("HistoryToggle").Background=UI.Ink(show?Themes.Current.Active:"Transparent");
             if(show){
                 bool first=historyWindow==null;
                 var win=PrepareHistory();

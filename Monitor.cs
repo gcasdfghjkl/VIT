@@ -52,6 +52,10 @@ namespace LocalWatch
         public bool TrackReports=true;
         public List<string> MarkedDroppers=new List<string>();
         public Dictionary<string,string> PilotTags=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        public string Theme="carbon";
+        public bool SpikeAlert=true,ExcludedMuteAll;
+        public int SpikeThreshold=10;
+        public List<string> ExcludedSystems=new List<string>{"4-HWWF"};
         public string ChannelKeys=null;
         public string EffectiveChannels(){return ChannelKeys??(String.IsNullOrWhiteSpace(IntelChannel)?"wc.Vale":IntelChannel);}
         public bool RedOnly;
@@ -105,6 +109,11 @@ namespace LocalWatch
             foreach(var d in s.MarkedDroppers)if(!normalizedTags.ContainsKey(d))normalizedTags[d]=PilotTag.Dropper.ToString();
             s.PilotTags=normalizedTags;
             s.MarkedDroppers=s.PilotTags.Where(kv=>String.Equals(kv.Value,"Dropper",StringComparison.OrdinalIgnoreCase)).Select(kv=>kv.Key).OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToList();
+            s.Theme=Themes.Find(s.Theme).Id;
+            s.SpikeThreshold=Math.Max(3,Math.Min(200,s.SpikeThreshold<=0?10:s.SpikeThreshold));
+            if(!fields.ContainsKey("ExcludedSystems"))s.ExcludedSystems=new List<string>{"4-HWWF"};
+            else s.ExcludedSystems=(s.ExcludedSystems??new List<string>()).Where(n=>!String.IsNullOrWhiteSpace(n)&&n.Length<=40)
+                .Select(n=>n.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if(s.BridgePilot==null)s.BridgePilot=new Place();
             if(s.Zones==null) throw new InvalidDataException();
             if(s.LogZone!=null && (!s.LogZone.Configured() || String.IsNullOrWhiteSpace(s.LogZone.Device)))s.LogZone=null;
@@ -366,6 +375,7 @@ namespace LocalWatch
             if(cue==Cue.Confirmed)return new[]{880,659,440,0,988,1319,988};
             if(cue==Cue.Clear)return new[]{523,659,784,1047};
             if(cue==Cue.KillBurst)return new[]{659,0,659,880,1047,0,880,1047};
+            if(cue==Cue.MassEntry)return new[]{988,1319,1568,0,988,1319,1568};
             if(cue==Cue.Details)return start.Concat(new[]{0,start.Last(),start.First(),start.Last()}).ToArray();
             return start;
         }
@@ -373,6 +383,7 @@ namespace LocalWatch
         {
             if(cue==Cue.Clear)return rate/6;
             if(cue==Cue.KillBurst)return rate/10;
+            if(cue==Cue.MassEntry)return rate/12;
             return rate/(cue==Cue.Suspected||cue==Cue.Confirmed?10:level==1?6:level==2?8:12);
         }
         public static int Duration(int level,Cue cue)
