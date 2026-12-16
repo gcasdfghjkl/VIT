@@ -1,14 +1,14 @@
-# Vale Intel Tool · VIT
+# Vale Intel Tool (VIT)
 
 为 EVE Online 国际服 Tranquility 设计的 Windows 桌面情报工具。默认打开 4-HWWF 周围 8 光年的星图，集中显示本地名单、频道报点、移动轨迹和当前星域的 zKillboard 战报。
 
-**[下载 2.4.3 Beta 2 · Windows x64](https://github.com/gcasdfghjkl/VIT/releases/download/v2.4.3-beta.2/VIT-2.4.3-beta.2-win-x64.zip)**  ·  [版本说明与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.4.3-beta.2)  ·  [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
+**[下载 2.4.4 Windows x64](https://github.com/gcasdfghjkl/VIT/releases/download/v2.4.4/VIT-2.4.4-win-x64.zip)**  /  [版本说明与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.4.4)  /  [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
 
-![4-H 伞范围与频道情报，界面使用模拟数据](https://raw.githubusercontent.com/gcasdfghjkl/VIT/v2.4.3-beta.2/docs/umbrella.png)
+![4-H 伞范围与频道情报，界面使用模拟数据](https://raw.githubusercontent.com/gcasdfghjkl/VIT/v2.4.4/docs/umbrella.png)
 
 ## 快速开始
 
-1. 下载上方 ZIP 并完整解压，在同一目录保留 `VIT.exe` 和 `JumpBridges.txt`。当前公开测试版为 `2.4.3-beta.2`，程序未签名。
+1. 下载上方 ZIP 并完整解压，在同一目录保留 `VIT.exe` 和 `JumpBridges.txt`。当前版本为 `2.4.4`，程序未签名。
 2. 打开 **预警规则**，检查频道名关键词和日志目录。确认左上角的位置与游戏一致，再查看跳数。
 3. 打开 **选区管理**，先用模拟名单校准，再框选游戏里的本地频道成员列表。
 4. 附带 14 条双向跳桥。确认角色可用后勾选 **使用跳桥**，同时更新寻路和声音预警距离。
@@ -37,7 +37,7 @@
 ### 找到我的位置
 
 - **位置 ▾** 可选择监控区域或日志里的角色。初次加载时优先使用已取得的自动定位结果，其次是最新日志和手填星系。绑定了多个游戏角色时请核对角色名。位置取自日志时显示角色上次进入该星系距今多久。角色离线后仍可能有历史记录。
-- **定位** 将地图对准当前来源。点击星系、战报或日志查看别处，再按此按钮返回。**周边** 聚焦所选星系，**2D 星域** 恢复所选星域，**全宇宙** 查看星门网络。鼠标拖动平移，滚轮以指针位置为中心缩放。搜索支持中英文星系名和英文前缀。
+- **我的位置** 将地图对准当前来源。点击星系、战报或日志查看别处，再按此按钮返回。**周边** 聚焦所选星系，**2D 星域** 恢复所选星域，**全宇宙** 查看星门网络。鼠标拖动平移，滚轮以指针位置为中心缩放。搜索支持中英文星系名和英文前缀。
 - 青绿色圆环代表我的位置，白圈代表选中星系。粉红色数字标出已定位且名单稳定的本地非友善人数。红圈表示已收到的近 30 分钟击毁，实心红点对应最新收到的三条有效战报。星域图上的黄色菱形代表近期有危险报告，后续安全消息可清除。
 - **DOTLAN** 使用 [SMT 仓库收录的 DOTLAN 布局](https://github.com/Slazanger/SMT/tree/master/EVEData/data/SourceMaps/dotlan) 提取的 5,174 个坐标。星门连接仍来自 CCP。没有相应布局的星域自动使用 2D。坐标来源与 [SMT 许可](SMT-LICENSE.txt) 一并保留。
 - 选中星系后点 **设为集结点**，再选 **泰坦 6 ly** 或 **黑隐 8 ly**。白色角框标出集结点，范围内的星系带有亮色光环和同色名字底板。蓝色代表 6 光年，紫色代表 8 光年。勾选框显示集结点及范围内星系数，可切换图层。当前选择保存在本机。

@@ -136,17 +136,17 @@ namespace LocalWatch
                 string prefix=reportURL==null?"报告未核验":"报告已核验";
                 for(int i=0;i<matched.Count;i++){
                     source.Token.ThrowIfCancellationRequested();
-                    Status(prefix+"   ·   获取 zKB "+(i+1)+" / "+matched.Count,false);
+                    Status(prefix+"  获取 zKB "+(i+1)+" / "+matched.Count,false);
                     if(i!=0)await Task.Delay(1050,source.Token);
                     var p=matched[i];
                     try{p.Summary=await Threat.Load(p.Id,source.Token);valid++;if(p.Summary.Contains("—"))partial++;}
                     catch(Exception){source.Token.ThrowIfCancellationRequested();p.Summary="战绩暂缺或响应无效";}
                     results.Items.Refresh();
                 }
-                Status(prefix+" "+matched.Count+"/"+names.Length+"    ·    zKB "+valid+"/"+matched.Count+(partial>0?"（"+partial+" 人缺字段）":""),
+                Status(prefix+" "+matched.Count+"/"+names.Length+"  zKB "+valid+"/"+matched.Count+(partial>0?"（"+partial+" 人缺字段）":""),
                     reportURL==null||valid!=names.Length||partial>0);
             }catch(OperationCanceledException){Status(source.IsCancellationRequested?"已停止分析":"查询超时，请稍后再试",true);}
-            catch(Exception ex){Status("查询未完成 · "+ex.Message,true);}
+            catch(Exception ex){Status("查询未完成 "+ex.Message,true);}
             finally{
                 foreach(var row in results.Items.OfType<Pilot>())if(row.Summary=="等待战绩")row.Summary="未查询";
                 results.Items.Refresh();query=null;source.Dispose();Busy(false);

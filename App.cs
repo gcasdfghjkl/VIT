@@ -22,9 +22,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.4.3.2")]
-[assembly: AssemblyFileVersion("2.4.3.2")]
-[assembly: AssemblyInformationalVersion("2.4.3-beta.2")]
+[assembly: AssemblyVersion("2.4.4.0")]
+[assembly: AssemblyFileVersion("2.4.4.0")]
+[assembly: AssemblyInformationalVersion("2.4.4")]
 
 namespace LocalWatch
 {
@@ -66,7 +66,7 @@ namespace LocalWatch
             var light=Dialog.Get<Slider>("Light");
             var reset=Dialog.Get<Button>("ResetSelf");
             var note=Dialog.Get<TextBlock>("Note");
-            Dialog.Get<TextBlock>("Caption").Text="区域 "+letter+"  ·  校准预览";
+            Dialog.Get<TextBlock>("Caption").Text="区域 "+letter+" 校准预览";
             double scale=Math.Max(1,Math.Min(3,418.0/z.Width));
             image.Width=scale*z.Width;image.Height=scale*z.Height;
             split.Maximum=Math.Min(240,z.Width-22);
@@ -93,7 +93,7 @@ namespace LocalWatch
                 }
                 reading.Population=cachedPopulation>=reading.Rows.Count?cachedPopulation:null;
                 countHint.Text=z.NoPopulation?"仅识别角色名单":reading.CountBox.IsEmpty?"未找到小人头图标，可手动框选旁边的第一个数字。":
-                    (z.Population==null?"自动识别":"手动框选")+" · "+(reading.Population.HasValue?"本地 "+reading.Population+" 人":"人数未读出，请核对青色框。");
+                    (z.Population==null?"自动识别":"手动框选")+" "+(reading.Population.HasValue?"本地 "+reading.Population+" 人":"人数未读出，请核对青色框。");
                 using(var canvas=(Bitmap)bmp.Clone())
                 {
                     Reader.Annotate(canvas,reading,z,redOnly);image.Source=UI.Source(canvas,false);
@@ -188,7 +188,7 @@ namespace LocalWatch
             Card.Get<TextBlock>("Title").ToolTip=Zone.Device+"  ("+Zone.X+", "+Zone.Y+")";
             Card.Get<CheckBox>("Enable").IsChecked=Zone.Enabled;
             Card.Get<Image>("Shot").Source=null;
-            Info(Zone.Enabled?"已保存 · 等待监控":"已停用",false);
+            Info(Zone.Enabled?"已保存 等待监控":"已停用",false);
         }
         public void Info(string text,bool hot)
         {
@@ -211,6 +211,7 @@ namespace LocalWatch
         readonly Chime sound=new Chime();
         readonly WindowGuard windows=new WindowGuard();
         bool running,muted,editing,busy,exiting;
+        Updater.ReleaseInfo latestRelease;
         IntPtr handle;
         TextBox input;
         ListBox results;
@@ -219,16 +220,45 @@ namespace LocalWatch
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,out NativeRect rect);
         [StructLayout(LayoutKind.Sequential)] struct NativeRect { public int Left,Top,Right,Bottom; }
 
-        public static Window CreateAbout(Window main)
+        public static Window CreateAbout(Window main,Updater.ReleaseInfo latest=null)
         {
             var win=UI.Read<Window>("About.xaml");
             win.Resources=main.Resources;win.Icon=Brand.Mark;
             if(main.IsVisible)win.Owner=main;
             win.Get<Image>("AboutLogo").Source=Brand.Mark;
+            var status=win.Get<TextBlock>("AboutUpdate");
+            if(latest!=null && latest.IsNewer){
+                status.Text="发现新版本 "+latest.Tag+"（当前 "+Updater.CurrentVersion+"）";
+                status.Foreground=UI.Ink(Themes.Current.Light?"#B45309":"#FBBF24");
+            }else if(latest!=null && !String.IsNullOrEmpty(latest.Version)){
+                status.Text="已是最新版本 "+Updater.CurrentVersion;
+            }else status.Text="当前版本 "+Updater.CurrentVersion;
+            string releaseUrl=latest!=null && !String.IsNullOrEmpty(latest.Url)?latest.Url:Updater.ReleasesPageUrl;
+            win.Get<Button>("OpenReleases").Click+=delegate{
+                try{Process.Start(new ProcessStartInfo(releaseUrl){UseShellExecute=true});}catch{}
+            };
             win.Get<Button>("CloseAbout").Click+=delegate{win.Close();};
             return win;
         }
-        internal Window CreateAboutDialog(){return CreateAbout(Main);}
+        internal Window CreateAboutDialog(){return CreateAbout(Main,latestRelease);}
+        internal void ApplyUpdateInfo(Updater.ReleaseInfo info)
+        {
+            latestRelease=info;
+            var badge=Main.Get<Button>("UpdateBadge");
+            if(badge==null)return;
+            if(info!=null && info.IsNewer){
+                badge.Content="发现新版本 "+info.Tag+" ↗";
+                badge.ToolTip="当前版本 "+Updater.CurrentVersion+"，GitHub 最新版本 "+info.Tag+"\n点击前往下载更新";
+                badge.Visibility=Visibility.Visible;
+            }else badge.Visibility=Visibility.Collapsed;
+        }
+        async void CheckForUpdatesAsync()
+        {
+            var info=await Updater.CheckAsync();
+            if(exiting || info==null)return;
+            ApplyUpdateInfo(info);
+            if(info.IsNewer)Log("发现新版本 "+info.Tag+"，点击顶栏「发现新版本」前往 GitHub 下载。",false);
+        }
         public static Window Sample(Window main)
         {
             var demo=UI.Read<Window>("Sample.xaml");
@@ -256,6 +286,10 @@ namespace LocalWatch
             Main.Get<Button>("WinMin").Click+=delegate{Main.WindowState=WindowState.Minimized;};
             Main.Get<Button>("WinMax").Click+=delegate{Main.WindowState=Main.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;};
             Main.Get<Button>("WinClose").Click+=delegate{Main.Close();};
+            Main.Get<Button>("UpdateBadge").Click+=delegate{
+                string url=latestRelease!=null && !String.IsNullOrEmpty(latestRelease.Url)?latestRelease.Url:Updater.ReleasesPageUrl;
+                Browse(url);
+            };
             Main.StateChanged+=delegate{
                 var maxBtn=Main.Get<Button>("WinMax");
                 bool maxed=Main.WindowState==WindowState.Maximized;
@@ -403,12 +437,12 @@ namespace LocalWatch
         internal void Save()
         {
             if(!interactive)return;
-            try{config.Save();}catch(Exception e){Log("设置未保存 · "+e.Message,true);}
+            try{config.Save();}catch(Exception e){Log("设置未保存 "+e.Message,true);}
         }
         void RenderZoneCount()
         {
             Main.Get<TextBlock>("ZoneCount").Text=Areas.Count==0?"支持跨屏连续框选":
-                "已启用 "+Areas.Count(a=>a.Zone.Enabled)+" / "+Areas.Count+"   ·   "+Areas.Select(a=>a.Zone.Device).Distinct().Count()+" 块屏幕";
+                "已启用 "+Areas.Count(a=>a.Zone.Enabled)+" / "+Areas.Count+"   "+Areas.Select(a=>a.Zone.Device).Distinct().Count()+" 块屏幕";
         }
         void UpdateAreas()
         {
@@ -518,7 +552,7 @@ namespace LocalWatch
                 target.Clear();
             }
             UpdateAreas();Save();
-            Log(target.Label+" 已保存 · "+candidate.Width+" × "+candidate.Height,false);
+            Log(target.Label+" 已保存 "+candidate.Width+" × "+candidate.Height,false);
             return target;
         }
         async void Edit(RegionView target,bool select)
@@ -564,10 +598,10 @@ namespace LocalWatch
                             if(area.Zone.Enabled)ShowReading(area,bmp,Reader.Scan(bmp,z),false);
                         }
                     }
-                    catch(Exception ex){Log("第 "+(i+1)+" 个选区失败 · "+ex.Message,true);}
+                    catch(Exception ex){Log("第 "+(i+1)+" 个选区失败 "+ex.Message,true);}
                 }
             }
-            catch(Exception ex){Log("选区失败 · "+ex.Message,true);}
+            catch(Exception ex){Log("选区失败 "+ex.Message,true);}
             finally{
                 if(!exiting){Main.Show();Main.Activate();if(config.ShowHistory)SetHistory(true);if(running)timer.Start();}
                 editing=false;ResetIntel();
@@ -588,8 +622,10 @@ namespace LocalWatch
             Themes.Current=palette;
             config.Theme=palette.Id;
             Themes.ApplyResources(Main.Resources,palette);
+            var wmBadge=Main.FindName("WordmarkBadge") as Border;
+            if(wmBadge!=null)wmBadge.Background=palette.Light?UI.Ink("#18181B"):System.Windows.Media.Brushes.Transparent;
             var themeBtn=Main.Get<Button>("ThemeButton");
-            themeBtn.ToolTip="界面配色 · 当前："+palette.Name+"\n点击切换 5 套配色方案";
+            themeBtn.ToolTip="界面配色 当前："+palette.Name+"\n点击切换 8 套深/亮色配色方案";
             var toggle=Main.Get<Button>("Toggle");
             toggle.Background=UI.Ink(running?"#FDA4AF":palette.PrimaryBg);
             toggle.Foreground=UI.Ink(running?"#09090B":palette.PrimaryFg);
@@ -608,10 +644,7 @@ namespace LocalWatch
         {
             var anchor=Main.Get<Button>("ThemeButton");
             var menu=new ContextMenu{PlacementTarget=anchor,Placement=System.Windows.Controls.Primitives.PlacementMode.Right};
-            menu.Items.Add(new MenuItem{Header="界面配色方案",IsEnabled=false});
-            menu.Items.Add(new Separator());
-            foreach(var theme in Themes.All){
-                var choice=theme;
+            Action<ThemePalette> addChoice=choice=>{
                 var row=new StackPanel{Orientation=Orientation.Horizontal};
                 var swatch=new Border{Width=16,Height=16,CornerRadius=new CornerRadius(3),Margin=new Thickness(0,0,8,0),
                     Background=UI.Ink(choice.Card),BorderBrush=UI.Ink(choice.Accent),BorderThickness=new Thickness(1.5),
@@ -620,9 +653,14 @@ namespace LocalWatch
                 row.Children.Add(new TextBlock{Text=choice.Name,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,8,0)});
                 row.Children.Add(new TextBlock{Text=choice.Description,FontSize=11.5,Foreground=UI.Ink(Themes.Current.Dim)});
                 var item=new MenuItem{Header=row,IsChecked=String.Equals(config.Theme,choice.Id,StringComparison.OrdinalIgnoreCase)};
-                item.Click+=delegate{ApplyTheme(choice.Id,true);Log("已切换界面配色 · "+choice.Name,false);};
+                item.Click+=delegate{ApplyTheme(choice.Id,true);Log("已切换界面配色 "+choice.Name,false);};
                 menu.Items.Add(item);
-            }
+            };
+            menu.Items.Add(new MenuItem{Header="深色配色方案",IsEnabled=false});
+            foreach(var theme in Themes.All.Where(t=>!t.Light))addChoice(theme);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(new MenuItem{Header="亮色配色方案",IsEnabled=false});
+            foreach(var theme in Themes.All.Where(t=>t.Light))addChoice(theme);
             menu.IsOpen=true;
         }
         void SetupSpikeSettings()
@@ -663,7 +701,7 @@ namespace LocalWatch
             Main.Get<TextBox>("SpikeLimit").Text=config.SpikeThreshold.ToString();
             Main.Get<Button>("ManageExcluded").Content="不预警星系 ("+config.ExcludedSystems.Count+")";
             var preview=Main.Get<TextBlock>("ExcludedPreview");
-            preview.Text=config.ExcludedSystems.Count==0?"无不预警星系":"不报白(>"+config.ExcludedSpikeThreshold+"人报)："+String.Join("、",config.ExcludedSystems)+(config.ExcludedMuteAll?" · 全静音":"");
+            preview.Text=config.ExcludedSystems.Count==0?"无不预警星系":"不报白(>"+config.ExcludedSpikeThreshold+"人报)："+String.Join("、",config.ExcludedSystems)+(config.ExcludedMuteAll?" 全静音":"");
             preview.ToolTip=preview.Text;
         }
         internal string AddExcludedSystem(string raw)
@@ -749,7 +787,7 @@ namespace LocalWatch
                     row.Children.Add(del);
                     var info=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
                     info.Children.Add(new TextBlock{Text=currentSys,FontWeight=FontWeights.SemiBold,FontFamily=new System.Windows.Media.FontFamily("Consolas, Microsoft YaHei UI"),FontSize=13.5});
-                    if(star!=null)info.Children.Add(new TextBlock{Text="  ·  "+star.Region+"  ("+star.Sec+")",Foreground=UI.Ink(Themes.Current.Dim),FontSize=12});
+                    if(star!=null)info.Children.Add(new TextBlock{Text="  "+star.Region+" ("+star.Sec+")",Foreground=UI.Ink(Themes.Current.Dim),FontSize=12});
                     row.Children.Add(info);
                     listPanel.Children.Add(new Border{BorderBrush=UI.Ink(Themes.Current.Divider),BorderThickness=new Thickness(0,0,0,1),Padding=new Thickness(4,4,4,5),Child=row});
                 }
@@ -833,9 +871,9 @@ namespace LocalWatch
             Main.Get<TextBox>("MediumLimit").Text=config.MediumJumps.ToString();
             Main.Get<TextBox>("SoundLimit").Text=config.SoundJumps.ToString();
             string info="本地"+(config.UrgentJumps>0?"至 "+config.UrgentJumps+" 跳":"")+"紧急";
-            if(config.MediumJumps>config.UrgentJumps)info+="   ·   "+(config.UrgentJumps+1)+"–"+config.MediumJumps+" 跳中档";
-            if(config.SoundJumps>config.MediumJumps)info+="   ·   "+(config.MediumJumps+1)+"–"+config.SoundJumps+" 跳轻提示";
-            Main.Get<TextBlock>("RangeInfo").Text=config.ChannelSound?info+"   ·   更远只显示   /   从当前定位计算，跟随跳桥开关":"频道静音   ·   本地选区仍使用紧急音";
+            if(config.MediumJumps>config.UrgentJumps)info+=" / "+(config.UrgentJumps+1)+"–"+config.MediumJumps+" 跳中档";
+            if(config.SoundJumps>config.MediumJumps)info+=" / "+(config.MediumJumps+1)+"–"+config.SoundJumps+" 跳轻提示";
+            Main.Get<TextBlock>("RangeInfo").Text=config.ChannelSound?info+" / 更远只显示（从当前定位计算，跟随跳桥开关）":"频道静音 本地选区仍使用紧急音";
         }
         internal void CheckChannelAudio(){if(!running)CheckAudio();}
         void CheckAudio()
@@ -849,7 +887,7 @@ namespace LocalWatch
         }
         bool Play(int level,Cue cue=Cue.Initial)
         {
-            try{sound.Play(level,config.Volume,cue);return true;}catch(Exception e){Log("声音失败 · "+e.Message,true);return false;}
+            try{sound.Play(level,config.Volume,cue);return true;}catch(Exception e){Log("声音失败 "+e.Message,true);return false;}
         }
         void Mute()
         {
@@ -908,6 +946,7 @@ namespace LocalWatch
             if(!startupHandled && config.AutoMonitor && AnyZone())AvoidCaptureAreas();
             StartOnce(Reader.Capture);
             if(config.ShowHistory)SetHistory(true);
+            CheckForUpdatesAsync();
         }
         internal void StartOnce(Func<Zone,Bitmap> capture)
         {
@@ -935,7 +974,7 @@ namespace LocalWatch
             if(running){
                 if(interactive)timer.Start();
                 Poll(capture??Reader.Capture);
-                Log("监控已启动 · 请保持选区可见。",false);
+                Log("监控已启动 请保持选区可见。",false);
             }
             else{timer.Stop();sound.Dispose();SetState("未启动","#99ABC4");Log("监控已停止。",false);}
         }
@@ -970,7 +1009,7 @@ namespace LocalWatch
             if(area.Paused==reason)return;
             area.Paused=reason;area.Failed=true;
             area.Card.Get<Image>("Shot").Source=null;
-            area.Info("暂缓 · "+reason+"，可见后自动恢复",true);
+            area.Info("暂缓 "+reason+"，可见后自动恢复",true);
         }
         internal void Poll(Func<Zone,Bitmap> capture)
         {
@@ -1013,7 +1052,7 @@ namespace LocalWatch
                         int was=area.Alarm.Confirmed;
                         if(area.Alarm.Tick(n,read.Level(redOnly),watch.ElapsedMilliseconds,config.Repeat))
                         {
-                            Log(area.Label+"  ·  "+read.Description()+(muted?"  ·  静音":""),true);
+                            Log(area.Label+" "+read.Description()+(muted?" 静音":""),true);
                         }
                         if(was>0 && area.Alarm.Confirmed==0)Log(area.Label+"当前可见行已无预警。",false);
                         if(area.Alarm.Confirmed>0)alertAreas++;
@@ -1025,15 +1064,15 @@ namespace LocalWatch
                     bad++;area.InvalidateReading();area.Paused="";
                     area.Card.Get<Image>("Shot").Source=null;
                     area.Info(e.Message,true);
-                    if(!area.Failed)Log(area.Label+"  ·  "+e.Message,true);
+                    if(!area.Failed)Log(area.Label+" "+e.Message,true);
                     area.Failed=true;
                 }
             }
             CheckAudio();
             names.Submit();RefreshReport();
-            string state=alertAreas>0?(highest==3?"红色":highest==2?"橙色":"白色")+"预警 · "+alertAreas+" 区":"监控中";
-            if(bad>0)state=(alertAreas>0?state+"  ·  ":"")+bad+" 区待检查";
-            if(paused>0)state=(alertAreas+bad>0?state+" · ":"")+paused+" 区暂缓";
+            string state=alertAreas>0?(highest==3?"红色":highest==2?"橙色":"白色")+"预警 "+alertAreas+" 区":"监控中";
+            if(bad>0)state=(alertAreas>0?state+" ":"")+bad+" 区待检查";
+            if(paused>0)state=(alertAreas+bad>0?state+" ":"")+paused+" 区暂缓";
             SetState(state,highest==3?"#FF576B":highest==2?"#FF9B35":highest==1?"#E2EAF7":bad+paused>0?"#FFC16D":"#6EE7B7");
         }
 
@@ -1105,7 +1144,7 @@ namespace LocalWatch
                 results.ItemsSource=list;Main.Get<StackPanel>("Empty").Visibility=Visibility.Collapsed;
                 int count=list.Count(p=>p.Found);
                 Main.Get<Button>("CopyAll").IsEnabled=count>0;
-                Status("已匹配 "+count+" / "+list.Count+" 人    ·    点击 ID 复制",count<list.Count);
+                Status("已匹配 "+count+" / "+list.Count+" 人  点击 ID 复制",count<list.Count);
             }
             catch(TaskCanceledException){Status("ESI 响应超时，请稍后再试",true);}
             catch(System.Net.Http.HttpRequestException){Status("无法连接 ESI，请检查网络后重试",true);}

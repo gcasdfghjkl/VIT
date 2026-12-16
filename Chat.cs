@@ -16,8 +16,10 @@ namespace LocalWatch
         public string Channel="",Tags="",Summary="",Hull="",Quantity="",WatchReason="";
         public string[] Targets=new string[0];
         public string[] PlainWords=new string[0];
-        public bool Local,Inferred,HighValue,Colored,IsShuttle,SpecialWatch;
-        public string SpecialTag="";
+        public bool Local,Inferred,HighValue,Colored,IsShuttle,SpecialWatch,EssTheft;
+        public string SpecialTag="",EssBank="";
+        public int EssDurationSeconds;
+        public DateTime EssEndUtc;
         public int Jumps=-1;
         public DateTime SafeAt;
         public string KillKey;
@@ -25,14 +27,14 @@ namespace LocalWatch
         public bool Crowd {get{int n;return int.TryParse(Quantity.Trim('+'),out n)&&n>=10;}}
         public string JumpBadge {get{return Jumps<0?"":Jumps==0?"本地":Jumps+"跳";}}
         public string JumpTint {get{return Jumps<0?"#71717A":Jumps<=2?"#FF8793":Jumps<=4?"#FFB460":"#A1A1AA";}}
-        public string Explanation {get{return Channel+"  ·  "+DisplayTime.Both(Time)+(Jumps>=0?"  ·  "+(Jumps==0?"当前星系":Jumps+" 跳"):"")+"\n"+(Summary==""?Kind:Summary)+(Inferred?"  ·  星系根据上下文推断":"")+"\n"+Detail;}}
-        public string Brief {get{return (Colored?"增强 · ":"")+(Summary==""?Detail:Summary);}}
+        public string Explanation {get{return Channel+"  "+DisplayTime.Both(Time)+(Jumps>=0?"  "+(Jumps==0?"当前星系":Jumps+" 跳"):"")+"\n"+(Summary==""?Kind:Summary)+(Inferred?"  星系根据上下文推断":"")+"\n"+Detail;}}
+        public string Brief {get{return (Colored?"[增] ":"")+(Summary==""?Detail:Summary);}}
         public string Kind {get;set;}
         public string ShortTime {get{return DisplayTime.Convert(Time).ToString("HH:mm");}}
         public string Clock {get{var t=DisplayTime.Convert(Time);return t.ToString(t.Date==DisplayTime.Convert(DateTime.UtcNow).Date?"HH:mm:ss":"MM/dd HH:mm");}}
-        public string Place {get{return At==null?"—":At.Name+(Inferred?" *":"");}}
-        public string Detail {get{return Pilot+"  ·  "+Text;}}
-        public string Tint {get{return SpecialWatch && Kind=="危险"?"#FF6BF5":Kind=="危险" && Crowd?"#FF697F":Kind=="危险" && HighValue?"#FFDA67":WatchReason!="" && Kind=="危险"?"#F098E8":Kind=="危险" && IsShuttle?"#94A3B8":Kind=="去向不明"?"#EAB308":Kind=="移动"?"#6BE8C5":Kind=="危险"?"#FF9178":Kind=="安全"?"#6AE6C5":"#ABBED7";}}
+        public string Place {get{return At==null?"—":At.Name+(Inferred?"*":"");}}
+        public string Detail {get{return Pilot+"  "+Text;}}
+        public string Tint {get{return EssTheft?"#F59E0B":SpecialWatch && Kind=="危险"?"#FF6BF5":Kind=="危险" && Crowd?"#FF697F":Kind=="危险" && HighValue?"#FFDA67":WatchReason!="" && Kind=="危险"?"#F098E8":Kind=="危险" && IsShuttle?"#94A3B8":Kind=="去向不明"?"#EAB308":Kind=="移动"?"#6BE8C5":Kind=="危险"?"#FF9178":Kind=="安全"?"#6AE6C5":"#ABBED7";}}
         public Signal Clone()
         {
             var copy=(Signal)MemberwiseClone();
@@ -128,8 +130,8 @@ namespace LocalWatch
                     var entry=Parse(line,s.Actor,s.Position==null?null:s.Position.At,local,false,knownPilots);
                     if(entry==null)continue;
                     entry.Channel=channel;
-                    if(!local && (keywords.Length==0 || entry.Kind=="安全" || entry.SpecialWatch || ChannelIntel.MatchAny(entry.Text,keywords))){
-                        ChannelIntel.Context(entry,s.Entries);
+                    if(!local && (keywords.Length==0 || entry.Kind=="安全" || entry.SpecialWatch || entry.EssTheft || ChannelIntel.MatchAny(entry.Text,keywords))){
+                        ChannelIntel.Context(entry,s.Entries,map);
                         ChannelIntel.ReconcileWithHistory(entry,s.Entries);
                     }
                     if(knownPilots!=null && entry.Targets.Length>0)foreach(var tgt in entry.Targets)knownPilots.Add(tgt);
@@ -202,8 +204,8 @@ namespace LocalWatch
                             next=new Signal{Time=old.Time,Channel=old.Channel,Pilot=old.Pilot,Text=old.Text};
                             ChannelIntel.Analyze(map,next,false,null,keywords,null,null,false,null,knownPilots);
                         }
-                        if(keywords.Length==0 || next.Kind=="安全" || next.SpecialWatch || ChannelIntel.MatchAny(next.Text,keywords)){
-                            ChannelIntel.Context(next,history);
+                        if(keywords.Length==0 || next.Kind=="安全" || next.SpecialWatch || next.EssTheft || ChannelIntel.MatchAny(next.Text,keywords)){
+                            ChannelIntel.Context(next,history,map);
                             ChannelIntel.ReconcileWithHistory(next,history);
                         }
                         history.Add(next);
@@ -219,8 +221,8 @@ namespace LocalWatch
             Intel=events.Where(e=>(keys.Length==0?e.Local:ChannelIntel.MatchAny(e.Channel,keys)) &&
                 (e.Kind=="危险"||e.Kind=="安全")).Take(400).ToList();
             int matched=files.Where(f=>ChannelIntel.MatchAny(f.Channel,keys)).Select(f=>f.Channel).Distinct().Count();
-            Status=keys.Length>0?(matched==0?"未匹配情报频道":matched+" 个频道 · "+Intel.Count+" 条报告"):sessions.Count==0?"等待本地频道日志":Positions.Count+" 个角色 · 本地频道";
-            if(errors>0)Status+=" · "+errors+" 份读取失败";
+            Status=keys.Length>0?(matched==0?"未匹配情报频道":matched+" 个频道 "+Intel.Count+" 条报告"):sessions.Count==0?"等待本地频道日志":Positions.Count+" 个角色 本地频道";
+            if(errors>0)Status+=" "+errors+" 份读取失败";
         }
     }
 }

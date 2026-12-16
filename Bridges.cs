@@ -155,9 +155,9 @@ namespace LocalWatch
                 if(file.Length>512*1024)throw new FormatException("文件超过 512 KB");
                 var pairs=Routes.Parse(Map,System.IO.File.ReadAllText(path));
                 personal=String.Join("\n",pairs.Select(p=>p.Item1.Name+" ↔ "+p.Item2.Name));
-                return personalStatus="个人清单 · "+pairs.Count+" 条";
+                return personalStatus="个人清单 "+pairs.Count+" 条";
             }catch(Exception ex){
-                return personalStatus="读取失败，保留上次结果 · "+(ex is FormatException?ex.Message:"请检查文件权限");
+                return personalStatus="读取失败，保留上次结果 "+(ex is FormatException?ex.Message:"请检查文件权限");
             }
         }
         static string PersonalPath {get{return System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"JumpBridges.txt");}}
@@ -177,8 +177,8 @@ namespace LocalWatch
         {
             bridgeStatus=text;
             var p=config.BridgePilot;
-            string detail=(p.HasEsi()?p.Pilot+"   ·   ":"")+text;
-            Get<Button>("Bridges").ToolTip=detail+"\n在线线路表 · "+subStatus+"\n"+personalStatus+"\n点击管理跳桥数据源";
+            string detail=(p.HasEsi()?p.Pilot+"  ":"")+text;
+            Get<Button>("Bridges").ToolTip=detail+"\n在线线路表 "+subStatus+"\n"+personalStatus+"\n点击管理跳桥数据源";
             if(syncLine==null)return;
             syncLine.Text=detail;
             subLine.Text=subStatus;
@@ -194,7 +194,7 @@ namespace LocalWatch
             if(fetching||String.IsNullOrEmpty(url)||closed)return;
             Uri current;
             if(!force&&Fresh(config.FeedUpdated,30)&&Uri.TryCreate(url,UriKind.Absolute,out current)){
-                subStatus="已订阅 "+current.Host+" · "+LastUpdate(config.FeedUpdated);
+                subStatus="已订阅 "+current.Host+" "+LastUpdate(config.FeedUpdated);
                 return;
             }
             fetching=true;
@@ -203,10 +203,10 @@ namespace LocalWatch
                 string routes=await BridgeSource.Download(Map,url,lifetime.Token);
                 if(closed)return;
                 config.BridgeUrl=url;config.FeedBridges=routes;config.FeedUpdated=DateTime.UtcNow.Ticks;
-                subStatus=new Uri(url).Host+" · "+routes.Split('\n').Length+" 条 · "+LastUpdate(config.FeedUpdated);
+                subStatus=new Uri(url).Host+" "+routes.Split('\n').Length+" 条 "+LastUpdate(config.FeedUpdated);
                 board.Save();
             }catch(Exception ex){
-                subStatus=(ex is FormatException||ex is InvalidOperationException?ex.Message:"在线表请求失败")+" · "+CacheState(config.FeedUpdated);
+                subStatus=(ex is FormatException||ex is InvalidOperationException?ex.Message:"在线表请求失败")+" "+CacheState(config.FeedUpdated);
             }finally{
                 fetching=false;
                 if(!closed){RebuildRoutes();SyncStatus(bridgeStatus);}
@@ -232,7 +232,7 @@ namespace LocalWatch
                 config.EsiBridges=rows;config.BridgeUpdated=DateTime.UtcNow.Ticks;
                 bridgeStatus="同步完成 "+DateTime.Now.ToString("HH:mm");
                 board.Save();RebuildRoutes();
-            }catch(Exception ex){bridgeStatus="ESI 同步失败 · "+CacheState(config.BridgeUpdated)+" · "+ex.Message;RebuildRoutes();}
+            }catch(Exception ex){bridgeStatus="ESI 同步失败 "+CacheState(config.BridgeUpdated)+" "+ex.Message;RebuildRoutes();}
             finally{syncing=false;if(!closed)SyncStatus(bridgeStatus);}
         }
         internal string AppendBridge(string existing,string source,string destination)
@@ -276,7 +276,7 @@ namespace LocalWatch
             forgetButton=new Button{Content="解除授权并清空 ESI"};
             tools.Children.Add(connectButton);tools.Children.Add(fetchButton);tools.Children.Add(forgetButton);head.Children.Add(tools);
             syncLine=label("");syncLine.Foreground=UI.Ink("#7DD3FC");syncLine.FontSize=12;head.Children.Add(syncLine);
-            head.Children.Add(label("联盟在线线路表（可选）  /  HTTPS 直链 · 文本、CSV 或 JSON"));
+            head.Children.Add(label("联盟在线线路表（可选） / HTTPS 直链（文本、CSV 或 JSON）"));
             var source=new DockPanel();
             var address=field(config.BridgeUrl);
             address.ToolTip="填写可信的公开直链，地址将保存在本机。请勿包含登录凭据或密钥。";
@@ -315,7 +315,7 @@ namespace LocalWatch
                 part.Children.Add(prompt);part.Children.Add(input);entry.Children.Add(part);
             }
             pairBar.Children.Add(entry);head.Children.Add(pairBar);
-            head.Children.Add(label("手动线路   ·   可批量粘贴或删除，点「保存并启用」生效"));
+            head.Children.Add(label("手动线路 可批量粘贴或删除，点「保存并启用」生效"));
             var row=new DockPanel{Margin=new Thickness(0,10,0,0)};DockPanel.SetDock(row,Dock.Bottom);panel.Children.Add(row);
             var save=new Button{Content="保存并启用"};DockPanel.SetDock(save,Dock.Right);row.Children.Add(save);
             var cancel=new Button{Content="关闭",IsCancel=true,Margin=new Thickness(0,0,8,0)};DockPanel.SetDock(cancel,Dock.Right);row.Children.Add(cancel);
@@ -343,7 +343,7 @@ namespace LocalWatch
                     if(cancelLogin.IsCancellationRequested)return;
                     bridgeEsi=candidate;config.BridgePilot=p;config.EsiBridges="";config.BridgeUpdated=0;
                     board.Save();RebuildRoutes();syncing=false;SyncBridges(true);
-                }catch(Exception ex){syncing=false;if(!closed)SyncStatus("授权未完成 · "+ex.Message);}
+                }catch(Exception ex){syncing=false;if(!closed)SyncStatus("授权未完成 "+ex.Message);}
             };
             fetchButton.Click+=delegate{SyncBridges(true);};
             forgetButton.Click+=delegate{

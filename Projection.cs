@@ -283,8 +283,9 @@ namespace LocalWatch
                 int rank=LabelRank(a);
                 if(rank<40 && (zoom<.74 || (FocusLabels&&zoom<1.45) || (!islandMode && HalfH*zoom<228 && rank<4)))continue;
                 bool hot=Hits.ContainsKey(a.Id),danger=Risk.Contains(a.Id);
-                var color=hovered!=null&&hovered.Gates.Contains(a.Id)?"#65F6CE":a==Home?"#68F8CF":a==Rally||a==hovered?"#FFFFFF":hot?"#FF9E91":danger?"#FFD572":
-                    a==Selected?"#FFFFFF":Route.Contains(a)?"#FFD78A":inner.Contains(a.Id)?"#A1DCFB":Reach.Contains(a.Id)?"#D0B9F9":RegionCluster>0?"#C8D8EC":"#91A4BC";
+                bool light=Themes.Current.Light;
+                var color=hovered!=null&&hovered.Gates.Contains(a.Id)?(light?"#0F766E":"#65F6CE"):a==Home?(light?"#047857":"#68F8CF"):a==Rally||a==hovered?(light?"#0F172A":"#FFFFFF"):hot?(light?"#B91C1C":"#FF9E91"):danger?(light?"#B45309":"#FFD572"):
+                    a==Selected?(light?"#0F172A":"#FFFFFF"):Route.Contains(a)?(light?"#B45309":"#FFD78A"):inner.Contains(a.Id)?(light?"#0369A1":"#A1DCFB"):Reach.Contains(a.Id)?(light?"#6D28D9":"#D0B9F9"):light?"#334155":RegionCluster>0?"#C8D8EC":"#91A4BC";
                 var title=ChartText(a.Name,a==Rally?14:ActualWidth*zoom>=1420?12.5:rank>=40?12:11,color);
                 double left=Math.Max(1,Math.Min(ActualWidth-title.Width-7,p.X-title.Width/2-3));
                 var box=new Rect(left,p.Y+(rank>=55||hot?12:7),title.Width+6,title.Height);
@@ -296,8 +297,8 @@ namespace LocalWatch
                 }
                 occupied.Add(box);
                 if(hovered!=null&&rank<40)d.PushOpacity(.53);
-                string back=a==Rally?"#FF29597D":a==Home?"#F0164C48":hot?"#F02B202A":
-                    inner.Contains(a.Id)?"#DF0E2235":Reach.Contains(a.Id)?"#DF1B1E38":"#CC0C1420";
+                string back=light?(a==Rally?"#E8BAE6FD":a==Home?"#E8A7F3D0":hot?"#E8FECACA":inner.Contains(a.Id)?"#E0E0F2FE":Reach.Contains(a.Id)?"#E0EDE9FE":"#D9FFFFFF"):
+                    (a==Rally?"#FF29597D":a==Home?"#F0164C48":hot?"#F02B202A":inner.Contains(a.Id)?"#DF0E2235":Reach.Contains(a.Id)?"#DF1B1E38":"#CC0C1420");
                 d.DrawRoundedRectangle(Ink(back),null,box,2.5,2.5);
                 d.DrawText(title,new Point(box.X+3,box.Y-1));
                 if(hovered!=null&&rank<40)d.Pop();
@@ -358,10 +359,11 @@ namespace LocalWatch
         void ProjectionGates(DrawingContext d)
         {
             var focus=hovered??Selected;
-            var background=new Pen(Ink("#08121F"),4.0);
-            var standard=new Pen(Ink(hovered==null?"#5F809E":"#334960"),1.35);
-            var crossIsland=new Pen(Ink(hovered==null?"#49657F":"#2A3D52"),1.1){DashStyle=new DashStyle(new double[]{2.5,3},0)};
-            var next=new Pen(Ink("#65F6CE"),2.5);
+            bool light=Themes.Current.Light;
+            var background=new Pen(Ink(light?Themes.Current.ChartSky:"#08121F"),4.0);
+            var standard=new Pen(Ink(light?(hovered==null?"#64748B":"#CBD5E1"):(hovered==null?"#5F809E":"#334960")),1.35);
+            var crossIsland=new Pen(Ink(light?(hovered==null?"#94A3B8":"#CBD5E1"):(hovered==null?"#49657F":"#2A3D52")),1.1){DashStyle=new DashStyle(new double[]{2.5,3},0)};
+            var next=new Pen(Ink(light?"#0284C7":"#65F6CE"),2.5);
             for(int pass=0;pass<2;pass++)
             foreach(var a in cluster)foreach(var id in a.Gates){
                 if(a.Id>=id||!layout.ContainsKey(id))continue;
@@ -387,11 +389,12 @@ namespace LocalWatch
         {
             var r=MapIslandBox(norm);
             if(r.Right<0 || r.Left>ActualWidth || r.Bottom<0 || r.Top>ActualHeight)return;
-            d.DrawRoundedRectangle(Ink("#111114"),new Pen(Ink("#27272A"),1),r,8,8);
+            var th=Themes.Current;
+            d.DrawRoundedRectangle(Ink(th.Card),new Pen(Ink(th.SubtleLine),1),r,8,8);
             if(r.Width>95 && r.Height>40){
                 d.DrawRoundedRectangle(Ink(badgeColor),null,new Rect(r.Left+11,r.Top+10,7,7),1.8,1.8);
-                var label=ChartText(title,12,"#D4D4D8");
-                if(label.Width>r.Width-28)label=ChartText(title.Split(' ')[0],12,"#D4D4D8");
+                var label=ChartText(title,12,th.Light?th.Text:"#D4D4D8");
+                if(label.Width>r.Width-28)label=ChartText(title.Split(' ')[0],12,th.Light?th.Text:"#D4D4D8");
                 d.DrawText(label,new Point(r.Left+23,r.Top+5));
             }
         }
@@ -399,28 +402,29 @@ namespace LocalWatch
         void DrawBands(DrawingContext d)
         {
             if(RegionCluster==1){
-                DrawIslandCard(d,NorthBranch,"血脉 · Branch","#38BDF8");
-                DrawIslandCard(d,NorthTenal,"特纳 · Tenal","#C09AFF");
-                DrawIslandCard(d,NorthVenal,"维纳尔 · Venal","#F59E0B");
+                DrawIslandCard(d,NorthBranch,"血脉 Branch","#38BDF8");
+                DrawIslandCard(d,NorthTenal,"特纳 Tenal","#C09AFF");
+                DrawIslandCard(d,NorthVenal,"维纳尔 Venal","#F59E0B");
                 return;
             }
             if(RegionCluster==2){
-                DrawIslandCard(d,WestDeklein,"德克廉 · Deklein","#38BDF8");
-                DrawIslandCard(d,WestFade,"斐德 · Fade","#F59E0B");
-                DrawIslandCard(d,WestPureBlind,"黑渊 · Pure Blind","#C09AFF");
+                DrawIslandCard(d,WestDeklein,"德克廉 Deklein","#38BDF8");
+                DrawIslandCard(d,WestFade,"斐德 Fade","#F59E0B");
+                DrawIslandCard(d,WestPureBlind,"黑渊 Pure Blind","#C09AFF");
                 return;
             }
             if(UmbrellaIslands){
-                DrawIslandCard(d,IslandTribute,"特布特 · DOTLAN","#38BDF8");
-                DrawIslandCard(d,IslandLowSec,"低安跳板 · 周边星系","#F59E0B");
-                DrawIslandCard(d,IslandVale,"静寂谷 · 核心伞区","#7DD3FC");
-                DrawIslandCard(d,IslandGeminate,"对舞之域 · DOTLAN","#C09AFF");
+                DrawIslandCard(d,IslandTribute,"特布特 DOTLAN","#38BDF8");
+                DrawIslandCard(d,IslandLowSec,"低安跳板 周边星系","#F59E0B");
+                DrawIslandCard(d,IslandVale,"静寂谷 核心伞区","#7DD3FC");
+                DrawIslandCard(d,IslandGeminate,"对舞之域 DOTLAN","#C09AFF");
                 return;
             }
             if(Rally==null)return;
             var center=P(Rally);
-            d.DrawEllipse(Ink("#229064EF"),new Pen(Ink("#ABAA88EF"),1.4){DashStyle=DashStyles.Dash},center,HalfW*OuterRadius*zoom,HalfH*OuterRadius*zoom);
-            d.DrawEllipse(Ink("#F211191F"),new Pen(Ink("#AD54CDFE"),1.35),center,HalfW*InnerRadius*zoom,HalfH*InnerRadius*zoom);
+            bool light=Themes.Current.Light;
+            d.DrawEllipse(Ink(light?"#187C3AED":"#229064EF"),new Pen(Ink(light?"#997C3AED":"#ABAA88EF"),1.4){DashStyle=DashStyles.Dash},center,HalfW*OuterRadius*zoom,HalfH*OuterRadius*zoom);
+            d.DrawEllipse(Ink(light?"#1A0284C7":"#F211191F"),new Pen(Ink(light?"#B00284C7":"#AD54CDFE"),1.35),center,HalfW*InnerRadius*zoom,HalfH*InnerRadius*zoom);
         }
 
         string ReachColor(Star s)

@@ -140,7 +140,7 @@ namespace LocalWatch
             var target=Chart.Selected!=null && Chart.InProjection(Chart.Selected)?Chart.Selected:
                 Map.Stars.Values.FirstOrDefault(Chart.InProjection);
             if(target!=null)Select(target,false);
-            Write("Hover",clusterIndex==1?"血脉 · 特纳 · 维纳尔联合星图（DOTLAN 分岛）":"斐德 · 德克廉 · 黑渊联合星图（DOTLAN 分岛）");
+            Write("Hover",clusterIndex==1?"血脉 特纳 维纳尔联合星图（DOTLAN 分岛）":"斐德 德克廉 黑渊联合星图（DOTLAN 分岛）");
         }
         void ToggleUmbrellaIslands()
         {
@@ -151,7 +151,7 @@ namespace LocalWatch
                 var target=Chart.Selected!=null && Chart.InProjection(Chart.Selected)?Chart.Selected:center;
                 MapMode("Projection");
                 Select(target,false);
-                Write("Hover",Chart.UmbrellaIslands?"DOTLAN 四星域分岛布局 · 已剥离纯高安与波赫文噪点":"以 4-HWWF 为中心距离分层 · 悬停查看三维距离");
+                Write("Hover",Chart.UmbrellaIslands?"DOTLAN 四星域分岛布局 已剥离纯高安与波赫文噪点":"以 4-HWWF 为中心距离分层 悬停查看三维距离");
             }else UpdateUmbrellaButton();
             board.Save();
         }
@@ -173,7 +173,7 @@ namespace LocalWatch
             btn.Background=UI.Ink(on?Themes.Current.Active:Themes.Current.Raised);
             btn.BorderBrush=UI.Ink(on?Themes.Current.Accent:Themes.Current.Line);
             btn.Foreground=UI.Ink(on?Themes.Current.AccentSoft:Themes.Current.Text);
-            btn.ToolTip=on?"当前为 DOTLAN 布局 · 点击切换 2D 星域布局":"当前为 2D 星域布局 · 点击切换 DOTLAN 布局";
+            btn.ToolTip=on?"当前为 DOTLAN 布局，点击切换 2D 星域布局":"当前为 2D 星域布局，点击切换 DOTLAN 布局";
         }
         void PickReach(int radius)
         {
@@ -187,7 +187,7 @@ namespace LocalWatch
             config.RangeEnabled=on && star!=null && star.Plotted;
             Chart.SetReach(config.RangeEnabled?star:null,config.RangeLy);
             var check=Get<CheckBox>("Range");check.IsChecked=config.RangeEnabled;
-            check.Content=star==null?"显示范围":star.Name+(config.RangeEnabled?" · "+Chart.Reach.Count:"");
+            check.Content=star==null?"显示范围":star.Name+(config.RangeEnabled?" "+Chart.Reach.Count:"");
             check.Foreground=UI.Ink(Chart.RangeColor);
             check.ToolTip=(star==null?"选中星系后设为集结点":star.Name+" 周围 "+config.RangeLy+" 光年内共 "+Chart.Reach.Count+" 个星系")+"。仅计算三维直线距离，未核验投送条件。";
             var legend=Get<TextBlock>("RangeLegend");
@@ -223,7 +223,7 @@ namespace LocalWatch
             tools.Visibility=special?Visibility.Visible:Visibility.Collapsed;
             Get<StackPanel>("RangeTools").Visibility=special?Visibility.Collapsed:Visibility.Visible;
             if(special){
-                Write("ProjectionBadge",umbrella?"4-HWWF":key=="MapNorth"?"血脉 · 特纳 · 维纳尔":"斐德 · 德克廉 · 黑渊");
+                Write("ProjectionBadge",umbrella?"4-HWWF":key=="MapNorth"?"血脉 特纳 维纳尔":"斐德 德克廉 黑渊");
                 var umbVis=umbrella?Visibility.Visible:Visibility.Collapsed;
                 Get<TextBlock>("InnerCount").Visibility=umbVis;
                 Get<TextBlock>("OuterCount").Visibility=umbVis;
@@ -270,13 +270,15 @@ namespace LocalWatch
                 Get<Button>(key).Foreground=UI.Ink(active?Themes.Current.Text:Themes.Current.Dim);
             }
             if(!Chart.Projecting)SetRange(config.RangeEnabled,false);
+            ShowRoute(pointer);
+            PaintFeed(true);
         }
         internal void RebuildRoutes()
         {
             List<Tuple<Star,Star>> links;
             try{links=Routes.Parse(Map,BridgeList());}
             catch(FormatException ex){links=new List<Tuple<Star,Star>>();Write("Hover",ex.Message);}
-            Get<Button>("Bridges").ToolTip="跳桥数据源 · "+links.Count+" 条";
+            Get<Button>("Bridges").ToolTip="跳桥数据源 "+links.Count+" 条";
             Chart.Links=config.UseBridges?links:new List<Tuple<Star,Star>>();
             Network=new Routes(Map,Chart.Home,Chart.Links);jumps=Network.Distance;
             dirty=true;if(Chart.Selected!=null)Describe(Chart.Selected);
@@ -295,7 +297,7 @@ namespace LocalWatch
             NearestStar=n;
             NearestJumps=n==null?-1:jumps[n.Id];
             b.IsEnabled=n!=null;
-            b.Content=n==null?"无可达警报":"警报  "+n.Name+" · "+jumps[n.Id]+" 跳";
+            b.Content=n==null?"无可达警报":"警报 "+n.Name+" "+jumps[n.Id]+"跳";
         }
         void ShowRoute(Star hover)
         {
@@ -311,14 +313,14 @@ namespace LocalWatch
                 if(risk)alerts++;
                 parts.Add(s.Name+(risk?" !":"")+(Chart.Hits.ContainsKey(s.Id)?" ×"+Chart.Hits[s.Id]:""));
             }
-            string text=target==null?"悬停星系预览最短路线，单击固定":Chart.Home==null?target.Name+"   ·   尚未定位，无法计算路线":path.Count==0?target.Name+"   ·   无已知路线":
-                (path.Count-1)+" 跳"+(alerts>0?"  ·  "+alerts+" 处警报":"")+"    "+String.Concat(parts);
+            string text=target==null?"悬停星系预览最短路线，单击固定":Chart.Home==null?target.Name+"  尚未定位，无法计算路线":path.Count==0?target.Name+"  无已知路线":
+                (path.Count-1)+" 跳"+(alerts>0?"  "+alerts+" 处警报":"")+"    "+String.Concat(parts);
             if(target!=null&&Chart.Rally!=null&&target.Plotted)
-                text=(target==Chart.Rally?Chart.Rally.Name+"  ·  集结点":
-                    Chart.Rally.Name+" → "+target.Name+"   "+Chart.Rally.LightYears(target).ToString("0.00")+" ly  "+
-                    (Chart.Reach.Contains(target.Id)?"范围内":"范围外"))+"     |     "+text;
+                text=(target==Chart.Rally?Chart.Rally.Name+" 集结点":
+                    Chart.Rally.Name+" → "+target.Name+" "+Chart.Rally.LightYears(target).ToString("0.00")+" ly "+
+                    (Chart.Reach.Contains(target.Id)?"范围内":"范围外"))+"  |  "+text;
             var line=Get<TextBlock>("RouteLine");
-            line.Text=text;line.ToolTip=text;line.Foreground=UI.Ink(alerts>0?"#FFC479":"#DDE8F5");
+            line.Text=text;line.ToolTip=text;line.Foreground=UI.Ink(alerts>0?(Themes.Current.Light?"#B45309":"#FFC479"):Themes.Current.Text);
             Get<Button>("CopyRoute").IsEnabled=path.Count>0;
             Chart.InvalidateVisual();
         }

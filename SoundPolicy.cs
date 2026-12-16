@@ -27,7 +27,7 @@ namespace LocalWatch
             Count=Math.Max(Count,Math.Max(1,Math.Max(n,e.Targets.Length)));
             foreach(string name in e.Targets)Facts.Add("pilot/"+name);
             foreach(string ship in e.Hull.Split(new[]{" / "},StringSplitOptions.RemoveEmptyEntries))Facts.Add("ship/"+ship);
-            foreach(string tag in e.Tags.Split(new[]{" · "},StringSplitOptions.RemoveEmptyEntries))
+            foreach(string tag in e.Tags.Split(new[]{' ','·'},StringSplitOptions.RemoveEmptyEntries))
                 if(tag!="nv")Facts.Add("tag/"+tag);
         }
         public void AddWatch(PilotWatch w)
@@ -156,8 +156,8 @@ namespace LocalWatch
             HorkCuesPlayed++;
             var site=new SoundSite("Horkkisen",-1);
             RecordSound(3,-1,false,title,site);
-            if(History.Count>0)History[0].Note="霍尔吉森特别报告 · "+detail;
-            Feedback("霍尔吉森 · "+title);
+            if(History.Count>0)History[0].Note="霍尔吉森特别报告 "+detail;
+            Feedback("霍尔吉森 "+title);
             Log("[霍尔吉森特别报告] "+detail,true);
             return true;
         }
@@ -185,9 +185,9 @@ namespace LocalWatch
             string notice="人数大量增长，请注意观察。";
             var site=new SoundSite(systemName,0){LocalCount=totalPop,Count=totalPop};
             RecordSound(3,0,true,excludedSystem?"人数大量增长":"大量进人 +"+delta,site);
-            if(History.Count>0)History[0].Note=systemName+" · "+notice+"（短时 +"+delta+" 人，当前 "+totalPop+" 人）";
-            Feedback(notice+" · "+systemName+" (+"+delta+")");
-            Log((excludedSystem?"[不预警星系] ":"")+systemName+" · "+notice+"（短时 +"+delta+" 人，当前 "+totalPop+" 人）",true);
+            if(History.Count>0)History[0].Note=systemName+" "+notice+"（短时 +"+delta+" 人，当前 "+totalPop+" 人）";
+            Feedback(notice+" "+systemName+" (+"+delta+")");
+            Log((excludedSystem?"[不预警星系] ":"")+systemName+" "+notice+"（短时 +"+delta+" 人，当前 "+totalPop+" 人）",true);
             return true;
         }
         internal bool NotifyAllClear(string systemName,int hops,long? nowMs=null)
@@ -213,8 +213,8 @@ namespace LocalWatch
             soundPolicy.RecordCue(Cue.KillBurst,2,now);
             BurstCuesPlayed++;
             var site=new SoundSite(groupTitle,-1);
-            RecordSound(2,-1,false,"战报激增 · "+count+" 条",site);
-            Log("zKB 外围战报激增 · "+groupTitle+"（2 分钟内 "+count+" 条）",true);
+            RecordSound(2,-1,false,"战报激增 "+count+" 条",site);
+            Log("zKB 外围战报激增 "+groupTitle+"（2 分钟内 "+count+" 条）",true);
             return true;
         }
         internal List<SoundSite> ActiveSounds()

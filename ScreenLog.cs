@@ -259,7 +259,7 @@ namespace LocalWatch
             screenHint=text;
             var button=Get<Button>("ScreenLogButton");
             button.Foreground=UI.Ink(config.LogZone!=null && config.LogZone.Enabled?"#7DD3FC":"#A1A1AA");
-            button.ToolTip="彩色频道识别 · "+text+"\n点击框选、暂停或清除。仅增强已匹配的频道日志。";
+            button.ToolTip="彩色频道识别 "+text+"\n点击框选、暂停或清除。仅增强已匹配的频道日志。";
             var label=Get<TextBlock>("ScreenStatus");label.Text=text;label.ToolTip=button.ToolTip;
             label.Visibility=config.LogZone==null?System.Windows.Visibility.Collapsed:System.Windows.Visibility.Visible;
         }

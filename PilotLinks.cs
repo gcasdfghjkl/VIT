@@ -66,7 +66,7 @@ namespace LocalWatch
                 var pilot=(await Lookup.Resolve(Lookup.Names(name))).Single();
                 if(closed)return;
                 if(!pilot.Found){Write("Hover","ESI 未匹配 "+name);return;}
-                Write("Hover","zKillboard · "+pilot.Name+" · "+pilot.Number);
+                Write("Hover","zKillboard "+pilot.Name+" "+pilot.Number);
                 Open(pilot.Link());
             }catch(Exception){if(!closed)Write("Hover","角色查询失败，请稍后重试");}
             finally{openingPilot=false;}

@@ -32,8 +32,8 @@ namespace LocalWatch
             if(site!=null){
                 place=site.Place;
                 detail=local?place+"    本地 "+site.LocalCount+" 人":
-                    (Tactical.Chart.Home==null?"未定位":Tactical.Chart.Home.Name)+" → "+place+"   ·   "+hops+" 跳";
-                detail+="\n"+cause+"  "+String.Join(" · ",site.Facts.Select(x=>x.Substring(x.IndexOf('/')+1)));
+                    (Tactical.Chart.Home==null?"未定位":Tactical.Chart.Home.Name)+" → "+place+"  "+hops+" 跳";
+                detail+="\n"+cause+"  "+String.Join(" ",site.Facts.Select(x=>x.Substring(x.IndexOf('/')+1)));
             }else if(local){
                 var active=Areas.Where(a=>a.Zone.Enabled && a.Delay.Audible>0).ToList();
                 place=String.Join(" / ",active.Select(GroupKey).Distinct());
@@ -41,7 +41,7 @@ namespace LocalWatch
             }else{
                 var star=Tactical.NearestStar;
                 place=star==null?"未知星系":star.Name;
-                detail=(Tactical.Chart.Home==null?"未定位":Tactical.Chart.Home.Name)+" → "+place+"   ·   "+hops+" 跳";
+                detail=(Tactical.Chart.Home==null?"未定位":Tactical.Chart.Home.Name)+" → "+place+"  "+hops+" 跳";
             }
             var now=DateTime.UtcNow;
             bool clear=cause=="解除警报";

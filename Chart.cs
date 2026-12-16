@@ -89,7 +89,7 @@ namespace LocalWatch
                     if(tag!=null){
                         ClearHover();overPilot=tag.Item1;
                         bool same=GetTag(tag.Item1)==tag.Item2;
-                        Hover((same?"取消 "+TagName(tag.Item2)+" 标记  ·  ":"标记为 "+TagName(tag.Item2)+"  ·  ")+tag.Item1);return;
+                        Hover((same?"取消 "+TagName(tag.Item2)+" 标记 ":"标记为 "+TagName(tag.Item2)+" ")+tag.Item1);return;
                     }
                     string link=PilotAt(point);
                     if(link!=null){ClearHover();overPilot=link;Hover("打开 zKillboard  ↗  "+link);return;}
@@ -126,7 +126,7 @@ namespace LocalWatch
             if(Hover==null)return;
             var found=hovered;
             string summary=found==null?"":HoverIntel(found);
-            Hover(summary!=""?summary:found==null?"滚轮缩放    拖动平移    点击星系查看":found.Name+"   /   "+(found.FactionId==0?found.Region+" · 00":found.Faction)+"   /   "+found.Sec);
+            Hover(summary!=""?summary:found==null?"滚轮缩放    拖动平移    点击星系查看":found.Name+" / "+(found.FactionId==0?found.Region+" 00":found.Faction)+" / "+found.Sec);
         }
         Star[] cluster;
         readonly Dictionary<int,Point> layout=new Dictionary<int,Point>();
@@ -223,9 +223,10 @@ namespace LocalWatch
         {
             ArrangeRegion();
             if(Projecting)DrawBands(d);
-            var path=new Pen(Ink("#55749A"),1.1);
-            var adjacent=new Pen(Ink("#61D6C3"),1.85);
-            var rim=new Pen(Ink("#ABC4DE"),1.1);
+            bool light=Themes.Current.Light;
+            var path=new Pen(Ink(light?"#94A3B8":"#55749A"),1.1);
+            var adjacent=new Pen(Ink(light?"#0284C7":"#61D6C3"),1.85);
+            var rim=new Pen(Ink(light?"#475569":"#ABC4DE"),1.1);
             if(Projecting)ProjectionGates(d);
             else foreach(var a in cluster)foreach(int id in a.Gates){
                 if(a.Id>=id || !layout.ContainsKey(id))continue;
@@ -253,12 +254,13 @@ namespace LocalWatch
                 if(Projecting)continue;
                 bool special=home||active||danger||origin||Local.ContainsKey(a.Id)||hovered==a;
                 if(zoom<.74 && !(special||hot))continue;
-                string label=home?"#68F8CF":hot?"#FF9E91":danger?"#FFD572":active||origin?"#FFFFFF":
-                    within?RangeColor:"#C8DBF2";
+                string label=light?(home?"#047857":hot?"#B91C1C":danger?"#B45309":active||origin?"#0F172A":within?"#0369A1":"#1E293B"):
+                    (home?"#68F8CF":hot?"#FF9E91":danger?"#FFD572":active||origin?"#FFFFFF":within?RangeColor:"#C8DBF2");
                 double fontSize=home||active?14:ActualWidth<850?11.5:12.5;
                 var title=ChartText(a.Name,fontSize,label);
                 var at=new Point(p.X-title.Width/2,p.Y+(hot||active||home||danger||origin?13:within?9:7));
-                string labelFill=origin?"#FA285975":within?(RangeColor==InnerColor?"#F0173956":"#F037275C"):"#DF0D1C30";
+                string labelFill=light?(origin?"#E8BAE6FD":within?"#E0E0F2FE":"#DCFFFFFF"):
+                    (origin?"#FA285975":within?(RangeColor==InnerColor?"#F0173956":"#F037275C"):"#DF0D1C30");
                 d.DrawRoundedRectangle(Ink(labelFill),null,new Rect(at.X-3,at.Y+1,title.Width+6,title.Height-1),2,2);
                 d.DrawText(title,at);
             }

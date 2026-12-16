@@ -24,11 +24,11 @@
          <Border Background="#2B1C12" BorderBrush="#52331E" BorderThickness="1" CornerRadius="3" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center">
           <TextBlock Text="暂已停用" FontSize="11.5" Foreground="#FDBA74" FontWeight="SemiBold"/>
          </Border>
-         <TextBlock Text="EVE SSO  ·  只读角色位置" FontWeight="Bold" FontSize="15"/>
+         <TextBlock Text="EVE SSO 只读角色位置" FontWeight="Bold" FontSize="15"/>
         </StackPanel>
         <Button Name="Portal" Content="开发者网站 ↗" Style="{DynamicResource Ghost}" Foreground="#72EBCB" HorizontalAlignment="Right" Height="26" Padding="8,0" FontSize="13" IsEnabled="False"/>
        </Grid>
-       <TextBlock Text="所需权限：esi-location.read_location.v1   ·   当前版本已停用 ESI 登录追踪，请使用下方选区读屏或手填星系：" Style="{DynamicResource Hint}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,5"/>
+       <TextBlock Text="所需权限：esi-location.read_location.v1（当前版本已停用 ESI 登录追踪，请使用下方选区读屏或手填星系）" Style="{DynamicResource Hint}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,5"/>
        <Border Style="{DynamicResource Well}" Padding="9,5">
         <TextBox Name="Callback" BorderThickness="0" Background="Transparent" Foreground="#88D6FF" FontFamily="Consolas" FontSize="13" IsReadOnly="True"/>
        </Border>
@@ -53,7 +53,7 @@
         <Border Background="#18181C" BorderBrush="#3F3F46" BorderThickness="1" CornerRadius="3" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center">
          <TextBlock Text="优先级 2" FontSize="11.5" Foreground="#8FCFFF" FontWeight="SemiBold"/>
         </Border>
-        <TextBlock Text="备选选区  ·  只框住英文星系名" FontWeight="Bold" FontSize="15"/>
+        <TextBlock Text="备选选区 只框住英文星系名" FontWeight="Bold" FontSize="15"/>
        </StackPanel>
        <TextBlock Text="排除安等数字、图标、星座与星域名称。监控运行期间约每 2 秒自动识别一次。" Style="{DynamicResource Hint}" FontSize="12.5" TextWrapping="Wrap" Margin="0,7,0,10"/>
        <Grid>

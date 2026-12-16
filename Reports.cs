@@ -33,7 +33,7 @@ namespace LocalWatch
         {
             CloseDeletion();
             Main.Get<StackPanel>("ZoneManager").Visibility=open?Visibility.Visible:Visibility.Collapsed;
-            Main.Get<Button>("ManageZones").ToolTip=open?"收起选区管理":"选区管理 · 新增、校准或删除选区";
+            Main.Get<Button>("ManageZones").ToolTip=open?"收起选区管理":"选区管理 新增、校准或删除选区";
             Main.Get<Button>("ManageZones").Background=UI.Ink(open?Themes.Current.Active:"Transparent");
             SizeRoster();
             Main.Get<Button>("NoAreas").Visibility=open||AnyZone()?Visibility.Collapsed:Visibility.Visible;
@@ -180,7 +180,7 @@ namespace LocalWatch
                 string devices=String.Join(" / ",group.Select(a=>a.Zone.Device.Replace(@"\\.\DISPLAY","")).Distinct());
                 var labels=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(9,0,39,0)};
                 labels.Children.Add(new TextBlock{Text=key.StartsWith("#")?"区域 "+key.Substring(1):key,FontWeight=FontWeights.SemiBold,FontSize=14,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=UI.Ink(active?"#FFFFFF":"#BDCDDF")});
-                labels.Children.Add(new TextBlock{Text="屏幕 "+devices+"  ·  本地 "+(report.PopulationConflict?"待核对":report.Population.HasValue?report.Population.ToString():"—"),FontSize=11,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=UI.Ink("#ABC0D4")});
+                labels.Children.Add(new TextBlock{Text="屏幕 "+devices+"  本地 "+(report.PopulationConflict?"待核对":report.Population.HasValue?report.Population.ToString():"—"),FontSize=11,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=UI.Ink("#ABC0D4")});
                 content.Children.Add(labels);
                 content.Children.Add(new TextBlock{Text=value,FontSize=failed?13:22,FontWeight=FontWeights.Bold,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,0,9,0),Foreground=UI.Ink(color)});
                 var tile=new Border{Height=45,Background=UI.Ink(active?(hot?"#392533":Themes.Current.Active):Themes.Current.Raised),CornerRadius=new CornerRadius(4),BorderThickness=new Thickness(2,0,0,0),BorderBrush=UI.Ink(active?color:Themes.Current.Line),Child=content};
@@ -202,8 +202,8 @@ namespace LocalWatch
             int delta=Spikes.Check(key,population,now,limit);
             if(delta>0){
                 if(isHork){
-                    string title="霍尔吉森 · 隐投队伍加人 (+"+delta+" → "+population+" 人)";
-                    string detail=title+" · 本地人数突增，请关注隐投集结/出发动向";
+                    string title="霍尔吉森 隐投队伍加人 (+"+delta+" → "+population+" 人)";
+                    string detail=title+" 本地人数突增，请关注隐投集结/出发动向";
                     var banner=Main.Get<Border>("HorkBanner");
                     banner.Tag="local/"+now;
                     Main.Get<TextBlock>("HorkText").Text=detail;
@@ -317,7 +317,7 @@ namespace LocalWatch
                 var d=UI.Read<Window>("Location.xaml");
                 d.Resources=Main.Resources;d.WindowStartupLocation=WindowStartupLocation.CenterScreen;
                 d.MaxHeight=Math.Max(420,SystemParameters.WorkArea.Height-25);
-                d.Get<TextBlock>("Heading").Text=area.Label+"  ·  星系定位";
+                d.Get<TextBlock>("Heading").Text=area.Label+" 星系定位";
                 var client=d.Get<TextBox>("Client");
                 var manual=d.Get<TextBox>("Manual");
                 var note=d.Get<TextBlock>("Note");
@@ -337,7 +337,7 @@ namespace LocalWatch
                 if(!esiDisabled)error=(area.Locator.Esi.Error+" "+error).Trim();
                 if(error.Trim()!="")note.Text="上次定位提示  "+error.Trim();
                 else if(defaultSystem!="" && !String.Equals(defaultSystem,draft.Manual,StringComparison.OrdinalIgnoreCase))
-                    note.Text=(String.IsNullOrWhiteSpace(draft.Manual)?"":"原设定 "+draft.Manual+" · ")+"已默认选用上一个焦点星系："+defaultSystem;
+                    note.Text=(String.IsNullOrWhiteSpace(draft.Manual)?"":"原设定 "+draft.Manual+"  ")+"已默认选用上一个焦点星系："+defaultSystem;
                 Action update=()=>{
                     d.Get<TextBlock>("Pilot").Text=esiDisabled?(draft.HasEsi()?"ESI 登录追踪已停用（旧绑定："+draft.Pilot+"）":"ESI 登录追踪功能暂已停用，请使用读屏或手填星系"):
                         (draft.HasEsi()?"已绑定 "+draft.Pilot:"尚未授权，可直接框选或手填");
@@ -406,7 +406,7 @@ namespace LocalWatch
                     Log(area.Label+" 星系设置已保存。",false);
                 }
             }
-            catch(Exception ex){Log("星系设置失败 · "+ex.Message,true);}
+            catch(Exception ex){Log("星系设置失败 "+ex.Message,true);}
             finally
             {
                 cancel.Cancel();cancel.Dispose();

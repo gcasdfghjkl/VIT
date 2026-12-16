@@ -188,7 +188,7 @@ namespace LocalWatch
                 try{
                     while(!cancel.IsCancellationRequested){
                         try{
-                            if(blocked>now()){status("等待重试 · "+(blocked-now())+" 秒");await Task.Delay(1000,cancel);continue;}
+                            if(blocked>now()){status("等待重试 "+(blocked-now())+" 秒");await Task.Delay(1000,cancel);continue;}
                             if(next==0){
                                 if(now()-pointer<300){blocked=pointer+300;continue;}
                                 pointer=now();save();
@@ -202,7 +202,7 @@ namespace LocalWatch
                                     blocked=now()+(long)Math.Ceiling(Math.Max(120,delay));save();continue;
                                 }
                                 if(res.StatusCode==HttpStatusCode.NotFound && next>0){
-                                    int wait=Backoff(++missed);status("等待新战报 · "+wait+" 秒");
+                                    int wait=Backoff(++missed);status("等待新战报 "+wait+" 秒");
                                     if(now()-last>86400 && now()-pointer>300)next=0;
                                     blocked=now()+wait+1;save();await Task.Delay(wait*1000,cancel);continue;
                                 }
@@ -218,7 +218,7 @@ namespace LocalWatch
                                     try{hit=Battle.Parse(raw);}
                                     catch(Exception){
                                         if(!raw.TrimStart().StartsWith("{") || !raw.Contains("killmail_id"))throw;
-                                        status("战报字段缺失 · 已跳过");next++;blocked=now()+1;continue;
+                                        status("战报字段缺失 已跳过");next++;blocked=now()+1;continue;
                                     }
                                     if(hit.Seq!=next)throw new InvalidDataException();
                                     next++;last=now();missed=0;
@@ -230,7 +230,7 @@ namespace LocalWatch
                         }
                         catch(Exception){
                             if(cancel.IsCancellationRequested)break;
-                            int seconds=Backoff(++missed);status("连接异常 · "+seconds+" 秒后重试");
+                            int seconds=Backoff(++missed);status("连接异常 "+seconds+" 秒后重试");
                             blocked=now()+seconds;
                         }
                     }

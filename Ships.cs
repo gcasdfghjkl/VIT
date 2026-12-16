@@ -99,7 +99,7 @@ namespace LocalWatch
         }
         public static string Description(long id)
         {
-            string[] row;return table.TryGetValue(id,out row)?row[2]+" · "+row[3]:"";
+            string[] row;return table.TryGetValue(id,out row)?row[2]+" "+row[3]:"";
         }
         public static string Read(string text,Signal e)
         {
@@ -121,7 +121,7 @@ namespace LocalWatch
             e.Hull=String.Join(" / ",found.Take(3));
             bool prospect=found.Contains("Prospect")||found.Contains("掘金者级");
             var clues=found.Where(scoutHulls.ContainsKey).Select(h=>scoutHulls[h]).Distinct();
-            e.WatchReason=String.Join(" · ",new[]{flagged?"隐投报点":"",prospect?"掘金者":"",probe?"作战探针":""}.Where(a=>a!="").Concat(clues));
+            e.WatchReason=String.Join(" ",new[]{flagged?"隐投报点":"",prospect?"掘金者":"",probe?"作战探针":""}.Where(a=>a!="").Concat(clues));
             e.IsShuttle=!e.Local && found.Count>0 && found.All(shuttles.Contains) && e.WatchReason=="" && !e.HighValue;
             return text;
         }

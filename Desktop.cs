@@ -1,6 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Controls;
@@ -8,10 +14,89 @@ using Forms=System.Windows.Forms;
 
 namespace LocalWatch
 {
+    static class Updater
+    {
+        public const string RepoApi="https://api.github.com/repos/gcasdfghjkl/VIT/releases?per_page=8";
+        public const string ReleasesPage="https://github.com/gcasdfghjkl/VIT/releases";
+        public const string ReleasesPageUrl=ReleasesPage;
+        static readonly HttpClient http=new HttpClient{Timeout=TimeSpan.FromSeconds(10)};
+        static Updater(){ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;}
+        public sealed class ReleaseInfo
+        {
+            public string Version,Tag,Url;
+            public bool IsNewer;
+        }
+        public static string CurrentVersion
+        {
+            get{
+                var attr=Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(AssemblyInformationalVersionAttribute),false)
+                    .OfType<AssemblyInformationalVersionAttribute>().FirstOrDefault();
+                return attr!=null && !String.IsNullOrWhiteSpace(attr.InformationalVersion)?attr.InformationalVersion.Trim():"2.4.4";
+            }
+        }
+        static int[] ParseParts(string ver,out bool isBeta,out int betaNum)
+        {
+            isBeta=false;betaNum=0;
+            string s=(ver??"").Trim().TrimStart('v','V');
+            var m=Regex.Match(s,@"^(\d+)\.(\d+)\.(\d+)(?:-beta\.?(\d+))?$",RegexOptions.IgnoreCase);
+            if(!m.Success)return null;
+            if(m.Groups[4].Success){isBeta=true;Int32.TryParse(m.Groups[4].Value,out betaNum);}
+            return new[]{Int32.Parse(m.Groups[1].Value),Int32.Parse(m.Groups[2].Value),Int32.Parse(m.Groups[3].Value)};
+        }
+        public static int CompareVersions(string a,string b)
+        {
+            bool ba,bb;int na,nb;
+            var pa=ParseParts(a,out ba,out na);
+            var pb=ParseParts(b,out bb,out nb);
+            if(pa==null && pb==null)return 0;
+            if(pa==null)return -1;
+            if(pb==null)return 1;
+            for(int i=0;i<3;i++)if(pa[i]!=pb[i])return pa[i].CompareTo(pb[i]);
+            if(ba!=bb)return ba?-1:1; // stable > beta of same major.minor.patch
+            return na.CompareTo(nb);
+        }
+        public static ReleaseInfo ParseLatest(string json,string currentVersion)
+        {
+            if(String.IsNullOrWhiteSpace(json))return null;
+            var items=new JavaScriptSerializer().Deserialize<Dictionary<string,object>[]>(json);
+            if(items==null)return null;
+            ReleaseInfo best=null;
+            foreach(var row in items){
+                if(row==null)continue;
+                object draftObj;
+                if(row.TryGetValue("draft",out draftObj) && draftObj is bool && (bool)draftObj)continue;
+                object tagObj,urlObj;
+                if(!row.TryGetValue("tag_name",out tagObj) || !(tagObj is string))continue;
+                string tag=((string)tagObj).Trim();
+                string ver=tag.TrimStart('v','V');
+                if(CompareVersions(ver,currentVersion)<=0)continue;
+                if(best==null || CompareVersions(ver,best.Version)>0){
+                    string url=row.TryGetValue("html_url",out urlObj) && urlObj is string && !String.IsNullOrWhiteSpace((string)urlObj)?(string)urlObj:ReleasesPage;
+                    best=new ReleaseInfo{Version=ver,Tag=tag,Url=url,IsNewer=true};
+                }
+            }
+            return best;
+        }
+        public static async Task<ReleaseInfo> CheckAsync(string currentVersion=null)
+        {
+            try{
+                using(var req=new HttpRequestMessage(HttpMethod.Get,RepoApi)){
+                    req.Headers.UserAgent.ParseAdd(Brand.Agent);
+                    req.Headers.Add("Accept","application/vnd.github+json");
+                    using(var res=await http.SendAsync(req)){
+                        if(!res.IsSuccessStatusCode)return null;
+                        string json=await res.Content.ReadAsStringAsync();
+                        return ParseLatest(json,currentVersion??CurrentVersion);
+                    }
+                }
+            }catch{return null;}
+        }
+    }
+
     static class Brand
     {
         public const string Title="Vale Intel Tool";
-        public const string Agent="ValeIntelTool/2.4.3-beta.2";
+        public const string Agent="ValeIntelTool/2.4.4";
         public static readonly DrawingImage Mark=Load("VIT.xaml"),Wordmark=Load("Wordmark.xaml");
         static DrawingImage Load(string resource)
         {
@@ -58,7 +143,7 @@ namespace LocalWatch
                     history.Text=config.ShowHistory?"收起响铃记录":"显示响铃记录";
                     history.Enabled=quit.Enabled=!editing&&Main.IsEnabled;
                 };
-                tray=new Forms.NotifyIcon{Icon=trayIcon,Text="VIT  ·  Vale Intel Tool",ContextMenuStrip=trayMenu};
+                tray=new Forms.NotifyIcon{Icon=trayIcon,Text="VIT Vale Intel Tool",ContextMenuStrip=trayMenu};
                 tray.MouseClick+=(s,e)=>{if(e.Button==Forms.MouseButtons.Left)RestoreMain();};
                 tray.Visible=true;
                 Main.StateChanged+=delegate{

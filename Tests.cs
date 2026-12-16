@@ -53,7 +53,7 @@ namespace LocalWatch
             frame.Rows.Add(new[]{gold("Scout"),new ScreenWord("wc.Vale+Tribute",LinkInk.Channel),gold("T-ZWA1"),gold("Vex"),gold("Marlow"),
                 new ScreenWord("Kira",LinkInk.Entity,true),gold("Vale"),gold("Vexor"),gold("Navy"),gold("Issue"),new ScreenWord("+2 nv",LinkInk.Plain)});
             var match=frame.Match(atlas,new[]{data},new string[0])[data];
-            Check(match.Colored && match.Brief.StartsWith("增强 · ") && !match.Brief.Contains("色标") && match.At==atlas.Find("T-ZWA1") && match.Hull=="狂怒者级海军型" && match.Quantity=="+2" && match.Kind=="危险","color: mixed links, Chinese ship and enhanced label");
+            Check(match.Colored && match.Brief.StartsWith("[增] ") && !match.Brief.Contains("色标") && match.At==atlas.Find("T-ZWA1") && match.Hull=="狂怒者级海军型" && match.Quantity=="+2" && match.Kind=="危险","color: mixed links, Chinese ship and enhanced label");
             Check(match.Targets.SequenceEqual(new[]{"Vex Marlow","Kira Vale"}) && match.Text==data.Text,"color: pilot spaces, surname and channel masking");
             // #6: When enhanced recognition is enabled, plain log text never extracts pilot IDs.
             var logOnly=new Signal{Text="T-ZWA1* Vex Marlow nv",Time=frame.At,Channel="wc.Vale",Pilot="Scout"};
@@ -798,7 +798,7 @@ namespace LocalWatch
                 Check(tactical.Chart.Projecting && tactical.Chart.Home==jita && tactical.Chart.Selected.Name=="4-HWWF","asynchronous position retains default umbrella");
                 board.Main.Get<Button>("Locate").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(!tactical.Chart.Projecting && tactical.Chart.Selected==jita,"return to home from 4-H");
-                tactical.ShowLog(new System.Collections.Generic.List<Signal>{alerts,move},"模拟频道  ·  布局测试");
+                tactical.ShowLog(new System.Collections.Generic.List<Signal>{alerts,move},"模拟频道 布局测试");
                 var shipLabels=new[]{"Rifter","Caracal","Venture","Capsule","Ishtar","Drake","Merlin","Manticore","Condor","Moa","Jackdaw"};
                 int counter=0;
                 var hubVale=atlas.Find("4-HWWF");var hubTribute=atlas.Find("W6VP-Y");var hubGem=atlas.Find("FDZ4-A");
@@ -813,6 +813,8 @@ namespace LocalWatch
                 var feed=tactical.Window.Get<ListBox>("Battles");
                 var visible=feed.Items.Cast<KillRow>().ToArray();
                 Check(visible.Length==3 && visible.All(r=>new[]{"静寂谷","特布特","对舞之域"}.Contains(atlas.Stars[r.Kill.SystemId].Region)) && visible.Select(r=>r.Kill.Id).Distinct().Count()==visible.Length,"default zKB tab shows Vale+Tribute+Geminate with deduplicated IDs");
+                Check(visible.Any(r=>r.RegionTag=="静寂") && visible.Any(r=>r.RegionTag=="特布") && visible.Any(r=>r.RegionTag=="对舞"),"zKB rows carry short region tags for all 3 core regions");
+                Check((string)board.Main.Get<Button>("Locate").Content=="我的位置","Locate button restored to 我的位置");
                 // #3: Outer tabs show red dots on unseen kills and clear them when visited; burst >=5 triggers special sound.
                 var dotNorth=board.Main.Get<System.Windows.Shapes.Ellipse>("KbDotNorth");
                 var dotWest=board.Main.Get<System.Windows.Shapes.Ellipse>("KbDotWest");
@@ -1063,16 +1065,58 @@ namespace LocalWatch
                 var aboutWin=board.CreateAboutDialog();
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");
-                // Theme switching: 5 curated themes including refined teal and deep graphite, persisted cleanly.
-                Check(Themes.All.Length==5 && settings.Theme=="carbon","five themes with carbon default");
+                // Theme switching: 8 curated themes (5 dark + 3 light), persisted cleanly.
+                Check(Themes.All.Length==8 && Themes.All.Count(t=>t.Light)==3 && settings.Theme=="carbon","eight themes (5 dark + 3 light) with carbon default");
                 board.ApplyTheme("teal",false);
-                Check(Themes.Current.Id=="teal" && settings.Theme=="teal" && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["Accent"]).Color.ToString()=="#FF57E2BC","switch to refined teal theme");
+                Check(Themes.Current.Id=="teal" && !Themes.Current.Light && settings.Theme=="teal" && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["Accent"]).Color.ToString()=="#FF57E2BC","switch to refined teal theme");
                 Render(board.Main,"theme-teal");
+                board.ApplyTheme("paper",false);
+                Check(Themes.Current.Id=="paper" && Themes.Current.Light && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["CanvasBg"]).Color.ToString()=="#FFF4F6F9","switch to paper light theme");
+                Render(board.Main,"theme-paper");
+                board.ApplyTheme("mist",false);
+                Check(Themes.Current.Id=="mist" && Themes.Current.Light,"switch to mist light theme");
+                board.ApplyTheme("sand",false);
+                Check(Themes.Current.Id=="sand" && Themes.Current.Light,"switch to sand light theme");
                 board.ApplyTheme("graphite",false);
                 Check(Themes.Current.Id=="graphite" && settings.Theme=="graphite" && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["CanvasBg"]).Color.ToString()=="#FF16181D","switch to deep graphite theme");
                 Render(board.Main,"theme-graphite");
                 Check(Settings.Parse(codec.Serialize(settings)).Theme=="graphite","theme preference persists");
                 board.ApplyTheme("carbon",false);
+                // 2.4.4: nv -> 船型不明, jump h-5 prefix context, Russian bounty bank, ESS theft countdown bubble, GitHub updater.
+                var nvSig=parseReport("4-HWWF* Pilot Alpha nv",1);
+                Check(nvSig.Summary.Contains("船型不明") && !nvSig.Summary.Contains("nv") && !nvSig.Summary.Contains("·"),"standalone nv displays as 船型不明 without middle dots");
+                var jumpSingle=new Signal{Text="oleg24231 (Bellicose) jump h-5",Time=DateTime.UtcNow.AddSeconds(-15),Channel="wc.Vale",Pilot="KeSya Claproth"};
+                ChannelIntel.Analyze(atlas,jumpSingle,false,null,new string[0]);
+                Check(jumpSingle.At==atlas.Find("H-5GUI") && jumpSingle.Hull=="挑战级" && jumpSingle.Targets.Contains("oleg24231"),"single-line jump h-5 resolves H-5GUI with ship and pilot");
+                var priorJump=new Signal{Text="4-HWWF* oleg24231 (Bellicose)",Time=DateTime.UtcNow.AddSeconds(-30),Channel="wc.Vale",Pilot="ScoutA"};
+                var followJump=new Signal{Text="jump h-5",Time=DateTime.UtcNow.AddSeconds(-20),Channel="wc.Vale",Pilot="ScoutA"};
+                ChannelIntel.Analyze(atlas,priorJump,false,null,new string[0]);
+                ChannelIntel.Analyze(atlas,followJump,false,null,new string[0]);
+                ChannelIntel.Context(followJump,new[]{priorJump}.ToList(),atlas);
+                Check(followJump.At==atlas.Find("H-5GUI") && followJump.Hull=="挑战级" && followJump.Targets.Contains("oleg24231"),"follow-up jump h-5 resolves contextual system and carries pilot/ship");
+                var ruBankOnly=parseReport("Главный банк: 103 миллион ISK",1);
+                Check(ruBankOnly.Kind=="发言" && ruBankOnly.EssBank=="主赏金池 103M ISK","standalone Russian bounty bank ignored as non-combat");
+                var essSig=new Signal{Text="4-HWWF* ESS 4:30 Главный банк: 103 миллион ISK RaiderOne",Time=DateTime.UtcNow.AddSeconds(-10),Channel="wc.Vale",Pilot="ScoutEss"};
+                ChannelIntel.Analyze(atlas,essSig,false,null,new string[0]);
+                Check(essSig.EssTheft && essSig.EssDurationSeconds==270 && essSig.EssBank=="主赏金池 103M ISK" && essSig.Quantity=="" && essSig.Summary.Contains("ESS 正在被窃取"),"ESS theft parses timer and Russian bank without misparsing 103 as count");
+                var essFrame=IntelFrame.Build(new[]{essSig},DateTime.UtcNow,180,true);
+                Check(essFrame.EssAlerts.ContainsKey(hubVale.Id) && essFrame.EssAlerts[hubVale.Id].EssEndUtc>DateTime.UtcNow,"ESS alert active in IntelFrame");
+                tactical.ShowLog(new[]{essSig}.ToList(),"EssTest");
+                tactical.UpdateOverlay(DateTime.UtcNow,81000);
+                Render(board.Main,"ess-bubble");
+                var essClr=new Signal{Text="4-HWWF clr",Time=DateTime.UtcNow,Channel="wc.Vale",Pilot="ScoutEss"};
+                ChannelIntel.Analyze(atlas,essClr,false,null,new string[0]);
+                var essCleared=IntelFrame.Build(new[]{essSig,essClr},DateTime.UtcNow.AddSeconds(1),180,true);
+                Check(!essCleared.EssAlerts.ContainsKey(hubVale.Id),"clr clears ESS alert");
+                Check(Updater.CompareVersions("2.4.5","2.4.4")>0 && Updater.CompareVersions("2.4.4","2.4.4-beta.1")>0 && Updater.CompareVersions("2.4.4","2.4.3-beta.2")>0 && Updater.CompareVersions("2.4.4","2.4.4")==0,"GitHub semantic version comparison");
+                var parsedRel=Updater.ParseLatest("[{\"tag_name\":\"v2.5.0\",\"html_url\":\"https://github.com/gcasdfghjkl/VIT/releases/tag/v2.5.0\",\"draft\":false,\"prerelease\":false}]","2.4.4");
+                Check(parsedRel!=null && parsedRel.IsNewer && parsedRel.Tag=="v2.5.0","GitHub release JSON parser detects newer release");
+                board.ApplyUpdateInfo(parsedRel);
+                Check(board.Main.Get<Button>("UpdateBadge").Visibility==Visibility.Visible && ((string)board.Main.Get<Button>("UpdateBadge").Content).Contains("v2.5.0"),"top titlebar update badge shown when newer release found");
+                var aboutUp=board.CreateAboutDialog();
+                Check(aboutUp.Get<TextBlock>("AboutUpdate").Text.Contains("v2.5.0"),"About dialog shows newer GitHub release notice");
+                board.ApplyUpdateInfo(null);
+                Check(board.Main.Get<Button>("UpdateBadge").Visibility==Visibility.Collapsed,"clearing update info hides badge");
                 // Mass-entry spike detection (>10 normal, >20 excluded) & excluded systems list (default 4-HWWF skips scanned whites).
                 Check(settings.SpikeAlert && settings.SpikeThreshold==10 && settings.ExcludedSpikeThreshold==20 && settings.ExcludedSystems.Contains("4-HWWF"),"spike alert and 4-HWWF default exclusion");
                 var oldJson=Settings.Parse("{\"Version\":3}");
@@ -1132,7 +1176,7 @@ namespace LocalWatch
                 Check(chart.PilotLinks.Count==0 && chart.MarkButtons.Count==0,"expired link bounds removed");
                 tactical.Select(jita,true);
                 var dialog=UI.Read<Window>("Location.xaml");dialog.Resources=board.Main.Resources;
-                dialog.Get<TextBlock>("Heading").Text="区域 1  ·  星系定位";
+                dialog.Get<TextBlock>("Heading").Text="区域 1 星系定位";
                 dialog.Get<TextBlock>("Pilot").Text="尚未授权，可直接框选或手填";
                 dialog.Get<TextBox>("Callback").Text=EsiLocation.Callback;
                 Render(dialog,"location");

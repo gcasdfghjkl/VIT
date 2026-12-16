@@ -16,6 +16,8 @@ namespace LocalWatch
     class KillRow
     {
         public Battle Kill;
+        public string RegionTag {get;set;}
+        public string RegionTint {get;set;}
         public string Place {get;set;}
         public string Details {get;set;}
         public string Alliance {get;set;}
@@ -43,10 +45,32 @@ namespace LocalWatch
             new[]{"斐德","德克廉","黑渊"}
         };
         static readonly string[] KbGroupTitles={
-            "静寂谷 · 特布特 · 对舞之域",
-            "血脉 · 特纳 · 维纳尔",
-            "斐德 · 德克廉 · 黑渊"
+            "静寂谷 特布特 对舞之域",
+            "血脉 特纳 维纳尔",
+            "斐德 德克廉 黑渊"
         };
+        static string ShortRegionTag(string reg)
+        {
+            if(String.IsNullOrEmpty(reg))return "—";
+            if(reg=="静寂谷")return "静寂";
+            if(reg=="特布特")return "特布";
+            if(reg=="对舞之域")return "对舞";
+            if(reg=="血脉")return "血脉";
+            if(reg=="特纳")return "特纳";
+            if(reg=="维纳尔")return "维纳";
+            if(reg=="斐德")return "斐德";
+            if(reg=="德克廉")return "德克";
+            if(reg=="黑渊")return "黑渊";
+            return reg.Length>2?reg.Substring(0,2):reg;
+        }
+        static string RegionBadgeTint(string reg)
+        {
+            bool light=Themes.Current.Light;
+            if(reg=="静寂谷"||reg=="血脉"||reg=="德克廉")return light?"#0284C7":"#38BDF8";
+            if(reg=="特布特"||reg=="维纳尔"||reg=="斐德")return light?"#B45309":"#F59E0B";
+            if(reg=="对舞之域"||reg=="特纳"||reg=="黑渊")return light?"#7C3AED":"#C084FC";
+            return Themes.Current.Dim;
+        }
         const int OuterBurstThreshold=5;
         const int OuterRefreshSeconds=30;
         const int KillDotMinutes=2;
@@ -247,10 +271,10 @@ namespace LocalWatch
                     BorderBrush=UI.Ink("#3F3F46"),CaretBrush=Brushes.White,Padding=new Thickness(7,6,7,6),Margin=new Thickness(0,5,0,0)};
                 col.Children.Add(box);timings.Children.Add(col);return box;
             };
-            var poll=timing("日志检查 · 毫秒",config.PollMs);
-            var seconds=timing("气泡 · 秒",config.BubbleSeconds);
-            var riskTime=timing("普通警报 · 秒",config.RiskSeconds);
-            var watchTime=timing("隐投关注 · 秒",config.WatchSeconds);
+            var poll=timing("日志检查（毫秒）",config.PollMs);
+            var seconds=timing("气泡（秒）",config.BubbleSeconds);
+            var riskTime=timing("普通警报（秒）",config.RiskSeconds);
+            var watchTime=timing("隐投关注（秒）",config.WatchSeconds);
             panel.Children.Add(new TextBlock{Text="日志 250–3000 毫秒    气泡 10–600 秒    警报 15–900 秒    关注 30–3600 秒",
                 FontSize=12,Foreground=UI.Ink("#A1B6C6")});
             panel.Children.Add(new TextBlock{Text="按报点时间过期，clr 立即解除。单独的探针线索仅标记星系。",
@@ -317,6 +341,7 @@ namespace LocalWatch
             foreach(var s in messages)StampJump(s);
             foreach(var s in Chart.Intel.Bubbles)StampJump(s);
             foreach(var s in Chart.Intel.ActiveReports.Values)StampJump(s);
+            foreach(var s in Chart.Intel.EssAlerts.Values)StampJump(s);
             foreach(var s in Chart.Intel.MissingReports.Values)StampJump(s);
             foreach(var s in Chart.Intel.SafeConfirmed.Values)StampJump(s);
             RefreshMessages();
@@ -367,7 +392,7 @@ namespace LocalWatch
             if(!same)list.ItemsSource=rows;
             var empty=Get<TextBlock>("NoLog");
             empty.Visibility=rows.Length==0?Visibility.Visible:Visibility.Collapsed;
-            empty.Text=filter?"等待预警 · 点击「预警规则」选择频道":"等待频道日志 · 请选择 Chatlogs 文件夹";
+            empty.Text=filter?"等待预警 请点击「预警规则」选择频道":"等待频道日志 请选择 Chatlogs 文件夹";
         }
         void ToggleDropper(string name)
         {
@@ -390,7 +415,7 @@ namespace LocalWatch
             }
             config.MarkedDroppers=Chart.Marked.OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToList();
             board.Save();UpdateOverlay();Chart.InvalidateVisual();
-            Write("Hover",(next==PilotTag.None?"已取消 "+StarChart.TagName(tag)+" 标记 · ":"已标记为 "+StarChart.TagName(next)+" · ")+name);
+            Write("Hover",(next==PilotTag.None?"已取消 "+StarChart.TagName(tag)+" 标记 ":"已标记为 "+StarChart.TagName(next)+" ")+name);
         }
         void OpenWatches()
         {
@@ -402,7 +427,7 @@ namespace LocalWatch
             }
             if(Chart.PilotTags.Count>0){
                 if(menu.Items.Count>0)menu.Items.Add(new Separator());
-                var list=new MenuItem{Header="管理角色标记 · "+Chart.PilotTags.Count};
+                var list=new MenuItem{Header="管理角色标记 ("+Chart.PilotTags.Count+")"};
                 foreach(var pair in Chart.PilotTags.OrderBy(kv=>kv.Value).ThenBy(kv=>kv.Key,StringComparer.OrdinalIgnoreCase)){
                     string pilot=pair.Key;
                     PilotTag tag=pair.Value;
@@ -421,6 +446,7 @@ namespace LocalWatch
             var frame=IntelFrame.Build(reports,now,config.BubbleSeconds,config.TrackReports,config.RiskSeconds,config.WatchSeconds,Chart.Marked,Chart.PilotTags);
             foreach(var s in frame.Bubbles)StampJump(s);
             foreach(var s in frame.ActiveReports.Values)StampJump(s);
+            foreach(var s in frame.EssAlerts.Values)StampJump(s);
             foreach(var s in frame.MissingReports.Values)StampJump(s);
             foreach(var s in frame.SafeConfirmed.Values)StampJump(s);
             Chart.SetIntel(frame,config.BubbleSeconds);
@@ -444,7 +470,7 @@ namespace LocalWatch
             if(latestHork!=null){
                 string hKey=latestHork.BubbleKey;
                 string hTitle=String.IsNullOrEmpty(latestHork.SpecialTag)?"霍尔吉森特别活动":latestHork.SpecialTag;
-                string hDetail=hTitle+" · "+latestHork.ShortTime+" · "+latestHork.Text;
+                string hDetail=hTitle+" "+latestHork.ShortTime+" "+latestHork.Text;
                 if(dismissedHorkKey!=hKey){
                     var banner=Get<Border>("HorkBanner");
                     banner.Tag=hKey;
@@ -464,7 +490,7 @@ namespace LocalWatch
             var tracked=Chart.Intel.Watches;
             ApplyChecks(tracked);
             var b=Get<Button>("Watchlist");b.Visibility=tracked.Count==0&&Chart.PilotTags.Count==0?Visibility.Collapsed:Visibility.Visible;
-            b.Content="隐投关注 "+tracked.Count+" · 确认 "+tracked.Count(w=>w.Blops>0)+(Chart.PilotTags.Count>0?" · 标记 "+Chart.PilotTags.Count:"")+"  ▴";
+            b.Content="隐投关注 "+tracked.Count+" 确认 "+tracked.Count(w=>w.Blops>0)+(Chart.PilotTags.Count>0?" 标记 "+Chart.PilotTags.Count:"")+"  ▴";
             b.ToolTip=String.Join("\n",tracked.Take(8).Select(w=>w.Detail));
             if(verifyWatches && !checking && tracked.Any(w=>NeedsCheck(w.Name)))VerifyNext();
             if(!previous.SetEquals(Chart.Risk)){UpdateNearest();ShowRoute(pointer);}
@@ -478,14 +504,14 @@ namespace LocalWatch
                 var star=Map.Find(area.Locator.Value(area.Zone.Location));
                 if(star!=null){
                     var source=area.Locator.Source(area.Zone.Location);
-                    (source=="手填"?manual:options).Add(Tuple.Create(area.Label,star,source+" · "+area.Label));
+                    (source=="手填"?manual:options).Add(Tuple.Create(area.Label,star,source+" "+area.Label));
                 }
             }
             foreach(var entry in positions.Where(e=>e.At!=null && e.Time<=DateTime.UtcNow.AddMinutes(5)))
             {
                 var age=DateTime.UtcNow-entry.Time;
                 options.Add(Tuple.Create("log:"+entry.Pilot,entry.At,
-                    "上次进入 · "+entry.Pilot+" · "+(age.TotalDays>=1?(int)age.TotalDays+" 天前":Math.Max(0,(int)age.TotalMinutes)+" 分前")));
+                    entry.Pilot+" "+(age.TotalDays>=1?(int)age.TotalDays+"天前":Math.Max(0,(int)age.TotalMinutes)+"分前")));
             }
             options.AddRange(manual);
             int index=options.FindIndex(p=>p.Item1==origin);
@@ -494,8 +520,8 @@ namespace LocalWatch
             var opt=options.ElementAtOrDefault(index);
             origin=opt==null?"":opt.Item1;
             var focus=opt==null?null:opt.Item2;
-            homeLabel=opt==null?"等待 ESI、读屏或本地日志":opt.Item3;
-            Write("MyStar",focus==null?"位置未知":focus.Name+"   ·   "+focus.Sec+"   /   "+focus.Region);
+            homeLabel=opt==null?"等待读屏或本地日志":opt.Item3;
+            Write("MyStar",focus==null?"位置未知":focus.Name+" "+focus.Sec+" "+focus.Region);
             Write("Source",homeLabel);Get<TextBlock>("Source").ToolTip=homeLabel;
             Get<Button>("Origin").IsEnabled=options.Count>1;
             Get<Button>("Origin").ToolTip=String.Join("\n",options.Select(o=>o.Item3+"   "+o.Item2.Name));
@@ -520,7 +546,7 @@ namespace LocalWatch
         void Describe(Star s)
         {
             string jump=Chart.Home==null?"未定位":jumps.ContainsKey(s.Id)?jumps[s.Id]+" 跳":"无已知路线";
-            Write("Selected",s.Name+"  "+s.Sec+"  ·  "+(s==Chart.Home?"当前位置":jump));
+            Write("Selected",s.Name+" "+s.Sec+" "+(s==Chart.Home?"当前位置":jump));
         }
         internal void Select(Star s,bool focus,bool auto=false,bool forceRegion=false)
         {
@@ -532,12 +558,12 @@ namespace LocalWatch
             bool stays=!auto && !forceRegion && Chart.InProjection(s);
             if(stays && focus)Chart.ResetProjection();
             if(!stays && (focus || (changed && Chart.Regional) || Chart.Projecting))FitMap(s);
-            Write("SystemCount",Chart.InClusterView?KbGroupTitles[Chart.RegionCluster]+" · "+Chart.ActiveSlots.Count+" 星系":
-                Chart.Projecting?"跨星域 · "+(1+Chart.Reach.Count+Chart.EdgeCount)+" 星系":Map.Stars.Values.Count(n=>n.Region==region && n.Plotted)+" 个星系");
+            Write("SystemCount",Chart.InClusterView?KbGroupTitles[Chart.RegionCluster]+" "+Chart.ActiveSlots.Count+" 星系":
+                Chart.Projecting?"跨星域 "+(1+Chart.Reach.Count+Chart.EdgeCount)+" 星系":Map.Stars.Values.Count(n=>n.Region==region && n.Plotted)+" 个星系");
             ShowRoute(null);
             Describe(s);
             if(!s.Plotted)Write("Hover","此星系没有公开二维坐标");
-            else Write("Hover",Chart.InClusterView?KbGroupTitles[Chart.RegionCluster]+" · 联合星图分岛":Chart.Projecting?"以 4-HWWF 为中心分层 · 悬停查看三维距离":config.Dotlan && Chart.Regional && !Chart.Dotlan?"此星域缺少 DOTLAN 数据，已使用 2D":"滚轮缩放    拖动平移    点击星系查看");
+            else Write("Hover",Chart.InClusterView?KbGroupTitles[Chart.RegionCluster]+" 联合星图分岛":Chart.Projecting?"以 4-HWWF 为中心分层 悬停查看三维距离":config.Dotlan && Chart.Regional && !Chart.Dotlan?"此星域缺少 DOTLAN 数据，已使用 2D":"滚轮缩放    拖动平移    点击星系查看");
             Chart.InvalidateVisual();if(changed)PaintFeed(true);
         }
         int KbGroupOf(Battle b)
@@ -580,7 +606,7 @@ namespace LocalWatch
                 bool active=i==kbTab;
                 btn.Background=UI.Ink(active?Themes.Current.Active:"Transparent");
                 btn.Foreground=UI.Ink(active?Themes.Current.Text:Themes.Current.Dim);
-                btn.ToolTip=KbGroupTitles[i]+(i==0?"（始终实时刷新）":active?"（当前选中 · 实时刷新）":"（后台慢速刷新 30s · 仅大量 KM 提示音）");
+                btn.ToolTip=KbGroupTitles[i]+(i==0?"（始终实时刷新）":active?"（当前选中 实时刷新）":"（后台慢速刷新 30s 仅大量 KM 提示音）");
             }
             var nVis=kbUnread[1]?Visibility.Visible:Visibility.Collapsed;
             var wVis=kbUnread[2]?Visibility.Visible:Visibility.Collapsed;
@@ -602,8 +628,8 @@ namespace LocalWatch
             var now=DateTime.UtcNow;
             if(battle.SystemId==ChannelIntel.HorkkisenId && !battle.Npc && battle.Time>=now.AddMinutes(-5)){
                 string hKey="kb/"+battle.Id;
-                string hTitle="霍尔吉森 · zKB 战报活动";
-                string hDetail="霍尔吉森出现击毁 · "+battle.Ship+" ("+battle.Attackers+" 攻击者 · "+DisplayTime.Clock(battle.Time)+")";
+                string hTitle="霍尔吉森 zKB 战报活动";
+                string hDetail="霍尔吉森出现击毁 "+battle.Ship+" ("+battle.Attackers+" 攻击者 "+DisplayTime.Clock(battle.Time)+")";
                 if(dismissedHorkKey!=hKey){
                     var banner=Get<Border>("HorkBanner");
                     banner.Tag=hKey;
@@ -707,7 +733,7 @@ namespace LocalWatch
                 if(!ships.TryGetValue(k.ShipId,out type))type=Ships.Translate(k.Ship??"Type "+k.ShipId);
                 if(!ships.TryGetValue(k.AllianceId,out alliance))alliance=k.Alliance??(k.AllianceId>0?"…":"—");
                 if(k.Time<=now && k.Time>now.AddSeconds(-config.BubbleSeconds) && !losses.Any(x=>x.At==s)){
-                    var sig=new Signal{At=s,Time=k.Time,KillKey="kb/"+k.Id,Kind="击毁",Hull=type,Summary=type+" · "+alliance,Text=type};
+                    var sig=new Signal{At=s,Time=k.Time,KillKey="kb/"+k.Id,Kind="击毁",Hull=type,Summary=type+" "+alliance,Text=type};
                     StampJump(sig);
                     losses.Add(sig);
                 }
@@ -722,14 +748,14 @@ namespace LocalWatch
                 string type,alliance;
                 if(!ships.TryGetValue(k.ShipId,out type))type=Ships.Translate(k.Ship??"Type "+k.ShipId);
                 if(!ships.TryGetValue(k.AllianceId,out alliance))alliance=k.Alliance??(k.AllianceId>0?"…":"—");
-                list.Add(new KillRow{Kill=k,Place=s.Name,Type=type,Alliance=alliance,
-                    Details=s.Name+" ("+s.Region+") · "+alliance+" · "+type+"   "+Ships.Description(k.ShipId)+"\n"+DisplayTime.Both(k.Time)+" · "+k.Amount+" ISK · "+k.Attackers+" 攻击者"+(dist<0?"":" · "+dist+" 跳")+(k.Npc?" · NPC":"")});
+                list.Add(new KillRow{Kill=k,RegionTag=ShortRegionTag(s.Region),RegionTint=RegionBadgeTint(s.Region),Place=s.Name,Type=type,Alliance=alliance,
+                    Details=s.Name+" ("+s.Region+") "+alliance+" "+type+"   "+Ships.Description(k.ShipId)+"\n"+DisplayTime.Both(k.Time)+" "+k.Amount+" ISK "+k.Attackers+" 攻击者"+(dist<0?"":" "+dist+" 跳")+(k.Npc?" NPC":"")});
                 if(list.Count>=200)break;
             }
             var box=Get<ListBox>("Battles");
             if(force || !box.IsMouseOver || list.Count==0){box.SelectedIndex=-1;box.ItemsSource=list;}
             Write("Count",list.Count+" 条");
-            Write("FeedRegion",KbGroupTitles[kbTab]+(kbTab==0?" · 实时":" · 实时（另页慢刷）"));
+            Write("FeedRegion",KbGroupTitles[kbTab]+(kbTab==0?" 实时":" 实时（另页慢刷）"));
             var empty=Get<TextBlock>("NoKills");
             empty.Visibility=list.Count==0?Visibility.Visible:Visibility.Collapsed;
             empty.Text=KbGroupTitles[kbTab]+" 暂无战报";

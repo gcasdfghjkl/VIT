@@ -572,8 +572,8 @@ namespace LocalWatch
                 foreach(var s in Screen.AllScreens)
                 {
                     Point p=PointToClient(s.Bounds.Location);
-                    string guide=ChatArea?"框选 EVE 情报频道的聊天记录，松开即保存   ·   Esc 取消":multiple?"连续拖框选择名单   ·   点 × 删除选框   ·   回车完成   ·   右键撤销   ·   Esc 取消":
-                        "拖动重新框选一个区域，松开后校准   ·   Esc 取消";
+                    string guide=ChatArea?"框选 EVE 情报频道的聊天记录，松开即保存  Esc 取消":multiple?"连续拖框选择名单  点 × 删除选框  回车完成  右键撤销  Esc 取消":
+                        "拖动重新框选一个区域，松开后校准  Esc 取消";
                     g.DrawString(guide,font,Brushes.White,p.X+26,p.Y+24);
                     g.DrawString(error!=""?error:ChatArea?"保留完整消息和时间，避开频道标签、输入框及成员列表。仅增强匹配的文件日志。":"框入顶部小人头人数、色标和名字，每个框限一块屏幕。",font,
                         error!=""?Brushes.Orange:Brushes.Aquamarine,p.X+26,p.Y+55);

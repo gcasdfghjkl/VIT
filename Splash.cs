@@ -203,7 +203,7 @@ namespace LocalWatch
             // Top telemetry capsule
             d.DrawRoundedRectangle(Ink("#11141C"),new Pen(Ink("#272D3B"),1),new Rect(100,40,152,20),4,4);
             d.DrawEllipse(Ink("#38BDF8"),null,new Point(111,50),2.7,2.7);
-            Tracked(d,"TRANQUILITY · TQ",120,44,122,10.5,"#CBD5E1");
+            Tracked(d,"TRANQUILITY TQ",120,44,122,10.5,"#CBD5E1");
             Tracked(d,"STEALTH VECTOR INTEL",101,65,168,9.5,"#71717A");
 
             // Hero geometric wordmark & subtitle
@@ -376,8 +376,8 @@ namespace LocalWatch
             d.PushTransform(new TranslateTransform(0,8*(1-reveal)));
             d.DrawDrawing(identity);
             DrawStage(d,240,"[01]","LOCAL MONITOR & OCR ENGINE",phase>=0.05 && phase<0.38,phase>=0.38 || complete);
-            DrawStage(d,264,"[02]","NEW EDEN SDE · 8,490 SYSTEMS",phase>=0.38 && phase<0.78,phase>=0.78 || complete);
-            DrawStage(d,288,"[03]","4-HWWF UMBRELLA · 8.0 LY SHELL",phase>=0.78 && !complete,complete || phase>=0.98);
+            DrawStage(d,264,"[02]","NEW EDEN SDE  8,490 SYSTEMS",phase>=0.38 && phase<0.78,phase>=0.78 || complete);
+            DrawStage(d,288,"[03]","4-HWWF UMBRELLA  8.0 LY SHELL",phase>=0.78 && !complete,complete || phase>=0.98);
             d.Pop();
             d.Pop();
 
@@ -399,7 +399,7 @@ namespace LocalWatch
             string pct=((int)Math.Round(effective*100)).ToString()+"%";
             Text(d,pct,"Consolas",12.5,"#7DD3FC",556,367,FontWeights.Bold);
             d.DrawLine(new Pen(Ink("#272D3B"),1),new Point(598,367),new Point(598,383));
-            Tracked(d,"2.4.3-BETA.2",610,368,108,10.5,"#94A3B8");
+            Tracked(d,"V 2.4.4",616,368,94,11,"#94A3B8");
 
             d.Pop();
 
