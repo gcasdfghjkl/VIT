@@ -999,21 +999,30 @@ namespace LocalWatch
                 Render(board.Main,"theme-graphite");
                 Check(Settings.Parse(codec.Serialize(settings)).Theme=="graphite","theme preference persists");
                 board.ApplyTheme("carbon",false);
-                // Mass-entry spike detection (>10 pilots) & excluded systems list (default 4-HWWF).
-                Check(settings.SpikeAlert && settings.SpikeThreshold==10 && settings.ExcludedSystems.Contains("4-HWWF"),"spike alert and 4-HWWF default exclusion");
+                // Mass-entry spike detection (>10 normal, >20 excluded) & excluded systems list (default 4-HWWF skips scanned whites).
+                Check(settings.SpikeAlert && settings.SpikeThreshold==10 && settings.ExcludedSpikeThreshold==20 && settings.ExcludedSystems.Contains("4-HWWF"),"spike alert and 4-HWWF default exclusion");
                 var oldJson=Settings.Parse("{\"Version\":3}");
-                Check(oldJson.ExcludedSystems.Contains("4-HWWF") && oldJson.SpikeThreshold==10,"legacy settings get default 4-HWWF exclusion");
+                Check(oldJson.ExcludedSystems.Contains("4-HWWF") && oldJson.SpikeThreshold==10 && oldJson.ExcludedSpikeThreshold==20,"legacy settings get default 4-HWWF exclusion and >20 spike threshold");
                 var spikesBefore=board.SpikeCuesPlayed;
-                Check(board.CheckGroupSpikes("4-HWWF",10,50000)==0 && board.CheckGroupSpikes("4-HWWF",28,51000)==0 && board.SpikeCuesPlayed==spikesBefore,"excluded 4-HWWF suppresses mass-entry spike");
-                Check(board.CheckGroupSpikes("T-ZWA1",10,50000)==0,"initial baseline does not fire spike");
-                Check(board.CheckGroupSpikes("T-ZWA1",20,51000)==0,"+10 does not exceed threshold 10");
-                Check(board.CheckGroupSpikes("T-ZWA1",21,52000)==11 && board.SpikeCuesPlayed==spikesBefore+1,"+11 triggers immediate mass-entry alert");
-                Check(board.CheckGroupSpikes("T-ZWA1",21,53000)==0,"baseline resets after spike alert");
+                Check(board.CheckGroupSpikes("4-HWWF",10,50000)==0 && board.CheckGroupSpikes("4-HWWF",30,51000)==0 && board.SpikeCuesPlayed==spikesBefore,"excluded 4-HWWF suppresses <=20 jump");
+                Check(board.CheckGroupSpikes("4-HWWF",31,52000)==21 && board.SpikeCuesPlayed==spikesBefore+1 && board.Main.Get<TextBlock>("Feedback").Text.Contains("人数大量增长，请注意观察。"),"excluded 4-HWWF reports >20 jump with required notice");
+                Check(board.CheckGroupSpikes("T-ZWA1",10,60000)==0,"initial baseline does not fire spike");
+                Check(board.CheckGroupSpikes("T-ZWA1",20,61000)==0,"+10 does not exceed threshold 10");
+                Check(board.CheckGroupSpikes("T-ZWA1",21,62000)==11 && board.SpikeCuesPlayed==spikesBefore+2,"+11 triggers immediate mass-entry alert");
+                Check(board.CheckGroupSpikes("T-ZWA1",21,63000)==0,"baseline resets after spike alert");
                 Check(board.AddExcludedSystem("吉他")=="" && board.IsExcludedSystem("Jita"),"Chinese system name resolves into excluded list");
-                Check(board.CheckGroupSpikes("Jita",5,60000)==0 && board.CheckGroupSpikes("Jita",30,61000)==0,"newly excluded Jita suppresses spike");
+                Check(board.CheckGroupSpikes("Jita",5,70000)==0 && board.CheckGroupSpikes("Jita",25,71000)==0,"newly excluded Jita suppresses <=20 jump");
+                Check(board.CheckGroupSpikes("Jita",26,72000)==21 && board.SpikeCuesPlayed==spikesBefore+3,"newly excluded Jita fires >20 jump");
+                // Verify excluded system suppresses scanned whites in Poll() while keeping red/orange.
+                using(var proto=Sample(1)){
+                    var exBoard=new Dashboard(new Settings(),false);
+                    var exZone=exBoard.Commit(null,new Zone{Device="one",Width=proto.Width,Height=proto.Height,NameStart=18,Location=new Place{Manual="4-HWWF"}});
+                    exBoard.Poll(z=>Sample(1));exBoard.Poll(z=>Sample(1));
+                    Check(exZone.Alarm.Confirmed==2,"excluded 4-HWWF skips scanned whites (only 2 red/orange counted out of 4 non-friendly)");
+                }
                 Check(board.RemoveExcludedSystem("Jita") && !board.IsExcludedSystem("Jita"),"remove excluded system");
                 var persistedEx=Settings.Parse(codec.Serialize(settings));
-                Check(persistedEx.ExcludedSystems.Single()=="4-HWWF" && persistedEx.SpikeThreshold==10,"excluded systems persist");
+                Check(persistedEx.ExcludedSystems.Single()=="4-HWWF" && persistedEx.SpikeThreshold==10 && persistedEx.ExcludedSpikeThreshold==20,"excluded systems persist");
                 board.Main.Get<Button>("SoundLess").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(settings.SoundJumps==5,"range control applies to settings");
                 board.Main.Get<Button>("DefaultRange").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

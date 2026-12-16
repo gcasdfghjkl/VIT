@@ -194,10 +194,11 @@ namespace LocalWatch
         internal int CheckGroupSpikes(string key,int population,long? nowMs=null)
         {
             if(!config.SpikeAlert)return 0;
-            if(IsExcludedSystem(key)){Spikes.Reset(key);return 0;}
+            bool excluded=IsExcludedSystem(key);
+            int limit=excluded?config.ExcludedSpikeThreshold:config.SpikeThreshold;
             long now=nowMs??watch.ElapsedMilliseconds;
-            int delta=Spikes.Check(key,population,now,config.SpikeThreshold);
-            if(delta>0)NotifyMassEntry(key,delta,population,now);
+            int delta=Spikes.Check(key,population,now,limit);
+            if(delta>0)NotifyMassEntry(key,delta,population,excluded,now);
             return delta;
         }
         internal void RefreshReport()

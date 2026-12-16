@@ -22,9 +22,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.4.1.4")]
-[assembly: AssemblyFileVersion("2.4.1.4")]
-[assembly: AssemblyInformationalVersion("2.4.1-beta.4")]
+[assembly: AssemblyVersion("2.4.1.5")]
+[assembly: AssemblyFileVersion("2.4.1.5")]
+[assembly: AssemblyInformationalVersion("2.4.1-beta.5")]
 
 namespace LocalWatch
 {
@@ -652,7 +652,7 @@ namespace LocalWatch
             Main.Get<TextBox>("SpikeLimit").Text=config.SpikeThreshold.ToString();
             Main.Get<Button>("ManageExcluded").Content="不预警星系 ("+config.ExcludedSystems.Count+")";
             var preview=Main.Get<TextBlock>("ExcludedPreview");
-            preview.Text=config.ExcludedSystems.Count==0?"无排除星系":"排除："+String.Join("、",config.ExcludedSystems)+(config.ExcludedMuteAll?" · 含普通预警":"");
+            preview.Text=config.ExcludedSystems.Count==0?"无不预警星系":"不报白(>"+config.ExcludedSpikeThreshold+"人报)："+String.Join("、",config.ExcludedSystems)+(config.ExcludedMuteAll?" · 全静音":"");
             preview.ToolTip=preview.Text;
         }
         internal string AddExcludedSystem(string raw)
@@ -676,7 +676,7 @@ namespace LocalWatch
         }
         void OpenExcludedSystemsDialog()
         {
-            var win=new Window{Title="不预警星系列表",Width=460,Height=470,Owner=Main.IsVisible?Main:null,
+            var win=new Window{Title="不预警星系列表",Width=470,Height=505,Owner=Main.IsVisible?Main:null,
                 WindowStartupLocation=WindowStartupLocation.CenterOwner,ResizeMode=ResizeMode.NoResize,
                 Resources=Main.Resources,Icon=Brand.Mark,Background=UI.Ink(Themes.Current.Canvas),
                 Foreground=UI.Ink(Themes.Current.Text),FontFamily=Main.FontFamily};
@@ -688,13 +688,22 @@ namespace LocalWatch
             DockPanel.SetDock(done,Dock.Right);
             footer.Children.Add(done);footer.Children.Add(reset);
             root.Children.Add(footer);
-            var muteAll=new CheckBox{Content="同时静音列表中星系的普通本地与频道预警",IsChecked=config.ExcludedMuteAll,Margin=new Thickness(0,10,0,0),FontSize=13};
-            DockPanel.SetDock(muteAll,Dock.Bottom);
-            root.Children.Add(muteAll);
+            var bottomOpts=new StackPanel{Margin=new Thickness(0,10,0,0)};
+            DockPanel.SetDock(bottomOpts,Dock.Bottom);
+            var exSpikeRow=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,8)};
+            exSpikeRow.Children.Add(new TextBlock{Text="不预警星系突然增长超过",FontSize=12.5,Foreground=UI.Ink(Themes.Current.Sub),VerticalAlignment=VerticalAlignment.Center});
+            var exSpikeBox=new TextBox{Text=config.ExcludedSpikeThreshold.ToString(),Width=46,Height=26,Margin=new Thickness(6,0,6,0),
+                VerticalContentAlignment=VerticalAlignment.Center,TextAlignment=TextAlignment.Center,FontFamily=new System.Windows.Media.FontFamily("Consolas"),MaxLength=3};
+            exSpikeRow.Children.Add(exSpikeBox);
+            exSpikeRow.Children.Add(new TextBlock{Text="人时仍报告「人数大量增长，请注意观察。」",FontSize=12.5,Foreground=UI.Ink(Themes.Current.Sub),VerticalAlignment=VerticalAlignment.Center});
+            bottomOpts.Children.Add(exSpikeRow);
+            var muteAll=new CheckBox{Content="同时静音列表中星系的红橙与频道预警（默认仅不报白名）",IsChecked=config.ExcludedMuteAll,FontSize=12.5};
+            bottomOpts.Children.Add(muteAll);
+            root.Children.Add(bottomOpts);
             var top=new StackPanel{Margin=new Thickness(0,0,0,10)};
             DockPanel.SetDock(top,Dock.Top);
             top.Children.Add(new TextBlock{Text="不预警星系管理",FontSize=17,FontWeight=FontWeights.Bold});
-            top.Children.Add(new TextBlock{Text="普通监测星系短时进人超过 "+config.SpikeThreshold+" 人将立刻预警；以下星系默认不触发大量进人预警。",
+            top.Children.Add(new TextBlock{Text="列表中的星系（默认 4-HWWF）不预警本地扫描到的白名；但短时增长超过下方阈值（默认 20 人）仍会立刻报告「人数大量增长，请注意观察。」",
                 Foreground=UI.Ink(Themes.Current.Dim),FontSize=12.5,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,10)});
             var addBar=new DockPanel();
             var addBtn=new Button{Content="添加星系",Width=88,Height=30,Margin=new Thickness(8,0,0,0)};
@@ -741,9 +750,18 @@ namespace LocalWatch
             };
             addBtn.Click+=delegate{doAdd();};
             inputBox.KeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Enter){e.Handled=true;doAdd();}};
+            Action applyExSpike=()=>{
+                int v;
+                if(Int32.TryParse(exSpikeBox.Text.Trim(),out v) && v>=5 && v<=500){
+                    config.ExcludedSpikeThreshold=v;DisplaySpikeSettings();Save();
+                }else exSpikeBox.Text=config.ExcludedSpikeThreshold.ToString();
+            };
+            exSpikeBox.LostKeyboardFocus+=delegate{applyExSpike();};
+            exSpikeBox.KeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Enter){e.Handled=true;applyExSpike();}};
             muteAll.Click+=delegate{config.ExcludedMuteAll=muteAll.IsChecked==true;DisplaySpikeSettings();Save();};
             reset.Click+=delegate{
                 config.ExcludedSystems=new List<string>{"4-HWWF"};
+                config.ExcludedSpikeThreshold=20;exSpikeBox.Text="20";
                 config.ExcludedMuteAll=false;muteAll.IsChecked=false;
                 errText.Text="";DisplaySpikeSettings();Save();rebuild();
             };
@@ -922,12 +940,13 @@ namespace LocalWatch
         }
         void ShowReading(RegionView area,Bitmap bmp,Reading reading,bool live)
         {
+            bool redOnly=config.RedOnly || IsExcludedSystem(GroupKey(area));
             if(!live || Main.WindowState!=WindowState.Minimized)
             {
-                Reader.Annotate(bmp,reading,area.Zone,config.RedOnly);
+                Reader.Annotate(bmp,reading,area.Zone,redOnly);
                 area.Card.Get<Image>("Shot").Source=UI.Source(bmp,true);
             }
-            int n=reading.Count(config.RedOnly);
+            int n=reading.Count(redOnly);
             var own=reading.Rows.Where(r=>r.Kind==Relation.Self).ToArray();
             string self=own.Length==0?"":own.Length==1?"  本人 "+(names.Name(own[0].Signature)??""):"  无图标 "+own.Length;
             var info=reading.Rows.Count==0?"未识别，请校准":(live?"":"预览 ")+(reading.Population.HasValue?"本地 "+reading.Population+"  ":"")+"可见 "+reading.Rows.Count+"  预警 "+n+self;
@@ -977,10 +996,11 @@ namespace LocalWatch
                         ShowReading(area,bmp,read,true);
                         if(area.Failed)Log(area.Label+"恢复识别。",false);
                         area.Failed=false;
-                        int n=read.Count(config.RedOnly);
+                        bool redOnly=config.RedOnly || IsExcludedSystem(GroupKey(area));
+                        int n=read.Count(redOnly);
                         area.Delay.Tick(n,watch.ElapsedMilliseconds);
                         int was=area.Alarm.Confirmed;
-                        if(area.Alarm.Tick(n,read.Level(config.RedOnly),watch.ElapsedMilliseconds,config.Repeat))
+                        if(area.Alarm.Tick(n,read.Level(redOnly),watch.ElapsedMilliseconds,config.Repeat))
                         {
                             Log(area.Label+"  ·  "+read.Description()+(muted?"  ·  静音":""),true);
                         }

@@ -54,7 +54,7 @@ namespace LocalWatch
         public Dictionary<string,string> PilotTags=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         public string Theme="carbon";
         public bool SpikeAlert=true,ExcludedMuteAll;
-        public int SpikeThreshold=10;
+        public int SpikeThreshold=10,ExcludedSpikeThreshold=20;
         public List<string> ExcludedSystems=new List<string>{"4-HWWF"};
         public string ChannelKeys=null;
         public string EffectiveChannels(){return ChannelKeys??(String.IsNullOrWhiteSpace(IntelChannel)?"wc.Vale":IntelChannel);}
@@ -111,6 +111,7 @@ namespace LocalWatch
             s.MarkedDroppers=s.PilotTags.Where(kv=>String.Equals(kv.Value,"Dropper",StringComparison.OrdinalIgnoreCase)).Select(kv=>kv.Key).OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToList();
             s.Theme=Themes.Find(s.Theme).Id;
             s.SpikeThreshold=Math.Max(3,Math.Min(200,s.SpikeThreshold<=0?10:s.SpikeThreshold));
+            s.ExcludedSpikeThreshold=Math.Max(5,Math.Min(500,s.ExcludedSpikeThreshold<=0?20:s.ExcludedSpikeThreshold));
             if(!fields.ContainsKey("ExcludedSystems"))s.ExcludedSystems=new List<string>{"4-HWWF"};
             else s.ExcludedSystems=(s.ExcludedSystems??new List<string>()).Where(n=>!String.IsNullOrWhiteSpace(n)&&n.Length<=40)
                 .Select(n=>n.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();

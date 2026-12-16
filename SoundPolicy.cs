@@ -157,7 +157,7 @@ namespace LocalWatch
             }
             return false;
         }
-        internal bool NotifyMassEntry(string systemName,int delta,int totalPop,long? nowMs=null)
+        internal bool NotifyMassEntry(string systemName,int delta,int totalPop,bool excludedSystem=false,long? nowMs=null)
         {
             long now=nowMs??watch.ElapsedMilliseconds;
             if(!soundPolicy.CanPlayCue(Cue.MassEntry,now))return false;
@@ -166,9 +166,12 @@ namespace LocalWatch
             }else if(muted)return false;
             soundPolicy.RecordCue(Cue.MassEntry,3,now);
             SpikeCuesPlayed++;
+            string notice="人数大量增长，请注意观察。";
             var site=new SoundSite(systemName,0){LocalCount=totalPop,Count=totalPop};
-            RecordSound(3,0,true,"大量进人 +"+delta,site);
-            Log("大量进人预警 · "+systemName+" 短时增加 +"+delta+" 人（当前 "+totalPop+" 人）",true);
+            RecordSound(3,0,true,excludedSystem?"人数大量增长":"大量进人 +"+delta,site);
+            if(History.Count>0)History[0].Note=systemName+" · "+notice+"（短时 +"+delta+" 人，当前 "+totalPop+" 人）";
+            Feedback(notice+" · "+systemName+" (+"+delta+")");
+            Log((excludedSystem?"[不预警星系] ":"")+systemName+" · "+notice+"（短时 +"+delta+" 人，当前 "+totalPop+" 人）",true);
             return true;
         }
         internal bool NotifyAllClear(string systemName,int hops,long? nowMs=null)
