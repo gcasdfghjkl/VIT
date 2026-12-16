@@ -32,7 +32,7 @@ namespace LocalWatch
         public string Kind {get;set;}
         public string ShortTime {get{return DisplayTime.Convert(Time).ToString("HH:mm");}}
         public string Clock {get{var t=DisplayTime.Convert(Time);return t.ToString(t.Date==DisplayTime.Convert(DateTime.UtcNow).Date?"HH:mm:ss":"MM/dd HH:mm");}}
-        public string Place {get{return At==null?"—":At.Name+(Inferred?"*":"");}}
+        public string Place {get{return At==null?"—":At.DisplayName+(Inferred?"*":"");}}
         public string Detail {get{return Pilot+"  "+Text;}}
         public string Tint {get{bool l=Themes.Current.Light;return EssTheft?(l?"#B45309":"#F59E0B"):SpecialWatch && Kind=="危险"?(l?"#A21CAF":"#FF6BF5"):Kind=="危险" && Crowd?(l?"#9F1239":"#FF697F"):Kind=="危险" && HighValue?(l?"#92400E":"#FFDA67"):WatchReason!="" && Kind=="危险"?(l?"#A21CAF":"#F098E8"):Kind=="危险" && IsShuttle?(l?"#475569":"#94A3B8"):Kind=="去向不明"?(l?"#A16207":"#EAB308"):Kind=="移动"?(l?"#047857":"#6BE8C5"):Kind=="危险"?(l?"#C2410C":"#FF9178"):Kind=="安全"?(l?"#047857":"#6AE6C5"):(l?"#334155":"#ABBED7");}}
         public Signal Clone()

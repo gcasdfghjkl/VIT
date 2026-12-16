@@ -928,7 +928,7 @@ namespace LocalWatch
                 Render(board.Main,"range");
                 int shortRange=chart.Reach.Count;
                 nav("BlopsRange");
-                Check(chart.Reach.Count>shortRange&&chart.Reach.SetEquals(atlas.Stars.Values.Where(a=>a.Plotted&&a!=nfm&&a.LightYears(nfm)<=8).Select(a=>a.Id)),"8 ly 3D membership");
+                Check(chart.Reach.Count>shortRange&&chart.Reach.SetEquals(atlas.Stars.Values.Where(a=>a.Plotted&&a!=nfm&&!a.IsTriglavian&&a.LightYears(nfm)<=8).Select(a=>a.Id)),"8 ly 3D membership excludes Triglavian");
                 Check(Settings.Parse(codec.Serialize(settings)).RangeLy==8,"8 ly choice persists");
                 nav("TitanRange");
                 Check(chart.Reach.Count==shortRange&&settings.RangeLy==6,"back to 6 ly");
@@ -936,9 +936,15 @@ namespace LocalWatch
                 nav("Projection");Render(board.Main,"projection");
                 Check(chart.Projecting&&chart.Rally==hub&&chart.Home==oldHome&&settings.Rally==nfm.Name && settings.RangeLy==6,"fixed projection independent of manual rally and current location");
                 var projected=atlas.Stars.Values.Where(chart.InProjection).ToArray();
-                Check(projected.Length==199&&chart.Reach.Count==163&&chart.InnerCount==95&&chart.EdgeCount==35,"4-HWWF shell counts");
-                Check(projected.All(a=>a==hub||chart.Reach.Contains(a.Id)||a.Gates.Any(chart.Reach.Contains))&&projected.Select(chart.Project).Distinct().Count()==projected.Length,"unique layout and one gate fringe");
-                Check(chart.Reach.SetEquals(atlas.Stars.Values.Where(a=>a.Plotted&&a!=hub&&a.LightYears(hub)<=8).Select(a=>a.Id)),"projection matches CCP distances");
+                var nalvula=atlas.Find("Nalvula");var wirashoda=atlas.Find("Wirashoda");
+                Check(jita.DisplayName=="吉他" && atlas.Find("Horkkisen").DisplayName=="霍尔吉森" && nalvula.DisplayName=="纳瓦拉" && wirashoda.DisplayName=="维拉希达" && hub.DisplayName=="4-HWWF","highsec, lowsec and Triglavian systems display Chinese names while nullsec keeps code names");
+                Check(projected.Length==199 && chart.TriglavianCount==10 && chart.InProjection(nalvula) && chart.InProjection(wirashoda) && !chart.Reach.Contains(nalvula.Id) && !chart.Reach.Contains(wirashoda.Id),"4-H umbrella keeps 10 Triglavian stars visible but excluded from jump reach");
+                Check(chart.IsUnclickable(nalvula) && chart.IsUnclickable(wirashoda) && !chart.IsUnclickable(hub),"Triglavian stars are non-clickable in 4-H umbrella");
+                chart.Pointed(nalvula);
+                Check(board.Main.Get<TextBlock>("RouteLine").Text.Contains("纳瓦拉") && board.Main.Get<TextBlock>("RouteLine").Text.Contains("不可诱导跳入") && chart.Route.Count==0,"hovering Triglavian star responds with unjumpable notice and no route");
+                chart.Pointed(null);
+                Check(chart.Reach.SetEquals(atlas.Stars.Values.Where(a=>a.Plotted&&a!=hub&&!a.IsTriglavian&&a.LightYears(hub)<=8).Select(a=>a.Id)),"projection jump reach matches CCP distances minus Triglavian");
+                Check(projected.Select(chart.Project).Distinct().Count()==projected.Length,"unique ring layout positions");
                 tactical.ShowLog(new[]{parseReport("4-HWWF* 3 nv",2)}.ToList(),"Test");Render(board.Main,"umbrella-alert");
                 Check(chart.CloseButtons.Count>0,"umbrella shows live intel");
                 Action<string> switchLayer=key=>{

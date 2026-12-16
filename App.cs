@@ -22,9 +22,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.4.9.0")]
-[assembly: AssemblyFileVersion("2.4.9.0")]
-[assembly: AssemblyInformationalVersion("2.4.9")]
+[assembly: AssemblyVersion("2.4.10.0")]
+[assembly: AssemblyFileVersion("2.4.10.0")]
+[assembly: AssemblyInformationalVersion("2.4.10")]
 
 namespace LocalWatch
 {

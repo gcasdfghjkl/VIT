@@ -16,12 +16,17 @@ namespace LocalWatch
     class Star
     {
         public int Id;
-        public string Name,Region,Faction,Tint;
+        public string Name,Zh,Region,Faction,Tint;
         public int FactionId;
         public double X,Y,Security;
         public double SpaceX,SpaceY,SpaceZ;
         public double DotX,DotY;
         public bool HasDot;
+        public bool IsTriglavian {get{return FactionId==500026 || Region=="波赫文" || Region=="Pochven";}}
+        public bool IsHighSec {get{return Security>=0.45 && !IsTriglavian;}}
+        public bool IsLowSec {get{return Security>0.0 && Security<0.45 && !IsTriglavian;}}
+        public string DisplayName {get{return ((Security>0 || IsTriglavian) && !String.IsNullOrEmpty(Zh))?Zh:Name;}}
+        public string DualName {get{return DisplayName==Name?Name:DisplayName+" ("+Name+")";}}
         public double LightYears(Star other)
         {
             double dx=SpaceX-other.SpaceX,dy=SpaceY-other.SpaceY,dz=SpaceZ-other.SpaceZ;
@@ -43,7 +48,7 @@ namespace LocalWatch
                 while((line=f.ReadLine())!=null)
                 {
                     string[] p=line.Split('\t');
-                    var star=new Star{Id=int.Parse(p[0]),Name=p[1],Region=p[3],Plotted=p[4]!="" && p[5]!="",
+                    var star=new Star{Id=int.Parse(p[0]),Name=p[1],Zh=p[2],Region=p[3],Plotted=p[4]!="" && p[5]!="",
                         Security=int.Parse(p[6])/1000.0,Gates=p[7].Split(new[]{','},StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray()};
                     if(star.Plotted){star.X=int.Parse(p[4])/10000.0;star.Y=-int.Parse(p[5])/10000.0;}
                     star.SpaceX=long.Parse(p[8]);star.SpaceY=long.Parse(p[9]);star.SpaceZ=long.Parse(p[10]);
@@ -72,7 +77,7 @@ namespace LocalWatch
                 {500009,"#8FC8CD"},{500010,"#C7AC82"},{500011,"#D58F68"},{500012,"#EB7485"},
                 {500013,"#99D3EB"},{500014,"#D6CB6D"},{500015,"#BB9673"},{500016,"#EBD8DA"},
                 {500017,"#9EA1DE"},{500018,"#7DADD6"},{500019,"#88BE80"},{500020,"#8ACBAA"},
-                {500026,"#DB706C"},{500027,"#649DEC"},{500029,"#B4A2CD"}};
+                {500026,"#EF233C"},{500027,"#649DEC"},{500029,"#B4A2CD"}};
             // Give neighbouring null-sec regions contrasting hues, independent of map projection.
             string[] colors={"#79B0F2","#A799F6","#66C8C4","#C6AAD6","#A1C982","#67C9EF","#D099B6","#83A3C0","#9FD7AA","#CFAC93","#B3C9ED","#94D5D9"};
             var painted=new Dictionary<string,string>();

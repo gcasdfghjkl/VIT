@@ -159,7 +159,7 @@ namespace LocalWatch
             Get<Button>("KbTabWest").Click+=delegate{SelectKbTab(2);};
             Get<Button>("Region").Click+=delegate{
                 var menu=new ContextMenu{PlacementTarget=Get<Button>("Region"),Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,
-                    Background=UI.Ink("#18181C"),BorderBrush=UI.Ink("#3F3F46"),Foreground=UI.Ink("#DDE8F5"),MaxHeight=575};
+                    Background=UI.Ink(Themes.Current.Raised),BorderBrush=UI.Ink(Themes.Current.Line),Foreground=UI.Ink(Themes.Current.Text),MaxHeight=575};
                 foreach(var group in Map.Stars.Values.Where(a=>a.Plotted).GroupBy(a=>a.Region).OrderBy(a=>a.Key)){
                     var first=group.First();
                     var item=new MenuItem{Header=group.Key,IsChecked=group.Key==region,Padding=new Thickness(6,4,6,4)};
@@ -521,10 +521,10 @@ namespace LocalWatch
             origin=opt==null?"":opt.Item1;
             var focus=opt==null?null:opt.Item2;
             homeLabel=opt==null?"等待读屏或本地日志":opt.Item3;
-            Write("MyStar",focus==null?"位置未知":focus.Name+" "+focus.Sec+" "+focus.Region);
+            Write("MyStar",focus==null?"位置未知":focus.DisplayName+" "+focus.Sec+" "+focus.Region);
             Write("Source",homeLabel);Get<TextBlock>("Source").ToolTip=homeLabel;
             Get<Button>("Origin").IsEnabled=options.Count>1;
-            Get<Button>("Origin").ToolTip=String.Join("\n",options.Select(o=>o.Item3+"   "+o.Item2.Name));
+            Get<Button>("Origin").ToolTip=String.Join("\n",options.Select(o=>o.Item3+"   "+o.Item2.DisplayName));
             if(Chart.Home!=focus || cycle){
                 Chart.Home=focus;RebuildRoutes();
                 if(follow && focus!=null)Select(focus,true,true);
@@ -540,13 +540,13 @@ namespace LocalWatch
         void Search()
         {
             string name=Get<TextBox>("SystemSearch").Text.Trim();if(name=="")return;
-            Star found=Map.Find(name)??Map.Stars.Values.FirstOrDefault(s=>s.Name.StartsWith(name,StringComparison.OrdinalIgnoreCase));
+            Star found=Map.Find(name)??Map.Stars.Values.FirstOrDefault(s=>s.Name.StartsWith(name,StringComparison.OrdinalIgnoreCase) || (!String.IsNullOrEmpty(s.Zh) && s.Zh.StartsWith(name,StringComparison.OrdinalIgnoreCase)));
             if(found!=null)Select(found,true);else Write("Hover","没有匹配的星系");
         }
         void Describe(Star s)
         {
             string jump=Chart.Home==null?"未定位":jumps.ContainsKey(s.Id)?jumps[s.Id]+" 跳":"无已知路线";
-            Write("Selected",s.Name+" "+s.Sec+" "+(s==Chart.Home?"当前位置":jump));
+            Write("Selected",s.DisplayName+" "+s.Sec+" "+(s==Chart.Home?"当前位置":jump));
         }
         internal void Select(Star s,bool focus,bool auto=false,bool forceRegion=false)
         {
@@ -559,7 +559,7 @@ namespace LocalWatch
             if(stays && focus)Chart.ResetProjection();
             if(!stays && (focus || (changed && Chart.Regional) || Chart.Projecting))FitMap(s);
             Write("SystemCount",Chart.InClusterView?KbGroupTitles[Chart.RegionCluster]+" "+Chart.ActiveSlots.Count+" 星系":
-                Chart.Projecting?"跨星域 "+(1+Chart.Reach.Count+Chart.EdgeCount)+" 星系":Map.Stars.Values.Count(n=>n.Region==region && n.Plotted)+" 个星系");
+                Chart.Projecting?"跨星域 "+Chart.ActiveSlots.Count+" 星系":Map.Stars.Values.Count(n=>n.Region==region && n.Plotted)+" 个星系");
             ShowRoute(null);
             Describe(s);
             if(!s.Plotted)Write("Hover","此星系没有公开二维坐标");
@@ -748,8 +748,8 @@ namespace LocalWatch
                 string type,alliance;
                 if(!ships.TryGetValue(k.ShipId,out type))type=Ships.Translate(k.Ship??"Type "+k.ShipId);
                 if(!ships.TryGetValue(k.AllianceId,out alliance))alliance=k.Alliance??(k.AllianceId>0?"…":"—");
-                list.Add(new KillRow{Kill=k,RegionTag=ShortRegionTag(s.Region),RegionTint=RegionBadgeTint(s.Region),Place=s.Name,Type=type,Alliance=alliance,
-                    Details=s.Name+" ("+s.Region+") "+alliance+" "+type+"   "+Ships.Description(k.ShipId)+"\n"+DisplayTime.Both(k.Time)+" "+k.Amount+" ISK "+k.Attackers+" 攻击者"+(dist<0?"":" "+dist+" 跳")+(k.Npc?" NPC":"")});
+                list.Add(new KillRow{Kill=k,RegionTag=ShortRegionTag(s.Region),RegionTint=RegionBadgeTint(s.Region),Place=s.DisplayName,Type=type,Alliance=alliance,
+                    Details=s.DualName+" ("+s.Region+") "+alliance+" "+type+"   "+Ships.Description(k.ShipId)+"\n"+DisplayTime.Both(k.Time)+" "+k.Amount+" ISK "+k.Attackers+" 攻击者"+(dist<0?"":" "+dist+" 跳")+(k.Npc?" NPC":"")});
                 if(list.Count>=200)break;
             }
             var box=Get<ListBox>("Battles");

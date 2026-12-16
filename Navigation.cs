@@ -187,10 +187,10 @@ namespace LocalWatch
             config.RangeEnabled=on && star!=null && star.Plotted;
             Chart.SetReach(config.RangeEnabled?star:null,config.RangeLy);
             var check=Get<CheckBox>("Range");check.IsChecked=config.RangeEnabled;
-            check.Content=star==null?"显示范围":star.Name+(config.RangeEnabled?" "+Chart.Reach.Count:"");
+            check.Content=star==null?"显示范围":star.DisplayName+(config.RangeEnabled?" "+Chart.Reach.Count:"");
             string rangeInk=Themes.Current.Light?(config.RangeLy==6?"#0369A1":"#6D28D9"):Chart.RangeColor;
             check.Foreground=UI.Ink(rangeInk);
-            check.ToolTip=(star==null?"选中星系后设为集结点":star.Name+" 周围 "+config.RangeLy+" 光年内共 "+Chart.Reach.Count+" 个星系")+"。仅计算三维直线距离，未核验投送条件。";
+            check.ToolTip=(star==null?"选中星系后设为集结点":star.DualName+" 周围 "+config.RangeLy+" 光年内共 "+Chart.Reach.Count+" 个可投送星系（已排除三神裔星域）")+"。仅计算三维直线距离，未核验安等与诱导条件。";
             var legend=Get<TextBlock>("RangeLegend");
             legend.Text="◎ "+config.RangeLy+" ly";legend.Foreground=check.Foreground;legend.ToolTip=check.ToolTip;
             foreach(string name in new[]{"TitanRange","BlopsRange"}){
@@ -233,7 +233,7 @@ namespace LocalWatch
                 if(umbrella){
                     Write("InnerCount","●  ≤ 6 ly   "+Chart.InnerCount);
                     Write("OuterCount","●  6–8 ly   "+(Chart.Reach.Count-Chart.InnerCount));
-                    Write("EdgeCount","外围一跳   "+Chart.EdgeCount);
+                    Write("EdgeCount","外围一跳   "+Chart.EdgeCount+(Chart.TriglavianCount>0?"   ▲ 三神裔 "+Chart.TriglavianCount:""));
                     UpdateUmbrellaButton();
                 }
                 var legend=Get<TextBlock>("RangeLegend");
@@ -300,11 +300,22 @@ namespace LocalWatch
             NearestStar=n;
             NearestJumps=n==null?-1:jumps[n.Id];
             b.IsEnabled=n!=null;
-            b.Content=n==null?"无可达警报":"警报 "+n.Name+" "+jumps[n.Id]+"跳";
+            b.Content=n==null?"无可达警报":"警报 "+n.DisplayName+" "+jumps[n.Id]+"跳";
         }
         void ShowRoute(Star hover)
         {
             var target=hover??Chart.Selected;
+            if(hover!=null && Chart.IsUnclickable(hover)){
+                Chart.Route=new List<Star>();
+                var trigText=hover.DualName+"  |  波赫文 三神裔星系（不可诱导跳入 无法点击）"+
+                    (Chart.Rally!=null?"  "+Chart.Rally.LightYears(hover).ToString("0.00")+" ly":"");
+                var trigLine=Get<TextBlock>("RouteLine");
+                trigLine.Text=trigText;trigLine.ToolTip=trigText;
+                trigLine.Foreground=UI.Ink(Themes.Current.Light?"#BE123C":"#FF6B81");
+                Get<Button>("CopyRoute").IsEnabled=false;
+                Chart.InvalidateVisual();
+                return;
+            }
             var path=Network.PathTo(target);
             Chart.Route=path;
             var parts=new List<string>();
@@ -314,14 +325,14 @@ namespace LocalWatch
                 if(i!=0)parts.Add(path[i-1].Gates.Contains(s.Id)?" → ":" ⇢跳桥⇢ ");
                 bool risk=Chart.Risk.Contains(s.Id);
                 if(risk)alerts++;
-                parts.Add(s.Name+(risk?" !":"")+(Chart.Hits.ContainsKey(s.Id)?" ×"+Chart.Hits[s.Id]:""));
+                parts.Add(s.DisplayName+(risk?" !":"")+(Chart.Hits.ContainsKey(s.Id)?" ×"+Chart.Hits[s.Id]:""));
             }
-            string text=target==null?"悬停星系预览最短路线，单击固定":Chart.Home==null?target.Name+"  尚未定位，无法计算路线":path.Count==0?target.Name+"  无已知路线":
+            string text=target==null?"悬停星系预览最短路线，单击固定":Chart.Home==null?target.DisplayName+"  尚未定位，无法计算路线":path.Count==0?target.DisplayName+"  无已知路线":
                 (path.Count-1)+" 跳"+(alerts>0?"  "+alerts+" 处警报":"")+"    "+String.Concat(parts);
             if(target!=null&&Chart.Rally!=null&&target.Plotted)
-                text=(target==Chart.Rally?Chart.Rally.Name+" 集结点":
-                    Chart.Rally.Name+" → "+target.Name+" "+Chart.Rally.LightYears(target).ToString("0.00")+" ly "+
-                    (Chart.Reach.Contains(target.Id)?"范围内":"范围外"))+"  |  "+text;
+                text=(target==Chart.Rally?Chart.Rally.DisplayName+" 集结点":
+                    Chart.Rally.DisplayName+" → "+target.DisplayName+" "+Chart.Rally.LightYears(target).ToString("0.00")+" ly "+
+                    (target.IsTriglavian?"三神裔不可跳入":Chart.Reach.Contains(target.Id)?"范围内":"范围外"))+"  |  "+text;
             var line=Get<TextBlock>("RouteLine");
             line.Text=text;line.ToolTip=text;line.Foreground=UI.Ink(alerts>0?(Themes.Current.Light?"#B45309":"#FFC479"):Themes.Current.Text);
             Get<Button>("CopyRoute").IsEnabled=path.Count>0;

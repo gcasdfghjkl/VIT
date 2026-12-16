@@ -129,6 +129,7 @@ namespace LocalWatch
         }
         void ClearHover()
         {
+            Cursor=System.Windows.Input.Cursors.Hand;
             if(hovered==null)return;
             hovered=null;Pointed(null);Hover("滚轮缩放    拖动平移    点击星系查看");
         }
