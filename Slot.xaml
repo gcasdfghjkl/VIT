@@ -4,26 +4,26 @@
   <Grid.RowDefinitions><RowDefinition Height="24"/><RowDefinition Height="20"/><RowDefinition Height="*"/></Grid.RowDefinitions>
   <DockPanel>
    <CheckBox Name="MarkDelete" Visibility="Collapsed" DockPanel.Dock="Left" Margin="0,0,4,0" ToolTip="勾选要删除的选区"/>
-   <Border DockPanel.Dock="Left" Background="#232329" BorderBrush="#3F3F46" BorderThickness="1" CornerRadius="3" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center">
-    <TextBlock Name="Number" Foreground="#7DD3FC" FontFamily="Consolas" FontWeight="Bold" FontSize="12.5"/>
+   <Border DockPanel.Dock="Left" Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="3" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center">
+    <TextBlock Name="Number" Foreground="{DynamicResource InkInfo}" FontFamily="Consolas" FontWeight="Bold" FontSize="12.5"/>
    </Border>
    <CheckBox DockPanel.Dock="Right" Name="Enable" Content="启用" FontSize="12"/>
-   <TextBlock Name="Device" Foreground="#A1A1AA" FontSize="12" Margin="0,0,9,0"/>
-   <TextBlock Name="Title" Foreground="#FAFAFA" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis"/>
+   <TextBlock Name="Device" Foreground="{DynamicResource Dim}" FontSize="12" Margin="0,0,9,0"/>
+   <TextBlock Name="Title" Foreground="{DynamicResource TextBrush}" FontWeight="SemiBold" FontSize="13.5" TextTrimming="CharacterEllipsis"/>
   </DockPanel>
-  <TextBlock Grid.Row="1" Name="Info" FontSize="12" Foreground="#A1A1AA" TextTrimming="CharacterEllipsis" Margin="1,0,0,0"/>
+  <TextBlock Grid.Row="1" Name="Info" FontSize="12" Foreground="{DynamicResource Dim}" TextTrimming="CharacterEllipsis" Margin="1,0,0,0"/>
   <Grid Grid.Row="2" Name="Actions" Margin="0,4,0,0">
    <Grid.ColumnDefinitions><ColumnDefinition Width="46"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-   <Border Background="#0D0D10" BorderBrush="#27272A" BorderThickness="1" ClipToBounds="True" Margin="0,0,5,0" CornerRadius="3" ToolTip="识别预览">
+   <Border Background="{DynamicResource WellBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" ClipToBounds="True" Margin="0,0,5,0" CornerRadius="3" ToolTip="识别预览">
     <Image Name="Shot" Stretch="UniformToFill" VerticalAlignment="Top"/>
    </Border>
    <UniformGrid Grid.Column="1" Columns="4">
     <Button Name="Select" Content="重选" ToolTip="重新框选此区域" Height="24" Margin="2,0" Padding="2,0" FontSize="12"/>
     <Button Name="Tune" Content="校准" Height="24" Margin="2,0" Padding="2,0" FontSize="12"/>
     <Button Name="Place" Content="设星系" ToolTip="设置此选区对应的星系定位（ESI / 框选 / 手填）" Height="24" Margin="2,0" Padding="2,0" FontSize="12"/>
-    <Button Name="Remove" Content="删除" ToolTip="删除该选区及其校准和定位设置" Background="#351C27" BorderBrush="#5A2E3D" Foreground="#FFA9B1" Height="24" Margin="2,0,0,0" Padding="1,0" FontSize="12"/>
+    <Button Name="Remove" Content="删除" ToolTip="删除该选区及其校准和定位设置" Background="{DynamicResource DangerBg}" BorderBrush="{DynamicResource DangerLine}" Foreground="{DynamicResource DangerFg}" Height="24" Margin="2,0,0,0" Padding="1,0" FontSize="12"/>
    </UniformGrid>
   </Grid>
-  <TextBlock Name="DeleteDetails" Visibility="Collapsed" Foreground="#A1A1AA" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" Grid.Row="2" VerticalAlignment="Center"/>
+  <TextBlock Name="DeleteDetails" Visibility="Collapsed" Foreground="{DynamicResource Dim}" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12" Grid.Row="2" VerticalAlignment="Center"/>
  </Grid>
 </Border>

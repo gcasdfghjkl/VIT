@@ -255,10 +255,30 @@ namespace LocalWatch
             if(!shortName.Contains(" ") && shortName.Length>=3 && fullSpaced.StartsWith(shortName,StringComparison.OrdinalIgnoreCase))return true;
             return false;
         }
+        static string FormatEssPart(Signal e)
+        {
+            if(!e.EssTheft)return "";
+            string label=e.EssDurationSeconds>0?"ESS 正在被窃取 "+FormatCountdown(e.EssDurationSeconds):"ESS 可能正在被窃取";
+            return e.EssBank!=""?label+" "+e.EssBank:label;
+        }
+        static readonly HashSet<string> casualChatWords=new HashSet<string>(new[]{
+            "ty","thx","thanks","thank","ok","okay","kk","lol","lmao","gg","gf","o7","np","yes","no","yep","nope",
+            "mb","sry","sorry","hi","hey","hello","bye","good","nice","cool","sure","copy","roger","ack","nvm",
+            "nevermind","ignore","oops","wait","coming","omw","brb","afk","ping","test","welcome","cheers","pls","please"
+        },StringComparer.OrdinalIgnoreCase);
+        static string MergeHulls(string prevHull,string nextHull)
+        {
+            if(String.IsNullOrEmpty(prevHull))return nextHull??"";
+            if(String.IsNullOrEmpty(nextHull))return prevHull;
+            var all=prevHull.Split(new[]{" / "},StringSplitOptions.RemoveEmptyEntries)
+                .Concat(nextHull.Split(new[]{" / "},StringSplitOptions.RemoveEmptyEntries))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Take(3).ToArray();
+            return String.Join(" / ",all);
+        }
         static string BuildSummary(Signal e,string fallback)
         {
             string known=String.Join("/",e.Targets.Take(2));
-            string essPart=e.EssTheft?("ESS 正在被窃取"+(e.EssDurationSeconds>0?" "+FormatCountdown(e.EssDurationSeconds):"")+(e.EssBank!=""?" "+e.EssBank:"")):"";
+            string essPart=FormatEssPart(e);
             string hullPart=e.Hull!=""?(e.Likely?"疑似"+e.Hull:e.Hull):(!e.EssTheft && Regex.IsMatch(e.Text??"",@"(?<![a-z0-9])nv(?![a-z0-9])",Flags)?"船型不明":(e.Likely?"疑似":""));
             var parts=new[]{e.SpecialTag,essPart,e.Quantity==""?"":e.Quantity+"人",known,hullPart,e.WatchReason==""?e.Tags:"疑隐投 "+e.WatchReason};
             string summary=String.Join(" ",parts.Where(p=>!String.IsNullOrEmpty(p)));
@@ -292,10 +312,24 @@ namespace LocalWatch
             bool hasShipOrWatch=message.Hull!="" || message.WatchReason!="" || message.EssTheft;
             bool pureHull=hasShipOrWatch && Regex.IsMatch(Ships.Read(message.Text,new Signal()),@"^[|\s*，,。!！]*$");
             bool pilotPlusHull=hasShipOrWatch && (message.Targets.Length>0 || !pureHull);
-            if(!clear && !pureHull && !pilotPlusHull)return;
+            // Check whether the same sender has an active recent danger report to consolidate consecutive messages into the same system.
+            Signal sameSender=earlier.LastOrDefault(e=>e.Pilot==message.Pilot && e.Channel==message.Channel);
+            bool senderActive=sameSender!=null && sameSender.At!=null && sameSender.Kind=="危险" && message.Time>=sameSender.Time &&
+                (message.Time-sameSender.Time).TotalSeconds<=60 &&
+                !earlier.Skip(earlier.LastIndexOf(sameSender)+1).Any(e=>e.At==sameSender.At && e.Kind=="安全");
+            string msgTags=String.IsNullOrEmpty(message.Tags)?Tags(message.Text??""):message.Tags;
+            string dummyStripped;
+            int followEssSec=senderActive && (sameSender.EssTheft || message.EssTheft)?ParseEssSeconds(message.Text??"",out dummyStripped):0;
+            bool casualOnly=Regex.IsMatch((message.Text??"").Trim(),@"^[a-z0-9!！.。,，\s]+$",Flags) &&
+                (message.Text??"").Trim().Split(new[]{' ','!','！','.','。',',','，'},StringSplitOptions.RemoveEmptyEntries).All(w=>casualChatWords.Contains(w));
+            bool senderFollowIntel=senderActive && !casualOnly && (hasShipOrWatch || message.EssBank!="" || followEssSec>0 ||
+                message.Quantity!="" || msgTags!="" || message.Likely || risk.IsMatch(message.Text??"") ||
+                (message.Targets.Length>0 && !message.Targets.All(t=>casualChatWords.Contains(t))));
+            if(!clear && !pureHull && !pilotPlusHull && !senderFollowIntel)return;
             Signal previous=null;
+            bool fromSameSender=false;
             if(clear){
-                previous=earlier.LastOrDefault(e=>e.Pilot==message.Pilot && e.Channel==message.Channel);
+                previous=sameSender;
                 if(previous==null || previous.At==null || previous.Kind!="危险" || message.Time<previous.Time ||
                     (message.Time-previous.Time).TotalSeconds>90)return;
                 if(earlier.Skip(earlier.LastIndexOf(previous)+1).Any(e=>e.At==previous.At && (e.Kind=="安全" || e.Kind=="危险")))return;
@@ -310,7 +344,7 @@ namespace LocalWatch
                     if(message.Time<cand.Time || (message.Time-cand.Time).TotalSeconds>120)continue;
                     if(earlier.Skip(i+1).Any(e=>e.At==cand.At && e.Kind=="安全"))continue;
                     if(cand.Targets.Any(t=>message.Targets.Contains(t,StringComparer.OrdinalIgnoreCase) || message.Targets.Any(mt=>IsPartialOf(mt,t) || IsPartialOf(t,mt)))){
-                        previous=cand;break;
+                        previous=cand;fromSameSender=cand==sameSender;break;
                     }
                 }
             }
@@ -322,38 +356,50 @@ namespace LocalWatch
                     if(message.Time<cand.Time || (message.Time-cand.Time).TotalSeconds>120)continue;
                     if(earlier.Skip(i+1).Any(e=>e.At==cand.At && e.Kind=="安全"))continue;
                     if(cand.Targets.Any(t=>Regex.IsMatch(message.Text,@"(?<![a-z0-9])"+Regex.Escape(t)+@"(?![a-z0-9])",Flags))){
-                        previous=cand;break;
+                        previous=cand;fromSameSender=cand==sameSender;break;
                     }
                 }
             }
-            if(previous==null){
-                // Fallback: same reporter adding hull/watch details shortly after their own report.
-                var sameSender=earlier.LastOrDefault(e=>e.Pilot==message.Pilot && e.Channel==message.Channel);
-                if(sameSender!=null && sameSender.At!=null && sameSender.Kind=="危险" && message.Time>=sameSender.Time &&
-                    (message.Time-sameSender.Time).TotalSeconds<=60 &&
-                    !earlier.Skip(earlier.LastIndexOf(sameSender)+1).Any(e=>e.At==sameSender.At && e.Kind=="安全") &&
-                    (pureHull || message.Targets.Length>0))
-                    previous=sameSender;
+            if(previous==null && senderFollowIntel){
+                previous=sameSender;fromSameSender=true;
             }
             if(previous==null)return;
             message.At=previous.At;message.Inferred=true;
             message.Kind="危险";
             message.Likely=message.Likely || previous.Likely;
-            // Merge targets while protecting already-identified spaced IDs (#11).
+            // Consolidate targets while protecting already-identified spaced IDs (#11).
             if(message.Targets.Length==0)message.Targets=(string[])previous.Targets.Clone();
-            else if(previous.Targets.Any(t=>t.Contains(" "))){
+            else{
                 var prevSpaced=previous.Targets.Where(t=>t.Contains(" ")).ToArray();
-                message.Targets=message.Targets.Select(t=>prevSpaced.FirstOrDefault(p=>IsPartialOf(t,p))??t)
+                var normalized=message.Targets.Select(t=>prevSpaced.FirstOrDefault(p=>IsPartialOf(t,p))??t);
+                message.Targets=(fromSameSender?previous.Targets.Concat(normalized):normalized)
                     .Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
             }
             if(message.WatchReason=="")message.WatchReason=previous.WatchReason;
             if(message.Hull==""){
                 message.Hull=previous.Hull;message.HighValue=previous.HighValue;message.IsShuttle=previous.IsShuttle;
             }else{
+                if(fromSameSender && previous.Hull!="")message.Hull=MergeHulls(previous.Hull,message.Hull);
+                message.HighValue=message.HighValue||previous.HighValue;
                 // New explicit hull decides shuttle status (#14): non-shuttle returns to normal priority.
                 message.IsShuttle=message.IsShuttle && message.WatchReason=="" && !message.HighValue;
             }
             if(message.Quantity=="")message.Quantity=previous.Quantity;
+            if(!String.IsNullOrEmpty(msgTags) || !String.IsNullOrEmpty(previous.Tags)){
+                message.Tags=String.Join(" ",(previous.Tags+" "+msgTags).Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries).Distinct());
+            }
+            // Consolidate ESS state & upgrade "可能正在被窃取" to confirmed "正在被窃取" once countdown arrives.
+            if(previous.EssTheft || message.EssTheft){
+                message.EssTheft=true;
+                if(message.EssDurationSeconds==0 && followEssSec>0){
+                    message.EssDurationSeconds=followEssSec;
+                    message.EssEndUtc=message.Time.AddSeconds(followEssSec);
+                }else if(message.EssDurationSeconds==0 && previous.EssDurationSeconds>0 && previous.EssEndUtc>message.Time){
+                    message.EssDurationSeconds=previous.EssDurationSeconds;
+                    message.EssEndUtc=previous.EssEndUtc;
+                }
+            }
+            if(message.EssBank=="" && previous.EssBank!="")message.EssBank=previous.EssBank;
             message.Summary=BuildSummary(message,message.Text);
         }
         public static void ReconcileWithHistory(Signal entry,List<Signal> earlier)
@@ -429,16 +475,33 @@ namespace LocalWatch
                 }
             }
             // Carry forward missing hull / watch clues, while letting a new non-shuttle hull reset shuttle low-priority (#14).
-            bool sameContext=entry.Targets.Length==0 || prev.Targets.Length==0 ||
+            bool sameSenderExplicit=String.Equals(entry.Pilot,prev.Pilot,StringComparison.OrdinalIgnoreCase) && (entry.Time-prev.Time).TotalSeconds<=60;
+            bool sameContext=sameSenderExplicit || entry.Targets.Length==0 || prev.Targets.Length==0 ||
                 entry.Targets.Any(t=>prev.Targets.Contains(t,StringComparer.OrdinalIgnoreCase));
             if(sameContext){
+                if(sameSenderExplicit && prev.Targets.Length>0){
+                    entry.Targets=prev.Targets.Concat(entry.Targets).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
+                }
                 if(entry.Hull=="" && prev.Hull!=""){
                     entry.Hull=prev.Hull;entry.HighValue=entry.HighValue||prev.HighValue;
                     entry.IsShuttle=prev.IsShuttle && entry.WatchReason=="" && !entry.HighValue;
+                }else if(sameSenderExplicit && entry.Hull!="" && prev.Hull!=""){
+                    entry.Hull=MergeHulls(prev.Hull,entry.Hull);
+                    entry.HighValue=entry.HighValue||prev.HighValue;
                 }
                 if(entry.WatchReason=="" && prev.WatchReason!="")entry.WatchReason=prev.WatchReason;
                 if(entry.Quantity=="" && prev.Quantity!="")entry.Quantity=prev.Quantity;
                 if(entry.WatchReason!="" || entry.HighValue)entry.IsShuttle=false;
+                if(prev.EssTheft || entry.EssTheft){
+                    entry.EssTheft=true;
+                    string tmp;
+                    int sec=entry.EssDurationSeconds==0?ParseEssSeconds(entry.Text??"",out tmp):0;
+                    if(sec>0){entry.EssDurationSeconds=sec;entry.EssEndUtc=entry.Time.AddSeconds(sec);}
+                    else if(entry.EssDurationSeconds==0 && prev.EssDurationSeconds>0 && prev.EssEndUtc>entry.Time){
+                        entry.EssDurationSeconds=prev.EssDurationSeconds;entry.EssEndUtc=prev.EssEndUtc;
+                    }
+                }
+                if(entry.EssBank=="" && prev.EssBank!="")entry.EssBank=prev.EssBank;
                 entry.Summary=BuildSummary(entry,entry.Summary);
             }
         }
@@ -600,7 +663,7 @@ namespace LocalWatch
             e.Kind="危险";
             e.Tags=Tags(original);
             if(jumpedIn)e.Tags=String.Join(" ",new[]{"跳入",e.Tags}.Where(x=>!String.IsNullOrEmpty(x)).Distinct());
-            string essPart=e.EssTheft?("ESS 正在被窃取"+(e.EssDurationSeconds>0?" "+FormatCountdown(e.EssDurationSeconds):"")+(e.EssBank!=""?" "+e.EssBank:"")):"";
+            string essPart=FormatEssPart(e);
             string hullPart=e.Hull!=""?(e.Likely?"疑似"+e.Hull:e.Hull):(!e.EssTheft && Regex.IsMatch(e.Text??"",@"(?<![a-z0-9])nv(?![a-z0-9])",Flags)?"船型不明":(e.Likely?"疑似":""));
             var parts=new[]{e.SpecialTag,essPart,e.Quantity==""?"":e.Quantity+"人",known,hullPart,e.WatchReason==""?e.Tags:"疑隐投 "+e.WatchReason};
             e.Summary=String.Join(" ",parts.Where(p=>!String.IsNullOrEmpty(p)));

@@ -174,16 +174,16 @@ namespace LocalWatch
                 var report=reports[key];
                 bool active=key==selected,failed=group.Any(a=>a.Failed),valid=group.All(a=>a.Live!=null);
                 string value=group.Any(a=>a.Paused!="")?"暂缓":failed?"检查":!valid?"—":report.Incomplete?"…":report.Members.Count.ToString();
-                bool hot=report.Members.Count>0;
-                string color=failed?"#FFC875":!valid?"#90A4C0":hot?(report.Enemies>0?"#FF8997":"#FFD17D"):"#68E4BD";
+                bool hot=report.Members.Count>0,light=Themes.Current.Light;
+                string color=failed?(light?"#B45309":"#FFC875"):!valid?(light?"#475569":"#90A4C0"):hot?(report.Enemies>0?(light?"#B91C1C":"#FF8997"):(light?"#B45309":"#FFD17D")):(light?"#047857":"#68E4BD");
                 var content=new Grid();
                 string devices=String.Join(" / ",group.Select(a=>a.Zone.Device.Replace(@"\\.\DISPLAY","")).Distinct());
                 var labels=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(9,0,39,0)};
-                labels.Children.Add(new TextBlock{Text=key.StartsWith("#")?"区域 "+key.Substring(1):key,FontWeight=FontWeights.SemiBold,FontSize=14,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=UI.Ink(active?"#FFFFFF":"#BDCDDF")});
-                labels.Children.Add(new TextBlock{Text="屏幕 "+devices+"  本地 "+(report.PopulationConflict?"待核对":report.Population.HasValue?report.Population.ToString():"—"),FontSize=11,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=UI.Ink("#ABC0D4")});
+                labels.Children.Add(new TextBlock{Text=key.StartsWith("#")?"区域 "+key.Substring(1):key,FontWeight=FontWeights.SemiBold,FontSize=14,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=UI.Ink(light?Themes.Current.Text:(active?"#FFFFFF":"#BDCDDF"))});
+                labels.Children.Add(new TextBlock{Text="屏幕 "+devices+"  本地 "+(report.PopulationConflict?"待核对":report.Population.HasValue?report.Population.ToString():"—"),FontSize=11,TextTrimming=TextTrimming.CharacterEllipsis,Foreground=UI.Ink(light?Themes.Current.Sub:"#ABC0D4")});
                 content.Children.Add(labels);
                 content.Children.Add(new TextBlock{Text=value,FontSize=failed?13:22,FontWeight=FontWeights.Bold,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,0,9,0),Foreground=UI.Ink(color)});
-                var tile=new Border{Height=45,Background=UI.Ink(active?(hot?"#392533":Themes.Current.Active):Themes.Current.Raised),CornerRadius=new CornerRadius(4),BorderThickness=new Thickness(2,0,0,0),BorderBrush=UI.Ink(active?color:Themes.Current.Line),Child=content};
+                var tile=new Border{Height=45,Background=UI.Ink(active?(hot?(light?"#FEE2E2":"#392533"):Themes.Current.Active):Themes.Current.Raised),CornerRadius=new CornerRadius(4),BorderThickness=new Thickness(2,0,0,0),BorderBrush=UI.Ink(active?color:Themes.Current.Line),Child=content};
                 var button=new Button{Tag=key,Height=45,Padding=new Thickness(0),Background=System.Windows.Media.Brushes.Transparent,Margin=new Thickness(2,0,2,0),Content=tile,
                     ToolTip=key+"  非友善 "+value+"\n"+String.Join("\n",group.Select(a=>a.Label+"  "+a.Locator.Source(a.Zone.Location)+"  "+a.Card.Get<TextBlock>("Info").Text))};
                 button.SizeChanged+=(sender,args)=>tile.Width=Math.Max(1,args.NewSize.Width);

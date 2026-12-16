@@ -225,13 +225,13 @@ namespace LocalWatch
                 string accent=ess?"#FCD34D":special?"#F5D0FE":crowd?"#FFE2E7":valuable?"#FFDE62":focus?"#FFB4EC":loss?"#FFB8A0":clear?"#6AE6C5":missing?"#EAB308":lowPri?"#A1A1AA":track!=null?"#FFD16F":"#FF9486";
                 string border=ess?"#F59E0B":special?"#C026D3":crowd?"#E33652":valuable?"#E9B532":focus?"#E475CA":loss?"#C06651":clear?"#3CA58F":missing?"#854D0E":lowPri?"#52525B":track!=null?"#CD9341":"#CF6859";
                 string jumpTag=item.Jumps>=0?" "+item.JumpBadge:"";
-                string statusTitle=ess?"ESS 正在被窃取":special?(String.IsNullOrEmpty(item.SpecialTag)?"霍尔吉森特别活动":item.SpecialTag):crowd?"大量敌对 "+item.Quantity:focus?watch.Level:valuable?"高价值舰型":loss?"zKB 损失":clear?"星系安全":missing?"去向不明":
+                string statusTitle=ess?(item.EssDurationSeconds>0?"ESS 正在被窃取":"ESS 可能正在被窃取"):special?(String.IsNullOrEmpty(item.SpecialTag)?"霍尔吉森特别活动":item.SpecialTag):crowd?"大量敌对 "+item.Quantity:focus?watch.Level:valuable?"高价值舰型":loss?"zKB 损失":clear?"星系安全":missing?"去向不明":
                     lowPri?(item.IsShuttle?"穿梭机 低优":"无威胁 低优"):track!=null?"连续报点":"危险报告";
                 string title=item.Place+jumpTag+"  "+statusTitle;
                 string hull=item.Hull;
                 if(focus && hull=="")hull=watch.Evidence.Hull;
                 string[] pilots=loss||clear||missing?new string[0]:item.Targets;
-                string essCountdown=ess?(item.EssDurationSeconds>0?"倒计时 "+ChannelIntel.FormatCountdown((int)Math.Ceiling(left)):"倒计时待确认")+(item.EssBank!=""?" "+item.EssBank:""):"";
+                string essCountdown=ess?(item.EssDurationSeconds>0?"倒计时 "+ChannelIntel.FormatCountdown((int)Math.Ceiling(left)):"等待倒计时确认")+(item.EssBank!=""?" "+item.EssBank:""):"";
                 string row=ess?essCountdown:missing?"等待新情报 "+(int)Math.Ceiling(left)+"s 后报安全":loss?item.Brief:focus?(hull==""&&watch.Manual?"手标 "+watch.Name:hull==""?watch.Evidence.WatchReason:hull):
                     pilots.Length==0?item.Brief:String.Join(" ",new[]{item.Quantity==""?"":item.Quantity+"人",hull}.Where(v=>v!=""));
                 if(pilots.Length>0 && !focus && !missing && !ess){

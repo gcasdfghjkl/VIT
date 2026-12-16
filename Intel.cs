@@ -96,7 +96,7 @@ namespace LocalWatch
         public string Key,Name;
         public int Area;
         public string Label {get{return Kind==Relation.Red?"红  敌对":Kind==Relation.Orange?"橙  敌对":Kind==Relation.Yellow?"黄  警戒":"白  未知";}}
-        public string Tint {get{return Kind==Relation.Red?"#FF7A89":Kind==Relation.Orange?"#FFAB62":Kind==Relation.Yellow?"#FFDB5F":"#C8D5E6";}}
+        public string Tint {get{bool l=Themes.Current.Light;return Kind==Relation.Red?(l?"#B91C1C":"#FF7A89"):Kind==Relation.Orange?(l?"#C2410C":"#FFAB62"):Kind==Relation.Yellow?(l?"#A16207":"#FFDB5F"):(l?"#334155":"#C8D5E6");}}
         public string Display {get{return String.IsNullOrWhiteSpace(Name)?"暂未读出":Name;}}
         public string Source {get{return "#"+Area;}}
     }

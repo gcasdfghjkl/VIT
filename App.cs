@@ -22,9 +22,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.4.8.0")]
-[assembly: AssemblyFileVersion("2.4.8.0")]
-[assembly: AssemblyInformationalVersion("2.4.8")]
+[assembly: AssemblyVersion("2.4.9.0")]
+[assembly: AssemblyFileVersion("2.4.9.0")]
+[assembly: AssemblyInformationalVersion("2.4.9")]
 
 namespace LocalWatch
 {
@@ -194,8 +194,9 @@ namespace LocalWatch
         {
             var block=Card.Get<TextBlock>("Info");
             block.Text=text;block.ToolTip=text;
-            block.Foreground=UI.Ink(hot?"#FFAB80":"#ACBFD7");
-            Card.BorderBrush=UI.Ink(hot?"#C87455":"#3F3F46");
+            bool light=Themes.Current.Light;
+            block.Foreground=UI.Ink(hot?(light?"#B45309":"#FFAB80"):(light?Themes.Current.Dim:"#ACBFD7"));
+            Card.BorderBrush=UI.Ink(hot?(light?"#D97706":"#C87455"):Themes.Current.Line);
         }
     }
 
@@ -429,7 +430,7 @@ namespace LocalWatch
             var panel=Main.Get<StackPanel>("Log");
             var stamp=DateTime.UtcNow;
             var t=new TextBlock{Tag=stamp,ToolTip=DisplayTime.Both(stamp),Text=DisplayTime.Clock(stamp)+"     "+msg,FontSize=13,
-                Foreground=UI.Ink(warn?"#F8BC77":"#B6C7DD"),Margin=new Thickness(0,2,0,3),TextWrapping=TextWrapping.Wrap};
+                Foreground=UI.Ink(warn?(Themes.Current.Light?"#B45309":"#F8BC77"):(Themes.Current.Light?Themes.Current.Sub:"#B6C7DD")),Margin=new Thickness(0,2,0,3),TextWrapping=TextWrapping.Wrap};
             panel.Children.Insert(0,t);
             if(panel.Children.Count>100)panel.Children.RemoveAt(100);
             Main.Get<ScrollViewer>("History").ScrollToTop();
@@ -642,6 +643,7 @@ namespace LocalWatch
                 Tactical.RefreshTheme();
             }
             stripStamp=null;
+            Main.Get<ListBox>("Roster").Items.Refresh();
             if(intelReady)RefreshReport();
             if(persist)Save();
         }
@@ -654,7 +656,7 @@ namespace LocalWatch
         }
         internal void ApplyCuteFont(bool enabled,bool persist=true)
         {
-            ApplyFontStyle(enabled?"marker":"default",persist);
+            ApplyFontStyle(enabled?"cute":"default",persist);
         }
         void OpenThemeMenu()
         {
@@ -673,7 +675,7 @@ namespace LocalWatch
                 row.Children.Add(new TextBlock{Text=choice.Description,FontSize=11.5,Foreground=UI.Ink(Themes.Current.Dim)});
                 var item=new MenuItem{Header=row,IsChecked=String.Equals(config.Theme,choice.Id,StringComparison.OrdinalIgnoreCase)};
                 item.Click+=delegate{
-                    if(choice.Cute && config.EffectiveFontStyle()=="default")config.FontStyle="marker";
+                    if(choice.Cute && config.EffectiveFontStyle()=="default")config.FontStyle="cute";
                     ApplyTheme(choice.Id,true);
                     Log("已切换界面配色 "+choice.Name,false);
                 };
@@ -793,7 +795,7 @@ namespace LocalWatch
             var inputBox=new TextBox{Height=30,Padding=new Thickness(8,0,8,0),VerticalContentAlignment=VerticalAlignment.Center,MaxLength=40};
             addBar.Children.Add(addBtn);addBar.Children.Add(inputBox);
             top.Children.Add(addBar);
-            var errText=new TextBlock{Foreground=UI.Ink("#FF9D79"),FontSize=12,Margin=new Thickness(0,5,0,0)};
+            var errText=new TextBlock{Foreground=UI.Ink(Themes.Current.Light?"#B91C1C":"#FF9D79"),FontSize=12,Margin=new Thickness(0,5,0,0)};
             top.Children.Add(errText);
             root.Children.Add(top);
             var listPanel=new StackPanel();
@@ -814,7 +816,7 @@ namespace LocalWatch
                     var star=Tactical==null?null:Tactical.Map.Find(currentSys);
                     var row=new DockPanel{Margin=new Thickness(2,3,2,3)};
                     var del=new Button{Content="移除",Height=24,Padding=new Thickness(8,0,8,0),FontSize=12,
-                        Background=UI.Ink("#351C27"),BorderBrush=UI.Ink("#5A2E3D"),Foreground=UI.Ink("#FFA9B1")};
+                        Background=UI.Ink(Themes.Current.Light?"#FEE2E2":"#351C27"),BorderBrush=UI.Ink(Themes.Current.Light?"#DC2626":"#5A2E3D"),Foreground=UI.Ink(Themes.Current.Light?"#991B1B":"#FFA9B1")};
                     DockPanel.SetDock(del,Dock.Right);
                     del.Click+=delegate{RemoveExcludedSystem(currentSys);rebuild();};
                     row.Children.Add(del);
@@ -1145,7 +1147,7 @@ namespace LocalWatch
         void Status(string msg,bool warn)
         {
             var t=Main.Get<TextBlock>("LookupState");t.Text=msg;t.ToolTip=msg;
-            t.Foreground=UI.Ink(warn?"#FFB983":"#9CB6CE");
+            t.Foreground=UI.Ink(warn?(Themes.Current.Light?"#B45309":"#FFB983"):(Themes.Current.Light?Themes.Current.Sub:"#9CB6CE"));
         }
         void Browse(string url)
         {

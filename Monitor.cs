@@ -55,7 +55,7 @@ namespace LocalWatch
         public string Theme="carbon";
         public bool CuteFont;
         public string FontStyle="";
-        public string EffectiveFontStyle(){return !String.IsNullOrEmpty(FontStyle)?FontStyle:(CuteFont?"marker":"default");}
+        public string EffectiveFontStyle(){return !String.IsNullOrEmpty(FontStyle)?Themes.FindFont(FontStyle).Id:(CuteFont?"cute":"default");}
         public bool SpikeAlert=true,ExcludedMuteAll;
         public int SpikeThreshold=10,ExcludedSpikeThreshold=20;
         public List<string> ExcludedSystems=new List<string>{"4-HWWF"};

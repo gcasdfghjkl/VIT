@@ -49,9 +49,9 @@ namespace LocalWatch
 
         public static readonly FontOption[] Fonts={
             new FontOption("default","默认雅黑","清晰高对比默认字体",null,DefaultUiFont,DefaultUiFont),
-            new FontOption("marker","霞鹜漫黑","日系漫画圆润可爱体（内置中文字库，小字清晰）","LXGWMarkerGothic.ttf","LXGW Marker Gothic","Microsoft YaHei UI"),
-            new FontOption("kuaile","站酷快乐体","Q 弹泡泡卡通萌体（内置中文字库）","ZCOOLKuaiLe.ttf","ZCOOL KuaiLe","Microsoft YaHei UI"),
-            new FontOption("comic","圆润手绘英数","Comic Sans 圆体英文数字 + 清晰雅黑中文",null,"Comic Sans MS, Microsoft YaHei UI",DefaultUiFont)
+            new FontOption("cute","手绘可爱体","圆润英文 + 幼圆/楷体（Windows 原生微调，清晰不发虚）",null,"Comic Sans MS, YouYuan, KaiTi, Microsoft YaHei UI",DefaultUiFont),
+            new FontOption("soft","轻柔等线体","圆润手绘英数 + 纤细现代等线中文，耐看清晰",null,"Comic Sans MS, DengXian, Microsoft YaHei UI",DefaultUiFont),
+            new FontOption("comic","圆体英数","Comic Sans 圆体英文数字 + 锐利雅黑中文",null,"Comic Sans MS, Microsoft YaHei UI",DefaultUiFont)
         };
 
         public static string FontId="default";
@@ -59,25 +59,9 @@ namespace LocalWatch
 
         static readonly Dictionary<string,FontFamily> fontCache=new Dictionary<string,FontFamily>(StringComparer.OrdinalIgnoreCase);
 
-        static string EnsureEmbeddedFont(string id,string resourceName)
-        {
-            // Dedicated subfolder per font prevents WPF's per-directory FontCollection cache from hiding fonts extracted later.
-            string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LocalWatch","fonts",id);
-            Directory.CreateDirectory(dir);
-            string file=Path.Combine(dir,resourceName);
-            if(!File.Exists(file) || new FileInfo(file).Length<1024){
-                using(var src=Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
-                if(src!=null){
-                    string tmp=file+".tmp";
-                    using(var dst=File.Create(tmp))src.CopyTo(dst);
-                    try{if(File.Exists(file))File.Delete(file);File.Move(tmp,file);}catch{try{File.Delete(tmp);}catch{}}
-                }
-            }
-            return dir;
-        }
-
         public static FontOption FindFont(string id)
         {
+            if(String.Equals(id,"marker",StringComparison.OrdinalIgnoreCase) || String.Equals(id,"kuaile",StringComparison.OrdinalIgnoreCase))id="cute";
             return Fonts.FirstOrDefault(f=>String.Equals(f.Id,id,StringComparison.OrdinalIgnoreCase))??Fonts[0];
         }
 
@@ -86,15 +70,7 @@ namespace LocalWatch
             var opt=FindFont(id);
             FontFamily cached;
             if(fontCache.TryGetValue(opt.Id,out cached))return cached;
-            FontFamily family=null;
-            if(!String.IsNullOrEmpty(opt.Resource)){
-                try{
-                    string dir=EnsureEmbeddedFont(opt.Id,opt.Resource);
-                    string uriDir=dir.EndsWith("\\")?dir:dir+"\\";
-                    family=new FontFamily(new Uri(uriDir,UriKind.Absolute),"./#"+opt.FamilyName+", "+opt.Fallback);
-                }catch{family=null;}
-            }
-            if(family==null)family=new FontFamily(opt.FamilyName);
+            var family=new FontFamily(opt.FamilyName);
             fontCache[opt.Id]=family;
             return family;
         }
