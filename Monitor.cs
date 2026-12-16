@@ -41,6 +41,7 @@ namespace LocalWatch
 
     public class Settings
     {
+        public bool FirstRunSeen;
         public List<Zone> Zones = new List<Zone>();
         public Zone LogZone;
         public int Version = 3;
@@ -248,6 +249,7 @@ namespace LocalWatch
             result.CountBox=RosterCount.Locate(rgb,w,h,z);
             result.CountKey=RosterCount.Key(rgb,w,result.CountBox);
             if(z.Population!=null)result.HeaderInk=RosterCount.HasDigits(rgb,w,result.CountBox,z.Light);
+            using(var sha=SHA256.Create())
             for(int y=result.CountBox.Bottom;y<h;y++)
             {
                 if(!strokes[y]) continue;
@@ -308,7 +310,7 @@ namespace LocalWatch
                     int k=0;
                     for(int j=t;j<=b;j++) for(int i=start;i<end;i++,k++)
                         if(ink[j*w+i]) bits[k/8]|=(byte)(1<<(k%8));
-                    using(var sha=SHA256.Create()) line.Signature=Convert.ToBase64String(sha.ComputeHash(bits));
+                    line.Signature=Convert.ToBase64String(sha.ComputeHash(bits));
                     if(line.Kind==Relation.Unknown && line.Signature==z.SelfHash) line.Kind=Relation.Self;
                 }
                 result.Rows.Add(line);

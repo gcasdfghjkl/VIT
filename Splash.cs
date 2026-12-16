@@ -17,7 +17,6 @@ namespace LocalWatch
         readonly Point stageCenter=new Point(552,172);
         readonly Rect bounds=new Rect(.5,.5,W-1,H-1);
         readonly DrawingGroup background=new DrawingGroup(),identity=new DrawingGroup();
-        readonly Dictionary<string,Brush> colors=new Dictionary<string,Brush>();
         readonly Geometry bladeGeom,wingGeom,notchGeom,squircleClip;
         readonly Brush cyanHalo=Halo("#B838BDF8"),amberHalo=Halo("#CCFB923C"),softGlow=Halo("#5238BDF8");
         readonly Brush bladeFill,wingFill,chassisFill,chassisStroke;
@@ -67,12 +66,7 @@ namespace LocalWatch
         static double EaseOutCubic(double t){t=Clamp01(t);double u=1-t;return 1-u*u*u;}
         static double EaseOutQuint(double t){t=Clamp01(t);double u=1-t;return 1-u*u*u*u*u;}
 
-        Brush Ink(string value)
-        {
-            Brush b;
-            if(!colors.TryGetValue(value,out b)){b=UI.Ink(value);b.Freeze();colors.Add(value,b);}
-            return b;
-        }
+        static Brush Ink(string value){return UI.Ink(value);}
 
         static Brush Halo(string value)
         {
@@ -134,7 +128,7 @@ namespace LocalWatch
             d.DrawEllipse(Halo("#16F97316"),null,new Point(648,256),155,120);
 
             // Precision orthogonal micro-grid (right stage)
-            var gridPen=new Pen(Ink("#142C364A"),.8);
+            var gridPen=StarChart.PenOf("#142C364A",.8);
             for(int i=0;i<14;i++){
                 double x=stageCenter.X+36*(i-8);
                 if(x>220 && x<W)d.DrawLine(gridPen,new Point(x,0),new Point(x,344));
@@ -145,8 +139,8 @@ namespace LocalWatch
             }
 
             // Signature diagonal stealth vector guide rails (-37 deg, parallel to Proposal B blade)
-            var diagPen=new Pen(Ink("#1C38BDF8"),.9);
-            var diagFaint=new Pen(Ink("#123F495E"),.8);
+            var diagPen=StarChart.PenOf("#1C38BDF8",.9);
+            var diagFaint=StarChart.PenOf("#123F495E",.8);
             d.DrawLine(diagPen,new Point(358,320),new Point(744,28));
             d.DrawLine(diagFaint,new Point(324,296),new Point(692,16));
             d.DrawLine(diagFaint,new Point(392,344),new Point(760,64));
@@ -161,19 +155,19 @@ namespace LocalWatch
             }
 
             // Static precision outer stealth compass rings
-            d.DrawEllipse(null,new Pen(Ink("#223B4559"),.9),stageCenter,124,124);
-            d.DrawEllipse(null,new Pen(Ink("#1B38BDF8"),.85),stageCenter,148,148);
+            d.DrawEllipse(null,StarChart.PenOf("#223B4559",.9),stageCenter,124,124);
+            d.DrawEllipse(null,StarChart.PenOf("#1B38BDF8",.85),stageCenter,148,148);
             for(int i=0;i<72;i++){
                 double deg=i*5.0;
                 bool major=i%6==0;
-                d.DrawLine(new Pen(Ink(major?"#667DD3FC":"#2E475569"),major?1.3:.7),
+                d.DrawLine(StarChart.PenOf(major?"#667DD3FC":"#2E475569",major?1.3:.7),
                     Polar(143,deg),Polar(major?153:147,deg));
             }
 
             // Subtle 6 LY / 8 LY range ticks on outer ring
-            d.DrawRoundedRectangle(Ink("#D80B0E14"),new Pen(Ink("#3C38BDF8"),.8),new Rect(stageCenter.X-148-20,stageCenter.Y-9,40,18),3,3);
+            d.DrawRoundedRectangle(Ink("#D80B0E14"),StarChart.PenOf("#3C38BDF8",.8),new Rect(stageCenter.X-148-20,stageCenter.Y-9,40,18),3,3);
             Text(d,"8 LY","Consolas",10,"#7DD3FC",stageCenter.X-148-13,stageCenter.Y-6.5,FontWeights.Bold);
-            d.DrawRoundedRectangle(Ink("#D80B0E14"),new Pen(Ink("#38F97316"),.8),new Rect(stageCenter.X+128-18,stageCenter.Y+74,56,18),3,3);
+            d.DrawRoundedRectangle(Ink("#D80B0E14"),StarChart.PenOf("#38F97316",.8),new Rect(stageCenter.X+128-18,stageCenter.Y+74,56,18),3,3);
             Text(d,"4-HWWF","Consolas",9.5,"#FDBA74",stageCenter.X+128-12,stageCenter.Y+76.5,FontWeights.Bold);
 
             // Left deck dark vignette for crisp typography contrast
@@ -184,10 +178,10 @@ namespace LocalWatch
 
             // Bottom telemetry footer deck
             d.DrawRectangle(Ink("#08090D"),null,new Rect(0,344,W,H-344));
-            d.DrawLine(new Pen(Ink("#1E2330"),1),new Point(0,344),new Point(W,344));
+            d.DrawLine(StarChart.PenOf("#1E2330",1),new Point(0,344),new Point(W,344));
 
             // Minimalist machined corner HUD brackets
-            var bracket=new Pen(Ink("#5238BDF8"),1.2);
+            var bracket=StarChart.PenOf("#5238BDF8",1.2);
             d.DrawLine(bracket,new Point(18,26),new Point(18,16));d.DrawLine(bracket,new Point(18,16),new Point(28,16));
             d.DrawLine(bracket,new Point(W-18,26),new Point(W-18,16));d.DrawLine(bracket,new Point(W-18,16),new Point(W-28,16));
             d.DrawLine(bracket,new Point(18,322),new Point(18,332));d.DrawLine(bracket,new Point(18,332),new Point(28,332));
@@ -201,7 +195,7 @@ namespace LocalWatch
             d.DrawImage(Brand.Mark,new Rect(42,36,44,44));
 
             // Top telemetry capsule
-            d.DrawRoundedRectangle(Ink("#11141C"),new Pen(Ink("#272D3B"),1),new Rect(100,40,152,20),4,4);
+            d.DrawRoundedRectangle(Ink("#11141C"),StarChart.PenOf("#272D3B",1),new Rect(100,40,152,20),4,4);
             d.DrawEllipse(Ink("#38BDF8"),null,new Point(111,50),2.7,2.7);
             Tracked(d,"TRANQUILITY TQ",120,44,122,10.5,"#CBD5E1");
             Tracked(d,"STEALTH VECTOR INTEL",101,65,168,9.5,"#71717A");
@@ -230,19 +224,19 @@ namespace LocalWatch
         {
             // Rotating dual stealth vernier arcs around emblem
             d.PushTransform(new RotateTransform(-28+140*phase,stageCenter.X,stageCenter.Y));
-            d.DrawGeometry(null,new Pen(Ink("#8838BDF8"),1.8),Arc(136,-42,58));
-            d.DrawGeometry(null,new Pen(Ink("#66F97316"),1.5),Arc(136,138,34));
+            d.DrawGeometry(null,StarChart.PenOf("#8838BDF8",1.8),Arc(136,-42,58));
+            d.DrawGeometry(null,StarChart.PenOf("#66F97316",1.5),Arc(136,138,34));
             d.Pop();
 
             d.PushTransform(new RotateTransform(22-96*phase,stageCenter.X,stageCenter.Y));
-            d.DrawGeometry(null,new Pen(Ink("#447DD3FC"),1.3),Arc(114,35,72));
-            d.DrawGeometry(null,new Pen(Ink("#3694A3B8"),1.2),Arc(114,215,52));
+            d.DrawGeometry(null,StarChart.PenOf("#447DD3FC",1.3),Arc(114,35,72));
+            d.DrawGeometry(null,StarChart.PenOf("#3694A3B8",1.2),Arc(114,215,52));
             d.Pop();
 
             // Expanding stealth pulse ring
             double pulseWave=(phase*1.35)%1.0;
             d.PushOpacity((1-pulseWave)*0.42);
-            d.DrawEllipse(null,new Pen(Ink("#38BDF8"),1.3),stageCenter,72+88*pulseWave,72+88*pulseWave);
+            d.DrawEllipse(null,StarChart.PenOf("#38BDF8",1.3),stageCenter,72+88*pulseWave,72+88*pulseWave);
             d.Pop();
 
             // Hero Proposal B emblem rendered in 0..128 vector space scaled to 164x164 centered on stageCenter
@@ -278,9 +272,9 @@ namespace LocalWatch
             if(axisT>0.01){
                 Point a0=new Point(18,106);
                 Point a1=new Point(18+(108-18)*axisT,106+(20-106)*axisT);
-                d.DrawLine(new Pen(Ink("#293244"),1.8),a0,a1);
+                d.DrawLine(StarChart.PenOf("#293244",1.8),a0,a1);
                 if(axisT<0.98){
-                    d.DrawLine(new Pen(Ink("#9938BDF8"),2.2),new Point(a1.X-14,a1.Y+13.4),a1);
+                    d.DrawLine(StarChart.PenOf("#9938BDF8",2.2),new Point(a1.X-14,a1.Y+13.4),a1);
                     d.DrawEllipse(Ink("#E0F2FE"),null,a1,2.6,2.6);
                 }
             }
@@ -291,7 +285,7 @@ namespace LocalWatch
             d.PushTransform(new TranslateTransform(-28*wingShift,22*wingShift));
             if(wingShift>0.04){
                 d.PushOpacity(wingShift*0.55);
-                d.DrawLine(new Pen(Ink("#6638BDF8"),5.0),new Point(22,85),new Point(22-22*wingShift,85+17*wingShift));
+                d.DrawLine(StarChart.PenOf("#6638BDF8",5.0),new Point(22,85),new Point(22-22*wingShift,85+17*wingShift));
                 d.Pop();
             }
             d.DrawGeometry(wingFill,null,wingGeom);
@@ -398,14 +392,14 @@ namespace LocalWatch
             Text(d,status,"Microsoft YaHei UI",13,"#E2E8F0",42,366,FontWeights.Normal);
             string pct=((int)Math.Round(effective*100)).ToString()+"%";
             Text(d,pct,"Consolas",12.5,"#7DD3FC",556,367,FontWeights.Bold);
-            d.DrawLine(new Pen(Ink("#272D3B"),1),new Point(598,367),new Point(598,383));
-            Tracked(d,"V 2.4.10",616,368,94,11,"#94A3B8");
+            d.DrawLine(StarChart.PenOf("#272D3B",1),new Point(598,367),new Point(598,383));
+            Tracked(d,"V 2.5.1",616,368,94,11,"#94A3B8");
 
             d.Pop();
 
             // Crisp carbon-titanium dual bevel window frame
-            d.DrawRoundedRectangle(null,new Pen(Ink("#32394A"),1.2),bounds,10,10);
-            d.DrawRoundedRectangle(null,new Pen(Ink("#2238BDF8"),1),new Rect(1.5,1.5,W-3,H-3),9,9);
+            d.DrawRoundedRectangle(null,StarChart.PenOf("#32394A",1.2),bounds,10,10);
+            d.DrawRoundedRectangle(null,StarChart.PenOf("#2238BDF8",1),new Rect(1.5,1.5,W-3,H-3),9,9);
         }
     }
 

@@ -8,7 +8,6 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Controls;
-using Windows.Globalization;
 using Windows.Media.Ocr;
 
 namespace LocalWatch
@@ -24,9 +23,12 @@ namespace LocalWatch
     }
     sealed class ScreenFrame
     {
+        static readonly Regex linkBreak=new Regex(@"\*|\s{2,}|[,，;；/|:：()（）]",RegexOptions.Compiled);
+        static readonly Regex pilotShape=new Regex(@"^[A-Za-z0-9_][A-Za-z0-9'._ -]*$",RegexOptions.Compiled);
+        static readonly Regex latinLetter=new Regex("[A-Za-z]",RegexOptions.Compiled);
         internal readonly DateTime At=DateTime.UtcNow;
         internal readonly List<ScreenWord[]> Rows=new List<ScreenWord[]>();
-        static readonly Regex words=new Regex(@"[a-zA-Z0-9'._-]+|[\u4e00-\u9fff]+");
+        static readonly Regex words=new Regex(@"[a-zA-Z0-9'._-]+|[\u4e00-\u9fff]+",RegexOptions.Compiled);
         static string Key(string s){return new string(s.Where(Char.IsLetterOrDigit).Select(Char.ToUpperInvariant).ToArray());}
         static string FuzzyKey(string key)
         {
@@ -45,7 +47,7 @@ namespace LocalWatch
         {
             var result=new Dictionary<Signal,Signal>();
             var known=new HashSet<string>(recent.Select(e=>e.Pilot).Concat(recent.SelectMany(e=>e.Targets)).Concat(marked??new string[0]).Where(s=>!String.IsNullOrEmpty(s)),StringComparer.OrdinalIgnoreCase);
-            var bodies=recent.Select(e=>new{Entry=e,Body=Key(e.Text),Fuzzy=FuzzyKey(Key(e.Text))}).Where(x=>x.Body.Length>=4).ToArray();
+            var bodies=recent.Select(e=>{var body=Key(e.Text);return new{Entry=e,Body=body,Fuzzy=FuzzyKey(body)};}).Where(x=>x.Body.Length>=4).ToArray();
             foreach(var row in Rows){
                 var glyphs=new List<ScreenWord>();
                 foreach(var w in row)glyphs.AddRange(Enumerable.Repeat(w,Key(w.Text).Length));
@@ -99,12 +101,12 @@ namespace LocalWatch
                 if(i<body.Length && !Char.IsLetterOrDigit(body[i]))continue;
                 var w=i==body.Length?null:color[n];
                 if(plainBegin>=0 && (w==null || w.Ink!=LinkInk.Plain || (w.Gap && color[n-1]!=w) ||
-                    Regex.IsMatch(body.Substring(plainLast+1,i-plainLast-1),@"\*|\s{2,}|[,，;；/|:：()（）]"))){
+                    linkBreak.IsMatch(body.Substring(plainLast+1,i-plainLast-1)))){
                     CollectPlain(body,plainBegin,plainLast+1,plainWords);
                     plainBegin=-1;
                 }
                 if(begin>=0 && (w==null || w.Ink!=ink || (w.Gap && color[n-1]!=w) ||
-                    Regex.IsMatch(body.Substring(last+1,i-last-1),@"\*|\s{2,}|[,，;；/|:：()（）]"))){
+                    linkBreak.IsMatch(body.Substring(last+1,i-last-1)))){
                     if(ink==LinkInk.Channel)Hide(mask,begin,last+1);
                     else Classify(map,body,begin,last+1,mask,pilots,known);
                     begin=-1;
@@ -150,7 +152,7 @@ namespace LocalWatch
                 if(i>pending){
                     int a=begin+pieces[pending].Index,b=begin+pieces[i-1].Index+pieces[i-1].Length;
                     string name=body.Substring(a,b-a);
-                    if(name.Length>=3 && Regex.IsMatch(name,@"^[A-Za-z0-9_][A-Za-z0-9'._ -]*$") && Regex.IsMatch(name,"[A-Za-z]")){
+                    if(name.Length>=3 && pilotShape.IsMatch(name) && latinLetter.IsMatch(name)){
                         if(ChannelIntel.SplitKnown(name,known,pilots)==0 && i-pending<=3 && name.Length<=37)pilots.Add(name);
                         Hide(mask,a,b);
                     }else if(i-pending>3)Hide(mask,a,b); // unresolved, don't invent several identities
@@ -213,8 +215,8 @@ namespace LocalWatch
             if(zone!=null && zone==last && cached!=null && hash==key && (DateTime.UtcNow-cached.At).TotalSeconds<15)return cached;
             var frame=new ScreenFrame();
             if(links>4 || lit>24){
-                var english=OcrEngine.TryCreateFromLanguage(new Language("en-US"));
-                var chinese=OcrEngine.TryCreateFromLanguage(new Language("zh-Hans-CN"));
+                var english=NameOcr.Engine("en-US");
+                var chinese=NameOcr.Engine("zh-Hans-CN");
                 if(english==null && chinese==null)throw new InvalidOperationException("请安装 Windows OCR");
                 int scale=Math.Min(3,(int)OcrEngine.MaxImageDimension/Math.Max(width,height));
                 if(scale<1)throw new InvalidOperationException("选区过大，请缩小");

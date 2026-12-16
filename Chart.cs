@@ -28,24 +28,59 @@ namespace LocalWatch
         void LocalCount(DrawingContext d,Star star,Point p)
         {
             int n;if(!Local.TryGetValue(star.Id,out n))return;
-            var t=new FormattedText(n.ToString(),CultureInfo.InvariantCulture,FlowDirection.LeftToRight,font,12,Ink("#FFFAFA"),VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            var t=ChartText(n.ToString(),12,"#FFFAFA");
             double width=Math.Max(20,t.Width+10);
             double left=p.X+12+width>ActualWidth?p.X-width-11:p.X+11;
             double top=p.Y<23?p.Y:p.Y-22;
-            d.DrawRoundedRectangle(Ink(n>=10?"#890D27":"#B53D5A"),new Pen(Ink(n>=10?"#FF556D":"#FF97A7"),n>=10?2:1),new Rect(left,top,width,19),5,5);
+            d.DrawRoundedRectangle(Ink(n>=10?"#890D27":"#B53D5A"),PenOf(n>=10?"#FF556D":"#FF97A7",n>=10?2:1),new Rect(left,top,width,19),5,5);
             d.DrawText(t,new Point(left+(width-t.Width)/2,top+(19-t.Height)/2-1));
         }
         public Action<Star> Chosen;
         public Action<string> Hover;
-        Typeface font=new Typeface("Segoe UI Semibold");
-        readonly Dictionary<string,Brush> palette=new Dictionary<string,Brush>();
-        readonly Pen line=new Pen(UI.Ink("#34506B"),0.85),dim=new Pen(UI.Ink("#283D56"),0.55),near=new Pen(UI.Ink("#638DB9"),1.35);
+        Typeface font=Themes.ActiveMapTypeface;
+        double renderDpi=1;
+        readonly Pen line=PenOf("#34506B",0.85),dim=PenOf("#283D56",0.55),near=PenOf("#638DB9",1.35);
+        static DashStyle Dashes(double on,double off)
+        {
+            var dash=new DashStyle(new[]{on,off},0);dash.Freeze();return dash;
+        }
+        static readonly DashStyle islandDash=Dashes(2.5,3),trigDash=Dashes(3.5,2.5),axisDash=Dashes(4,5),
+            edgeDash=Dashes(2,5),midDash=Dashes(3,5),essDash=Dashes(3,2);
+        struct Stroke : IEquatable<Stroke>
+        {
+            public Brush Color;
+            public double Width;
+            public DashStyle Dash;
+            public bool Round;
+            public bool Equals(Stroke other){return Color==other.Color && Width==other.Width && Dash==other.Dash && Round==other.Round;}
+            public override bool Equals(object other){return other is Stroke && Equals((Stroke)other);}
+            public override int GetHashCode(){return Color.GetHashCode()^Width.GetHashCode()^(Dash==null?0:Dash.GetHashCode())^(Round?1:0);}
+        }
+        [ThreadStatic] static Dictionary<Stroke,Pen> strokes;
+        internal static Pen PenOf(string hex,double width,DashStyle dash=null,bool round=false)
+        {
+            return PenOf(UI.Ink(hex),width,dash,round);
+        }
+        static Pen PenOf(Brush brush,double width,DashStyle dash=null,bool round=false)
+        {
+            if(strokes==null)strokes=new Dictionary<Stroke,Pen>();
+            var key=new Stroke{Color=brush,Width=width,Dash=dash,Round=round};
+            Pen pen;
+            if(strokes.TryGetValue(key,out pen))return pen;
+            pen=new Pen(brush,width);
+            if(dash!=null)pen.DashStyle=dash;
+            if(round)pen.StartLineCap=pen.EndLineCap=PenLineCap.Round;
+            pen.Freeze();
+            if(strokes.Count>=1024)strokes.Clear(); // Zoom and fading warnings vary continuously.
+            strokes.Add(key,pen);return pen;
+        }
         readonly Star[] nodes;
         DrawingGroup sky=new DrawingGroup();
         internal void ApplyTheme(ThemePalette p)
         {
             font=Themes.ActiveMapTypeface;
             uiFont=Themes.ActiveUiTypeface;
+            textCache.Clear();noteCache.Clear();
             var next=new DrawingGroup();
             using(var d=next.Open()){
                 d.DrawRectangle(Ink(p.ChartSky),null,new Rect(0,0,1100,650));
@@ -65,11 +100,7 @@ namespace LocalWatch
             var brush=new RadialGradientBrush(color,Color.FromArgb(0,color.R,color.G,color.B));brush.Freeze();return brush;
         }
         readonly Brush flare=Glow("#A8F43F5E"),beacon=Glow("#8E38BDF8");
-        Brush Ink(string hex)
-        {
-            Brush brush;if(!palette.TryGetValue(hex,out brush)){brush=UI.Ink(hex);brush.Freeze();palette.Add(hex,brush);}
-            return brush;
-        }
+        static Brush Ink(string hex){return UI.Ink(hex);}
         internal bool IsUnclickable(Star s){return s!=null && Projecting && RegionCluster==0 && s.IsTriglavian;}
         void DrawTriglavian(DrawingContext d,Point p,double size,bool isHovered,bool light)
         {
@@ -81,7 +112,7 @@ namespace LocalWatch
                 g.LineTo(new Point(p.X-size*1.08,p.Y+size*0.86),true,false);
             }
             tri.Freeze();
-            d.DrawGeometry(Ink(light?"#FFE4E6":"#24060D"),new Pen(Ink(light?"#BE123C":(isHovered?"#FF5C77":"#EF233C")),isHovered?2.3:1.7),tri);
+            d.DrawGeometry(Ink(light?"#FFE4E6":"#24060D"),PenOf(light?"#BE123C":(isHovered?"#FF5C77":"#EF233C"),isHovered?2.3:1.7),tri);
             d.DrawEllipse(Ink(light?"#BE123C":"#FF4D6D"),null,new Point(p.X,p.Y+size*0.16),1.6,1.6);
         }
         public StarChart(Universe u)
@@ -246,9 +277,9 @@ namespace LocalWatch
             ArrangeRegion();
             if(Projecting)DrawBands(d);
             bool light=Themes.Current.Light;
-            var path=new Pen(Ink(light?"#94A3B8":"#55749A"),1.1);
-            var adjacent=new Pen(Ink(light?"#0284C7":"#61D6C3"),1.85);
-            var rim=new Pen(Ink(light?"#475569":"#ABC4DE"),1.1);
+            var path=PenOf(light?"#94A3B8":"#55749A",1.1);
+            var adjacent=PenOf(light?"#0284C7":"#61D6C3",1.85);
+            var rim=PenOf(light?"#475569":"#ABC4DE",1.1);
             if(Projecting)ProjectionGates(d);
             else foreach(var a in cluster)foreach(int id in a.Gates){
                 if(a.Id>=id || !layout.ContainsKey(id))continue;
@@ -262,17 +293,17 @@ namespace LocalWatch
                 int count;Hits.TryGetValue(a.Id,out count);
                 bool home=a==Home,active=a==Selected,danger=Risk.Contains(a.Id),hot=count>0,recent=hot&&Newest.Contains(a.Id);
                 if(hot || home)d.DrawEllipse(home?beacon:flare,null,p,recent?32:24,recent?32:24);
-                if(hot)d.DrawEllipse(null,new Pen(Ink(recent?"#FF7064":"#EC776B"),recent?2.6:1.65),p,11,11);
+                if(hot)d.DrawEllipse(null,PenOf(recent?"#FF7064":"#EC776B",recent?2.6:1.65),p,11,11);
                 if(!danger && Intel.Missing.Contains(a.Id))DrawMissing(d,p);
                 if(danger && (home || hot))Warning(d,a,p);
-                if(home||active)d.DrawEllipse(null,new Pen(Ink(home?"#63F7C8":"#FFFFFF"),2.2),p,home?12:14,home?12:14);
+                if(home||active)d.DrawEllipse(null,PenOf(home?"#63F7C8":"#FFFFFF",2.2),p,home?12:14,home?12:14);
                 bool within=Reach.Contains(a.Id),origin=a==Rally,ringMode=Projecting && RegionCluster==0 && !UmbrellaIslands;
                 if(a.IsTriglavian && (Projecting || !home)){
                     DrawTriglavian(d,p,hovered==a?7.2:ringMode?5.8:5.0,hovered==a,light);
                 }else if(ringMode && a.IsHighSec && !home && !hot && !origin){
-                    d.DrawEllipse(Ink(light?"#F1F5F9":"#18262B"),new Pen(Ink(light?"#64748B":"#5E8078"),1.3),p,3.5,3.5);
+                    d.DrawEllipse(Ink(light?"#F1F5F9":"#18262B"),PenOf(light?"#64748B":"#5E8078",1.3),p,3.5,3.5);
                 }else if(ringMode && a.IsLowSec && within && !home && !hot && !origin){
-                    d.DrawEllipse(Ink(light?"#D97706":"#F59E0B"),new Pen(Ink(light?"#FEF3C7":"#FDE68A"),1.2),p,4.9,4.9);
+                    d.DrawEllipse(Ink(light?"#D97706":"#F59E0B"),PenOf(light?"#FEF3C7":"#FDE68A",1.2),p,4.9,4.9);
                 }else{
                     string node=Projecting && RegionCluster==0?(origin?"#F0FEFF":within?ReachColor(a):"#647892"):a.Tint;
                     double dotSize=home?6.4:Projecting&&RegionCluster==0&&!origin&&!hot?(within?4.6:3.5):4.6;
@@ -299,6 +330,7 @@ namespace LocalWatch
         }
         protected override void OnRender(DrawingContext d)
         {
+            renderDpi=VisualTreeHelper.GetDpi(this).PixelsPerDip;
             PilotLinks.Clear();MarkButtons.Clear();TagButtons.Clear();CloseButtons.Clear();
             d.PushTransform(new ScaleTransform(ActualWidth/1100,ActualHeight/650));
             d.DrawDrawing(sky);d.Pop();
@@ -316,9 +348,9 @@ namespace LocalWatch
                 if(count>0){
                     double r=Math.Min(12,4+Math.Log(count+1)*2.5)*(zoom<8?0.62:1);
                     d.DrawEllipse(flare,null,p,r*3.3,r*3.3);
-                    d.DrawEllipse(Ink("#FF7261"),new Pen(Ink("#FFA497"),1),p,r*.65,r*.65);
+                    d.DrawEllipse(Ink("#FF7261"),PenOf("#FFA497",1),p,r*.65,r*.65);
                 }
-                if(count>0 && Newest.Contains(a.Id))d.DrawEllipse(null,new Pen(Ink("#FF987D"),1.5),p,9,9);
+                if(count>0 && Newest.Contains(a.Id))d.DrawEllipse(null,PenOf("#FF987D",1.5),p,9,9);
                 if(!intel && Intel.Missing.Contains(a.Id))DrawMissing(d,p);
                 if(intel)Warning(d,a,p);
             }
@@ -327,10 +359,10 @@ namespace LocalWatch
                 var p=P(a);int count;Hits.TryGetValue(a.Id,out count);bool intel=Risk.Contains(a.Id);
                 if(a==Home){
                     d.DrawEllipse(beacon,null,p,32,32);
-                    d.DrawEllipse(null,new Pen(Ink("#55F6C1"),2.5),p,10,10);
+                    d.DrawEllipse(null,PenOf("#55F6C1",2.5),p,10,10);
                     if(count==0)d.DrawEllipse(Ink("#72FFD7"),null,p,4.5,4.5);
                 }
-                if(a==Selected)d.DrawEllipse(null,new Pen(Ink("#E3F2FF"),1.2),p,15,15);
+                if(a==Selected)d.DrawEllipse(null,PenOf("#E3F2FF",1.2),p,15,15);
                 bool priority=a==Home||a==Selected||count>0||intel||Local.ContainsKey(a.Id);
                 if((priority && labels.Count<80) || (zoom>12 && labels.Count<42) || (zoom<=12 && a.Gates.Length>=7 && labels.Count<14))
                     Label(d,a.DisplayName+(count>0?"  ×"+count:""),new Point(p.X+(priority?7:0),p.Y),

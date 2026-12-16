@@ -126,10 +126,10 @@ namespace LocalWatch
             double barWidth=146;
             double barX=at.X+width-barWidth;
             var bar=new Rect(barX,at.Y-1,barWidth,18);
-            d.DrawRoundedRectangle(Ink("#18181C"),new Pen(Ink("#3F3F46"),0.8),bar,3,3);
+            d.DrawRoundedRectangle(Ink("#18181C"),PenOf("#3F3F46",0.8),bar,3,3);
             var activeTag=GetTag(name);
             double x=barX;
-            var divider=new Pen(Ink("#2E2E36"),0.8);
+            var divider=PenOf("#2E2E36",0.8);
             for(int i=0;i<AllTags.Length;i++){
                 double w=TagWidths[i];
                 var seg=new Rect(x,bar.Y,w,bar.Height);
@@ -146,7 +146,7 @@ namespace LocalWatch
             var text=Note(name,"#93DBFF",13,Math.Max(20,width));
             var hit=new Rect(at.X,at.Y,Math.Min(Math.Max(20,width),text.Width),18);
             d.DrawText(text,at);
-            d.DrawLine(new Pen(Ink("#7893DBFF"),1),hit.BottomLeft,hit.BottomRight);
+            d.DrawLine(PenOf("#7893DBFF",1),hit.BottomLeft,hit.BottomRight);
             PilotLinks.Add(Tuple.Create(hit,name));
         }
     }

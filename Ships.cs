@@ -104,8 +104,9 @@ namespace LocalWatch
         public static string Read(string text,Signal e)
         {
             text=negatedHull.Replace(denied.Replace(text,"|"),"|");
-            bool flagged=drop.IsMatch(text),probe=probes.IsMatch(text);
-            text=probes.Replace(drop.Replace(text,"|"),"|");
+            bool flagged=false,probe=false;
+            text=drop.Replace(text,m=>{flagged=true;return "|";});
+            text=probes.Replace(text,m=>{probe=true;return "|";});
             var found=new List<string>();
             text=pattern.Replace(text,m=>{
                 string raw=m.Value.TrimEnd('*');

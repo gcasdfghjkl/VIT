@@ -16,6 +16,17 @@ namespace LocalWatch
 {
     static class NameOcr
     {
+        static readonly Dictionary<string,OcrEngine> engines=new Dictionary<string,OcrEngine>(StringComparer.OrdinalIgnoreCase);
+        internal static OcrEngine Engine(string language)
+        {
+            lock(engines){
+                OcrEngine engine;
+                if(engines.TryGetValue(language,out engine))return engine;
+                engine=OcrEngine.TryCreateFromLanguage(new Language(language));
+                if(engine!=null)engines[language]=engine;
+                return engine;
+            }
+        }
         internal static Bitmap Crop(Bitmap source,Zone z,Reading reading,PilotLine line)
         {
             int pos=reading.Rows.IndexOf(line);
@@ -56,7 +67,7 @@ namespace LocalWatch
         }
         internal static string[] Read(Bitmap sheet,int rows)
         {
-            var engine=OcrEngine.TryCreateFromLanguage(new Language("en-US"));
+            var engine=Engine("en-US");
             if(engine==null) throw new InvalidOperationException("未安装 Windows 英语 OCR");
             var result=RecognizeImage(sheet,engine);
             var names=new string[rows];
@@ -78,14 +89,19 @@ namespace LocalWatch
             using(var writer=new DataWriter()) { writer.WriteBytes(pixels); buffer=writer.DetachBuffer(); }
             using(var image=SoftwareBitmap.CreateCopyFromBuffer(buffer,BitmapPixelFormat.Bgra8,sheet.Width,sheet.Height,BitmapAlphaMode.Ignore))
             {
-                var operation=engine.RecognizeAsync(image);
-                var wait=System.Diagnostics.Stopwatch.StartNew();
-                while(operation.Status==AsyncStatus.Started)
-                {
-                    if(wait.ElapsedMilliseconds>6000) {operation.Cancel();throw new TimeoutException("OCR 超时");}
-                    System.Threading.Thread.Sleep(10);
+                lock(engine){
+                    var operation=engine.RecognizeAsync(image);
+                    var done=new System.Threading.ManualResetEventSlim(false);
+                    bool closed=false;
+                    try{
+                        operation.Completed=delegate{lock(done){if(!closed)done.Set();}};
+                        if(!done.Wait(6000)){operation.Cancel();throw new TimeoutException("OCR 超时");}
+                        return operation.GetResults();
+                    }finally{
+                        // Cancellation can complete after the caller has already timed out.
+                        lock(done){closed=true;done.Dispose();}
+                    }
                 }
-                return operation.GetResults();
             }
         }
     }
@@ -146,13 +162,21 @@ namespace LocalWatch
 
     // Keep only anonymised image keys and OCR text in RAM. A completed job never
     // replaces the roster: it can only supply a name for a currently visible key.
-    class NameCache
+    class NameCache : IDisposable
     {
+        static readonly Regex spaces=new Regex(@"\s+",RegexOptions.Compiled);
+        static readonly Regex nameShape=new Regex(@"^[\p{L}0-9][\p{L}0-9.' -]{1,36}$",RegexOptions.Compiled);
         readonly Dictionary<string,string> names=new Dictionary<string,string>();
         readonly Dictionary<string,Bitmap> queue=new Dictionary<string,Bitmap>();
         Task<Dictionary<string,string>> job;
         long retry;
         public string Error="";
+        public void Dispose()
+        {
+            // Submitted strips are owned and released by the worker's finally block.
+            foreach(var pair in queue)pair.Value.Dispose();
+            queue.Clear();names.Clear();
+        }
         public void Begin(long now)
         {
             if(job==null || !job.IsCompleted)return;
@@ -172,8 +196,8 @@ namespace LocalWatch
         }
         public static string Clean(string raw)
         {
-            string text=Regex.Replace((raw??"").Replace('’','\'').Trim(),@"\s+"," ");
-            return Regex.IsMatch(text,@"^[\p{L}0-9][\p{L}0-9.' -]{1,36}$") && !text.EndsWith("..")?text:"";
+            string text=spaces.Replace((raw??"").Replace('’','\'').Trim()," ");
+            return nameShape.IsMatch(text) && !text.EndsWith("..")?text:"";
         }
         public void Collect(Bitmap bmp,Zone zone,Reading read,long now)
         {

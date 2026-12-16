@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
@@ -21,9 +22,11 @@ namespace LocalWatch
     public class EsiReply {public Pilot[] characters {get;set;}}
     static class Lookup
     {
-        static Lookup() { System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12; }
-        static readonly HttpClient client=new HttpClient{Timeout=TimeSpan.FromSeconds(14)};
-        static readonly Dictionary<string,Pilot> cache=new Dictionary<string,Pilot>(StringComparer.OrdinalIgnoreCase);
+        static readonly Regex nameShape=new Regex(@"^[\p{L}\p{M}\p{Nd} .'\-]{1,37}$",RegexOptions.Compiled);
+        static Lookup() {NetConfig.Init();}
+        static readonly HttpClient client=new HttpClient(new HttpClientHandler{AutomaticDecompression=NetConfig.Compression}){
+            Timeout=TimeSpan.FromSeconds(14),MaxResponseContentBufferSize=2*1024*1024};
+        static readonly ConcurrentDictionary<string,Pilot> cache=new ConcurrentDictionary<string,Pilot>(StringComparer.OrdinalIgnoreCase);
         public static string[] Names(string raw)
         {
             if (raw==null || raw.Length>200000) throw new ArgumentException("请粘贴有效的 EVE 成员名单");
@@ -33,7 +36,7 @@ namespace LocalWatch
             {
                 string name=s.Trim().Trim('\uFEFF','\u200B').Trim();
                 if(name.Length==0) continue;
-                if(!Regex.IsMatch(name,@"^[\p{L}\p{M}\p{Nd} .'\-]{1,37}$"))
+                if(!nameShape.IsMatch(name))
                     throw new ArgumentException("第 "+(list.Count+1)+" 行格式异常，请只保留角色名，每行一人");
                 if(seen.Add(name)) list.Add(name);
             }
@@ -51,7 +54,9 @@ namespace LocalWatch
             var pending=names.Where(n=>!cache.ContainsKey(n)).ToArray();
             for(int i=0;i<pending.Length;i+=500)
             {
-                string body=new JavaScriptSerializer().Serialize(pending.Skip(i).Take(500).ToArray());
+                var batch=pending.Skip(i).Take(500).ToArray();
+                var requested=new HashSet<string>(batch,StringComparer.OrdinalIgnoreCase);
+                string body=new JavaScriptSerializer().Serialize(batch);
                 using(var request=new HttpRequestMessage(HttpMethod.Post,"https://esi.evetech.net/universe/ids"))
                 {
                     request.Headers.Add("User-Agent",Brand.Agent);
@@ -62,11 +67,11 @@ namespace LocalWatch
                         if(!response.IsSuccessStatusCode) throw new InvalidOperationException("ESI 返回 "+(int)response.StatusCode+"，请检查名单或稍后重试");
                         foreach(var pilot in Parse(await response.Content.ReadAsStringAsync()))
                             if(pilot.Found && !String.IsNullOrWhiteSpace(pilot.Name) &&
-                               pending.Skip(i).Take(500).Contains(pilot.Name,StringComparer.OrdinalIgnoreCase)) cache[pilot.Name]=pilot;
+                               requested.Contains(pilot.Name)) cache[pilot.Name]=pilot;
                     }
                 }
             }
-            return names.Select(n=>cache.ContainsKey(n)?cache[n]:new Pilot{Name=n}).ToList();
+            return names.Select(n=>{Pilot pilot;return cache.TryGetValue(n,out pilot)?pilot:new Pilot{Name=n};}).ToList();
         }
     }
 }

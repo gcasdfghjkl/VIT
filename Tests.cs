@@ -184,6 +184,65 @@ namespace LocalWatch
             var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
             using(var output=File.Create("check/"+file+".png"))png.Save(output);
         }
+        static void CollectText(DependencyObject node,System.Text.StringBuilder output)
+        {
+            var label=node as TextBlock;
+            if(label!=null)output.AppendLine(new System.Windows.Documents.TextRange(label.ContentStart,label.ContentEnd).Text);
+            int count=System.Windows.Media.VisualTreeHelper.GetChildrenCount(node);
+            for(int i=0;i<count;i++)CollectText(System.Windows.Media.VisualTreeHelper.GetChild(node,i),output);
+        }
+        static void HistoryChecks(Universe map)
+        {
+            var hork=map.Stars[ChannelIntel.HorkkisenId];
+            var now=DateTime.UtcNow;
+            var source=new[]{
+                new Signal{Kind="危险",At=hork,Channel="a",Time=now.AddSeconds(-200),SpecialWatch=true,Quantity="7",Text="forming"},
+                new Signal{Kind="危险",At=hork,Channel="b",Time=now.AddSeconds(-150),Targets=new[]{"Vex Marlow"},Text="Vex Marlow",Hull="Heron"},
+                new Signal{Kind="安全",At=hork,Channel="b",Time=now.AddSeconds(-125),Text="clr"},
+                new Signal{Kind="危险",Channel="b",Time=now.AddSeconds(-110),Targets=new[]{"Marlow"},Text="Marlow",WatchReason="probe"},
+                new Signal{Kind="危险",At=hork,Channel="b",Time=now,Targets=new[]{"MARLOW"},Text="forming",SpecialWatch=true,Quantity="12"}
+            };
+            var expected=source.Last().Clone();
+            ChannelIntel.ReconcileWithHistory(expected,source.Take(4).Select(e=>e.Clone()).ToList());
+            var frame=IntelFrame.Build(source,now,180,true);
+            var actual=frame.ActiveReports[hork.Id];
+            Check(actual.Summary==expected.Summary && actual.SpecialTag==expected.SpecialTag && actual.SpecialTag.Contains("+5") &&
+                actual.Targets.SequenceEqual(expected.Targets) && actual.Hull=="" && actual.WatchReason=="probe" && source.Last().WatchReason=="",
+                "indexed history matches full scan across channel boundaries, 150s cutoff, clear, pilot clue and Horkkisen delta");
+        }
+        static void WelcomeChecks(Dashboard board,Settings settings)
+        {
+            Check(!settings.FirstRunSeen && !Settings.Parse("{}").FirstRunSeen,"welcome defaults off for new and upgraded settings");
+            var pending=new Settings();
+            pending.Zones.Add(new Zone{Device="one",Width=168,Height=174});
+            var blocked=new Dashboard(pending,true,board.Tactical.Map);
+            int captures=0;
+            Func<Zone,Bitmap> capture=z=>{captures++;return Sample(1);};
+            blocked.CreateWelcomeDialog().Close();
+            blocked.Tactical.StartServices();
+            blocked.StartOnce(capture);blocked.Poll(capture);
+            Check(!pending.FirstRunSeen && !blocked.Main.IsEnabled && !blocked.Tactical.ServicesRunning && captures==0,"dismissal does not accept or permit background services or capture");
+            blocked.Main.Close();
+            var guide=board.CreateWelcomeDialog();
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.5.1" && Updater.CurrentVersion=="2.5.1","welcome branding and release version");
+            Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
+            Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
+            Render(guide,"first-run");
+            var output=new System.Text.StringBuilder();
+            CollectText((DependencyObject)guide.Content,output);
+            string text=output.ToString();
+            foreach(string phrase in new[]{"账号合规与风险提示","自行评估并承担账号使用风险","本工具选区截图只在内存中处理，不保存或上传。","角色查询和威胁分析仅提交上面列出的名字或角色 ID。",
+                "使用 ESI 定位时，角色名与角色 ID、手填星系名、框选坐标和 Client ID 可能写入配置，刷新令牌由当前 Windows 用户的 DPAPI 加密后保存。",
+                "LocalThreat","可分享","GitHub","跳桥授权","请不要分享配置文件。","没有游戏内存读取、缓存抓取、自动按键或持续剪贴板监听。","SMT"})
+                Check(text.Contains(phrase),"welcome disclosure: "+phrase);
+            guide.Get<Button>("AcceptWelcome").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(settings.FirstRunSeen && Settings.Parse(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(settings)).FirstRunSeen,"welcome acceptance persists");
+            bool reopened=false;
+            var about=Dashboard.CreateAbout(board.Main,null,delegate{reopened=true;});
+            about.Get<Button>("OpenWelcome").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(reopened,"About opens guide callback");
+            about.Close();
+        }
         static void RenderPanel(Window window,string file)
         {
             var panel=window.Get<Border>("IntelPanel");
@@ -573,12 +632,20 @@ namespace LocalWatch
                 Check(Settings.Parse(codec.Serialize(pair)).Volume==84,"volume changes only once");
                 var settings=new Settings();
                 var board=new Dashboard(settings,false);
+                Check(UI.Ink("#38BDF8").IsFrozen && Object.ReferenceEquals(UI.Ink("#38BDF8"),UI.Ink("#38bdf8")),"frozen case-insensitive WPF brush cache");
+                Check(StarChart.PenOf("#38BDF8",1).IsFrozen && Object.ReferenceEquals(StarChart.PenOf("#38BDF8",1),StarChart.PenOf("#38bdf8",1)),"shared frozen map pens");
+                Check(ChannelIntel.ContainsAsciiToken("Vex", "vex") && ChannelIntel.ContainsAsciiToken("aVex Vex9_veX中", "vex") &&
+                    ChannelIntel.ContainsAsciiToken("(Vex.Marlow)","vex.marlow"),"ASCII token case, punctuation and later valid occurrence");
+                Check(!ChannelIntel.ContainsAsciiToken("9Vex VexA", "vex") && !ChannelIntel.ContainsAsciiToken("vex", "") &&
+                    !ChannelIntel.ContainsAsciiToken(null,"vex") && !ChannelIntel.ContainsAsciiToken("VexXMarlow","vex.marlow"),"ASCII token rejects partial, empty and regex wildcard matches");
+                Check((System.Net.ServicePointManager.SecurityProtocol & System.Net.SecurityProtocolType.Tls12)==System.Net.SecurityProtocolType.Tls12,"TLS 1.2 remains available");
                 Check(board.Areas.Count==0 && board.Main.Get<TextBlock>("VolLabel").Text=="30%","empty UI");
                 board.Main.Width=1060;board.Main.Height=760;
                 Render(board.Main,"main");
                 var tactical=board.Tactical;
                 var atlas=tactical.Map;
                 Check(atlas.Stars.Count==8490 && atlas.Stars.Values.Count(s=>s.Plotted)==5485,"full SDE");
+                HistoryChecks(atlas);
                 var jita=atlas.Find("Jita");var tama=atlas.Find("Tama");
                 Check(atlas.Find("吉他")==jita && jita.Id==30000142 && jita.Gates.Length==7 && jita.Region=="伏尔戈","SDE bilingual names and official Chinese region");
                 Check(atlas.Find("4-HWWF").Region=="静寂谷" && atlas.Find("W6VP-Y").Region=="特布特" && atlas.Find("FDZ4-A").Region=="对舞之域" &&
@@ -759,10 +826,6 @@ namespace LocalWatch
                 File.AppendAllText(sampleFile,"Tama clear\r\n",System.Text.Encoding.Unicode);
                 logs.Update(localPath,"");logs.Update(localPath,"");
                 Check(logs.Events.Count==2 && logs.Events.First().Kind=="安全","incremental log deduplication");
-                if(args.Length==0 && Directory.Exists(LogBook.DefaultPath)){
-                    logs.Update(LogBook.DefaultPath,"");
-                    Console.WriteLine("Actual logs: "+logs.Positions.Count(p=>p.At!=null)+" mapped positions, "+logs.Events.Count+" entries (text withheld)");
-                }
                 var sampleKill=Battle.Parse("{\"killmail_id\":10,\"sequence_id\":50,\"esi\":{\"killmail_time\":\"2026-12-15T00:03:04Z\",\"solar_system_id\":30000142,\"victim\":{\"ship_type_id\":585}},\"zkb\":{\"totalValue\":75000000,\"npc\":false,\"attackerCount\":3}}");
                 Check(sampleKill.Link=="https://zkillboard.com/kill/10/" && sampleKill.Amount.Contains("75"),"r2z2");
                 if(File.Exists("check/kill.json")){
@@ -1050,6 +1113,12 @@ namespace LocalWatch
                 int beforeClose=tactical.NearestJumps;
                 chart.DismissBubble(focused.BubbleKey);chart.DismissBubble("kb/9001");
                 tactical.PaintFeed(true);Render(board.Main,"closed");
+                var battleList=board.Main.Get<ListBox>("Battles");
+                var renderedRows=battleList.ItemsSource;
+                tactical.PaintFeed();
+                Check(Object.ReferenceEquals(renderedRows,battleList.ItemsSource),"unchanged feed keeps the bound collection");
+                tactical.PaintFeed(true);
+                Check(!Object.ReferenceEquals(renderedRows,battleList.ItemsSource),"forced feed refresh rebuilds rows");
                 Check(!chart.CloseButtons.Any(c=>c.Item2==focused.BubbleKey||c.Item2=="kb/9001") && chart.PilotLinks.Count==0 && chart.Intel.Watches.Count==1 && chart.Risk.Contains(nfm.Id)&&tactical.NearestJumps==beforeClose&&chart.Hits[nfm.Id]==1,"hide across feed refresh without clearing risk, range, watch or kill");
                 var newer=parseReport("NFM-0V* Vex Marlow  Prospect",0);
                 tactical.ShowLog(new[]{newer}.ToList(),"Test");Render(board.Main,"fresh-bubble");
@@ -1068,7 +1137,10 @@ namespace LocalWatch
                 Check(chart.GetTag("Vex Marlow")==PilotTag.None && chart.Intel.Watches.Count==0 && settings.PilotTags.Count==0,"toggle off Harmless clears tag");
                 // #1 & #2: Pin icon color consistency, dark context menu style, and About dialog content.
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
+                WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.5.1" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                    aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");
                 // Theme switching: 10 redesigned high-contrast themes (5 dark + 5 light, 4 cute) + 4 crisp Windows-native fonts.
@@ -1080,13 +1152,18 @@ namespace LocalWatch
                 board.ApplyTheme("mist",false);
                 Check(Themes.Current.Id=="mist" && Themes.Current.Light && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["InkInfo"]).Color.ToString()=="#FF0369A1" && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["InkDanger"]).Color.ToString()=="#FFB91C1C","switch to high-contrast low-saturation mist light theme");
                 Render(board.Main,"theme-mist");
+                var lightGuide=board.CreateWelcomeDialog();
+                Render(lightGuide,"first-run-light");lightGuide.Close();
                 board.ApplyTheme("azure",false);
                 Check(Themes.Current.Id=="azure" && Themes.Current.Light && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["CanvasBg"]).Color.ToString()=="#FFDCEBFB","switch to higher-saturation azure light theme");
                 Render(board.Main,"theme-azure");
                 board.ApplyTheme("hdrlight",false);
                 Check(Themes.Current.Id=="hdrlight" && Themes.Current.Light && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["CanvasBg"]).Color.ToString()=="#FFCFCBC4" && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["TextBrush"]).Color.ToString()=="#FF111111","switch to HDR-friendly high-contrast warm grey light theme");
                 Render(board.Main,"theme-hdrlight");
+                var originalLabel=chart.ChartText("4-HWWF",12,"#38BDF8");
+                Check(Object.ReferenceEquals(originalLabel,chart.ChartText("4-HWWF",12,"#38BDF8")),"map label cache hit");
                 board.ApplyFontStyle("cute",false);
+                Check(!Object.ReferenceEquals(originalLabel,chart.ChartText("4-HWWF",12,"#38BDF8")),"font switch immediately invalidates map labels");
                 board.ApplyTheme("berry",false);
                 Check(Themes.Current.Id=="berry" && !Themes.Current.Light && Themes.Current.Cute && Themes.FontId=="cute" && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["CanvasBg"]).Color.ToString()=="#FF1B1216" && board.Main.FontFamily.Source.Contains("Comic Sans MS"),"switch to dark cocoa berry cute theme with crisp native cute font");
                 Render(board.Main,"theme-berry");

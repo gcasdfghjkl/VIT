@@ -36,6 +36,12 @@
 ### `Tune.xaml` (Zone Calibration Dialog — 17 named elements)
 `Preview`, `NumberRect`, `Cancel`, `Done`, `Caption`, `CountHint`, `PickNumber`, `AutoNumber`, `NoNumber`, `SplitLabel`, `Split`, `LightLabel`, `Light`, `Summary`, `Unknown`, `ResetSelf`, `Note`
 
+### `About.xaml` (About & Credits Dialog — 10 named elements)
+`AboutLogo`, `AboutVersion`, `AboutAuthor`, `AboutGameId`, `AboutInspiration`, `OpenSmt`, `AboutUpdate`, `OpenReleases`, `OpenWelcome`, `CloseAbout`
+
+### `Welcome.xaml` (First-Run Tutorial, Account Risk & Privacy Notice Dialog — 7 named elements)
+`WelcomeLogo`, `WelcomeVersion`, `WelcomeAuthor`, `WelcomeGameId`, `WelcomeSmtLink`, `WelcomePolicyLink`, `AcceptWelcome`
+
 ### `VIT.xaml` & `Wordmark.xaml` (Vector Brand Assets)
 - No named controls; loaded as vector artwork resources for icons, splash, and top-bar branding.
 
@@ -47,3 +53,4 @@
 | 2026-12-16 | CTR-002 | Astra / lead | `Main.xaml`: add `ScreenLogButton` Button, `ScreenStatus` TextBlock (Tactical), `Rail` Button style. Move existing controls, preserve all lookup names, keys and types, including template-local Sheen (inert). Keep Modules and MonitorControls indices. | Active |
 | 2026-12-16 | CTR-003 | Lead | `About.xaml` added (`AboutLogo`, `AboutVersion`, `AboutAuthor`, `AboutGameId`, `CloseAbout`); `Main.xaml`: added dark `ContextMenu`/`MenuItem`/`Separator` styles, fixed `Pin` Rail template & `Watchlist` palette, added `About`, `SetPlace`, `KbTabCore`/`KbTabNorth`/`KbTabWest`, `KbDotNorth`/`KbDotWest`, `DotlanLabel`, `UmbrellaLabel`, `TestClear`, `TestBurst`; moved `Dotlan` into `RangeTools` as icon toggle. | Active |
 | 2026-12-16 | CTR-004 | Lead | Added `Themes.cs` (5 live themes via `DynamicResource` brush tokens `CanvasBg`/`RailBg`/`CardBg`/`RaisedBg`/`ActiveBg`/`WellBg`/`LineBrush`/`SubtleLine`/`DividerBrush`/`TextBrush`/`SubText`/`AccentSoft`/`PrimaryBg`/`PrimaryFg`), `ThemeButton` in left rail, and mass-entry spike/excluded-systems controls (`TestSpike`, `SpikeAlert`, `SpikeLess`, `SpikeLimit`, `SpikeMore`, `ManageExcluded`, `ExcludedPreview`) in `OptionsBar`. | Active |
+| 2026-12-17 | CTR-005 | Coordinator | Added `Welcome.xaml` (`WelcomeLogo`, `WelcomeVersion`, `WelcomeAuthor`, `WelcomeGameId`, `WelcomeSmtLink`, `WelcomePolicyLink`, `AcceptWelcome`) for first-run tutorial, account-risk warning, local-memory-only capture & DPAPI privacy notice, and author/SMT credits; expanded `About.xaml` with `AboutInspiration`, `OpenSmt`, `OpenWelcome` and bumped version strings to `2.5.1`. | Active |

@@ -14,6 +14,9 @@ namespace LocalWatch
 {
     static class BridgeSource
     {
+        static readonly Regex exportHeader=new Regex(@"(?i)^from[,\t]to\r?(\n|$)",RegexOptions.Compiled);
+        static readonly Regex exportLine=new Regex(@"(?m)^[ \t]*(?:\d+[ \t]+)?([^\r\n»]+?)[ \t]*»[ \t]*([^\r\n»]+?)(?:[ \t]+-[ \t]+[^\r\n]*)?\r?$",RegexOptions.Compiled);
+        static BridgeSource(){NetConfig.Init();}
         // Alliance exports are independent of ESI. Never send a bearer token or follow a login redirect.
         static readonly HttpClient client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
             MaxResponseContentBufferSize=512*1024,Timeout=TimeSpan.FromSeconds(15)};
@@ -69,8 +72,8 @@ namespace LocalWatch
                 text=String.Join("\n",rows);
             }else{
                 if(text.Count(c=>c=='\n')>6000||text.Split('\n').Any(line=>line.Length>512))throw new FormatException("线路行过长");
-                text=Regex.Replace(text,@"(?i)^from[,\t]to\r?(\n|$)","");
-                text=Regex.Replace(text,@"(?m)^[ \t]*(?:\d+[ \t]+)?([^\r\n»]+?)[ \t]*»[ \t]*([^\r\n»]+?)(?:[ \t]+-[ \t]+[^\r\n]*)?\r?$","$1 ↔ $2");
+                text=exportHeader.Replace(text,"");
+                text=exportLine.Replace(text,"$1 ↔ $2");
             }
             var links=Routes.Parse(map,text);
             if(links.Count==0)throw new FormatException("没有可用线路");

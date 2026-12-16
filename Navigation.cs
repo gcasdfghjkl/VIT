@@ -10,6 +10,8 @@ namespace LocalWatch
 {
     sealed class Routes
     {
+        static readonly Regex linkSeparator=new Regex(@"\s*(?:<=>|<->|->|»|↔|→|,|，|;|\||\t|\s+-\s+)\s*",RegexOptions.Compiled);
+        static readonly Regex spaces=new Regex(@"\s+",RegexOptions.Compiled);
         readonly Universe map;
         public readonly Dictionary<int,int> Distance=new Dictionary<int,int>();
         readonly Dictionary<int,int> parent=new Dictionary<int,int>();
@@ -23,8 +25,8 @@ namespace LocalWatch
                 line++;
                 var value=raw.Split('#')[0].Trim();
                 if(value.Length==0)continue;
-                var parts=Regex.Split(value,@"\s*(?:<=>|<->|->|»|↔|→|,|，|;|\||\t|\s+-\s+)\s*");
-                if(parts.Length==1)parts=Regex.Split(value,@"\s+");
+                var parts=linkSeparator.Split(value);
+                if(parts.Length==1)parts=spaces.Split(value);
                 var a=map.Find(parts[0]);var b=parts.Length==2?map.Find(parts[1]):null;
                 if(a==null||b==null||a==b||!a.Plotted||!b.Plotted)
                     throw new FormatException("第 "+line+" 行需要两个不同的已知星系");
@@ -352,14 +354,14 @@ namespace LocalWatch
         public Action Manual;
         void DrawNavigation(DrawingContext d)
         {
-            var bridge=new Pen(Ink(Projecting?"#DDABFF":"#AD97FD"),Projecting?2.2:1.65){DashStyle=DashStyles.Dash};
-            var faded=new Pen(Ink("#876C9F"),1.45){DashStyle=DashStyles.Dash};
-            var gate=new Pen(Ink("#F6C667"),2.7);
-            var jump=new Pen(Ink(Projecting?"#FFD989":"#D3A6FF"),3.4){DashStyle=DashStyles.Dash};
+            var bridge=PenOf(Projecting?"#DDABFF":"#AD97FD",Projecting?2.2:1.65,DashStyles.Dash);
+            var faded=PenOf("#876C9F",1.45,DashStyles.Dash);
+            var gate=PenOf("#F6C667",2.7);
+            var jump=PenOf(Projecting?"#FFD989":"#D3A6FF",3.4,DashStyles.Dash);
             Func<Star,bool> here=s=>s.Plotted && (cluster==null||layout.ContainsKey(s.Id));
             if(Rally!=null)DrawReach(d);
-            var outline=new Pen(Ink("#0B1321"),5);
-            var jumpOutline=Projecting?new Pen(Ink("#705193"),5.4):outline;
+            var outline=PenOf("#0B1321",5);
+            var jumpOutline=Projecting?PenOf("#705193",5.4):outline;
             foreach(var pair in Links)
                 if(here(pair.Item1)&&here(pair.Item2)){
                     bool dim=Projecting&&hovered!=null&&pair.Item1!=hovered&&pair.Item2!=hovered;

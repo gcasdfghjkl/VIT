@@ -8,14 +8,43 @@ namespace LocalWatch
     // Keep the sender, the reported pilot and the local client separate.
     static class ChannelIntel
     {
-        const RegexOptions Flags=RegexOptions.IgnoreCase|RegexOptions.CultureInvariant;
+        static readonly Regex hedgeTerms=new Regex(@"(?:^|\s+)(?:likely|probably|prob|maybe|possibly|possible|presumably|suspected)(?=\s+|$)",Flags);
+        static readonly Regex pilotWord=new Regex(@"^[A-Za-z][A-Za-z0-9'._-]*$",RegexOptions.Compiled);
+        static readonly Regex routeCue=new Regex(@"\b(to|from|via|towards?)\b|→|->",Flags);
+        static readonly Regex linkedWord=new Regex(@"(?<![a-z0-9'._-])([a-z0-9'-]+)\*",Flags);
+        static readonly Regex reserveBank=new Regex(@"储备|reserve|резерв",Flags);
+        static readonly Regex spaces=new Regex(@"\s+",RegexOptions.Compiled);
+        static readonly Regex millionUnit=new Regex(@"миллион(?:а|ов)?|млн|million|百万",Flags);
+        static readonly Regex billionUnit=new Regex(@"млрд|billion|十亿",Flags);
+        static readonly Regex thousandUnit=new Regex(@"тыс",Flags);
+        static readonly Regex iskUnit=new Regex(@"星币",Flags);
+        static readonly Regex unitSpace=new Regex(@"\s*([MBK])\b",Flags);
+        static readonly Regex campTag=new Regex(@"\b(?:gatecamp|camp(?:ed)?)\b|堵门",Flags);
+        static readonly Regex bubbleTag=new Regex(@"\b(?:bubble|dictor)\b|泡泡|拦截",Flags);
+        static readonly Regex cynoTag=new Regex(@"\b(?:cyno|hotdrop)\b|诱导",Flags);
+        static readonly Regex fleetTag=new Regex(@"\b(?:fleet|gang|spike)\b|舰队|暴增",Flags);
+        static readonly Regex cloakTag=new Regex(@"\bcloak(?:ed|y)?\b|隐身",Flags);
+        static readonly Regex nvWord=new Regex(@"(?<![a-z0-9])nv(?![a-z0-9])",Flags);
+        static readonly Regex clearReply=new Regex(@"^\s*(clr|clear|safe|已清|安全)\s*[!！.。]*$",Flags);
+        static readonly Regex hullRemainder=new Regex(@"^[|\s*，,。!！]*$",RegexOptions.Compiled);
+        static readonly Regex casualText=new Regex(@"^[a-z0-9!！.。,，\s]+$",Flags);
+        static readonly Regex killEnvelope=new Regex(@"(?:击杀|损失|kill|loss)\s*[:：]\s*[^()（）]+[（(][^()（）]+[)）]",Flags);
+        static readonly Regex statusQuestion=new Regex(@"是否|情况如何|安全[吗么]|求问|\bstatus\b",Flags);
+        static readonly Regex countedReport=new Regex(@"^(.+?)\*?\s+([1-9]\d{0,3}\+?\s+[a-z0-9'._ -]+?\s+nv)\s*$",Flags);
+        static readonly Regex routeWord=new Regex(@"\b(to|via|from|towards)\b",Flags);
+        static readonly Regex residualWord=new Regex(@"[a-zA-Z0-9\u4e00-\u9fff]{2,}",RegexOptions.Compiled);
+        static readonly Regex segmentBreak=new Regex(@"[\s]*[|*,，;；、:：\[\]()（）/!！?？<>。]+[\s]*|\s{2,}",RegexOptions.Compiled);
+        static readonly Regex latinLetter=new Regex(@"[a-z]",Flags);
+        static readonly Regex distancePrefix=new Regex(@"^\d+\s|^\d+(?:km|au)$",Flags);
+        static readonly Regex longPilot=new Regex(@"^[a-z0-9_][a-z0-9'._ -]{2,75}$",Flags);
+        const RegexOptions Flags=RegexOptions.IgnoreCase|RegexOptions.CultureInvariant|RegexOptions.Compiled;
         static readonly Regex risk=new Regex(@"(?<![a-z0-9])(?:nv|neut(?:ral)?s?|reds?|hostiles?|camp(?:ed)?|spike|tackle|cyno|bubble|sabres?|dictor|fleet|kos|gatecamp|gang|hotdrop|combat probes)(?![a-z0-9])|敌对|中立|堵门|泡泡|诱导|拦截|红名|白名|抓人|战斗探针|隐身",Flags);
         static readonly Regex safe=new Regex(@"(?<![a-z0-9])(?:clear(?:ed)?|clr|safe|no (?:neuts?|hostiles?|reds?))(?![a-z0-9])|安全|已清|清空|无敌对|已走",Flags);
         static readonly Regex unsafeText=new Regex(@"\b(?:not\s+(?:safe|clear|clr)|unsafe)\b|不安全|未清|没清|还有敌对",Flags);
         static readonly Regex skip=new Regex(@"^(?:channel motd|motd|频道置顶|频道公告|频道主题)|https?://|zkillboard\.com",Flags);
         static readonly Regex bankPhrase=new Regex(@"(?:主赏金池|储备赏金池|main\s*bank|reserve\s*bank|главный\s*банк|резервный\s*банк)\s*[:：]?\s*(?<amt>[0-9][0-9.,\s]*(?:百万|千万|亿|万|m|b|k|million|billion|миллион(?:а|ов)?|млн|млрд|тыс)?\s*(?:星币|isk)?)",Flags);
         static readonly Regex essCue=new Regex(@"(?<![a-z0-9])ess(?![a-z0-9])|遭遇战监控系统|赏金池被偷|偷赏金|偷\s*ess",Flags);
-        static readonly Regex essTimerColon=new Regex(@"(?<![0-9:])(?<min>[0-4]?\d)\s*[:：]\s*(?<sec>[0-5]\d)(?![0-9:])");
+        static readonly Regex essTimerColon=new Regex(@"(?<![0-9:])(?<min>[0-4]?\d)\s*[:：]\s*(?<sec>[0-5]\d)(?![0-9:])",RegexOptions.Compiled);
         static readonly Regex essTimerWords=new Regex(@"(?<min>[0-4]?\d)\s*(?:m(?:in(?:s|utes?)?)?|分(?:钟)?)\s*(?:(?<sec>[0-5]?\d)\s*(?:s(?:ec(?:s|onds?)?)?|秒)?)?",Flags);
         static readonly Regex jumpPrefix=new Regex(@"(?<![a-z0-9])(?:jump(?:ed|ing)?|into|headed|heading|moving|going|to|跳[了入向去]?|过门[到去]?)\s+(?<sys>[a-z0-9]{1,3}-[a-z0-9]{1,4})(?![a-z0-9-])",Flags);
         static readonly Regex kill=new Regex(@"(?:击杀|损失|kill|loss)\s*[:：]",Flags);
@@ -23,7 +52,7 @@ namespace LocalWatch
         static readonly Regex likelyCue=new Regex(@"(?<![a-z0-9'._-])(?:likely|probably|prob|maybe|possibly|possible|presumably|looks\s+like|might\s+be|suspected)(?![a-z0-9'._-])",Flags);
         static readonly Regex hardDelimWords=new Regex(@"(?<![a-z0-9'._-])(?:nv|neut(?:ral)?s?|hostiles?|gatecamp|camp(?:ed|ing)?|spike|spiking|tackle|cyno|bubble|dictor|fleet|gang|kos|hotdrop|dropper|blops|cloaked|cloaky|afk|dscan|docked|undocked|warping|jumping|jumped|moving|heading|headed|inbound|outbound|local|gate|gates|station|probes|combat|clr|clear(?:ed)?|safe|status|tidi|gf|o7|o/|t[123]|hs|wh|likely|probably|prob|maybe|possibly|possible|presumably|suspected)(?![a-z0-9'._-])|敌对|中立|堵门|泡泡|诱导|拦截|红名|白名|抓人|战斗探针|作战探针|隐身|过门|跳走|本地|星系|空间站|星门|出发|起飞|出动|离港|加人|集结|集合|增援|安全|已清|清空|无敌对|已走|还有|人数|左右|附近|方向",Flags);
         public static bool IsHedgeWord(string word){return !String.IsNullOrWhiteSpace(word) && likelyCue.IsMatch(word.Trim());}
-        static string CleanLinkedPilot(string p){return Regex.Replace(p??"",@"(?:^|\s+)(?:likely|probably|prob|maybe|possibly|possible|presumably|suspected)(?=\s+|$)"," ",Flags).Trim();}
+        static string CleanLinkedPilot(string p){return hedgeTerms.Replace(p??""," ").Trim();}
         static readonly Regex multiWordNoise=new Regex(@"(?<![a-z0-9])(?:on\s+gate|at\s+gate|in\s+local|at\s+station|warp(?:ing)?\s+to|head(?:ed|ing)\s+to|moving\s+to|going\s+to|gate\s+camp|jump\s+bridge|no\s+(?:neuts?|reds?|hostiles?)|not\s+(?:safe|clear|clr)|d[\s-]?scan|combat\s+probes?)(?![a-z0-9])",Flags);
         static readonly HashSet<string> softWords=new HashSet<string>(new[]{
             "on","at","in","to","from","by","of","with","and","or","the","a","an","is","are","was",
@@ -34,13 +63,29 @@ namespace LocalWatch
             "towards","toward","scout","check","report","into","onto","over","under","just","very"
         },StringComparer.OrdinalIgnoreCase);
         static readonly Regex person=new Regex(@"^[A-Za-z0-9_][A-Za-z0-9'._-]*(?: [A-Za-z0-9_][A-Za-z0-9'._-]*){0,3}$",Flags);
-        static readonly Regex token=new Regex(@"[a-zA-Z0-9'._-]+|[\u4e00-\u9fff]+");
+        static readonly Regex token=new Regex(@"[a-zA-Z0-9'._-]+|[\u4e00-\u9fff]+",RegexOptions.Compiled);
         public const int HorkkisenId=30002741;
         static readonly Regex horkName=new Regex(@"(?<![a-z0-9])hork(?:kisen)?(?![a-z0-9])|霍尔吉森|霍尔|霍基森",Flags);
         static readonly Regex horkDepart=new Regex(@"(?<![a-z0-9])(?:depart(?:ed|ing)?|leaving|left|moving|moved|undock(?:ed|ing)?|jump(?:ed|ing)?|bridg(?:e|ed|ing)|cyno|hotdrop|drop(?:ping|ped)?|en\s*route|inbound|outbound|headed|heading|warp(?:ed|ing)?|gone|took\s+(?:bridge|gate)|out\s+of\s+hork)(?![a-z0-9])|出发|起飞|出动|离港|出站|跳走|桥接|诱导|投送|开投|已跳|过门|动身|开拔",Flags);
         static readonly Regex horkAdd=new Regex(@"(?<![a-z0-9])(?:add(?:ed|ing)?|more|spike|spiking|spiked|form(?:ing|ed)?|mass|fleet|blops|black\s*ops|redeemer|sin|panther|widow|marshal|log(?:ged|ging)\s*in|login|plus)(?![a-z0-9])|加人|增援|增多|暴增|集结|集合|上人|上线|黑隐|隐投|大队伍|人数增长|加了",Flags);
         public static bool IsHorkkisenText(string text){return !String.IsNullOrEmpty(text) && horkName.IsMatch(text);}
         public static bool IsHorkkisen(Signal e){return e!=null && (e.SpecialWatch || (e.At!=null && e.At.Id==HorkkisenId) || IsHorkkisenText(e.Text));}
+        static bool AsciiAlphaNumeric(char c)
+        {
+            return (c>='A' && c<='Z') || (c>='a' && c<='z') || (c>='0' && c<='9');
+        }
+        internal static bool ContainsAsciiToken(string text,string term)
+        {
+            if(String.IsNullOrEmpty(text) || String.IsNullOrEmpty(term))return false;
+            for(int start=0;start<=text.Length-term.Length;){
+                int i=text.IndexOf(term,start,StringComparison.OrdinalIgnoreCase);
+                if(i<0)return false;
+                int end=i+term.Length;
+                if((i==0 || !AsciiAlphaNumeric(text[i-1])) && (end==text.Length || !AsciiAlphaNumeric(text[end])))return true;
+                start=i+1;
+            }
+            return false;
+        }
         static int ParseCount(string q)
         {
             if(String.IsNullOrWhiteSpace(q))return 0;
@@ -101,16 +146,16 @@ namespace LocalWatch
             int p=prevEnd-1;
             while(p>=0 && (Char.IsLetterOrDigit(body[p]) || body[p]=='\'' || body[p]=='.' || body[p]=='-' || body[p]=='_'))p--;
             string prevWord=body.Substring(p+1,prevEnd-p-1);
-            if(prevWord.Length<2 || !Regex.IsMatch(prevWord,@"^[A-Za-z][A-Za-z0-9'._-]*$"))return false;
+            if(prevWord.Length<2 || !pilotWord.IsMatch(prevWord))return false;
             if(prevWord.Contains("-"))return false; // previous token is likely a nullsec system code
             if(hardDelimWords.IsMatch(prevWord) || softWords.Contains(prevWord) || Ships.IsHull(prevWord))return false;
             return true;
         }
         static List<Star> Extract(Universe map,ref string body,HashSet<string> knownPilots=null)
         {
-            bool hasRouteCue=Regex.IsMatch(body,@"\b(to|from|via|towards?)\b|→|->",Flags);
+            bool hasRouteCue=routeCue.IsMatch(body);
             // Stage 1A: Explicit EVE star links (e.g. L-VXTK*, T-ZWA1*) disambiguate pilot surnames such as Vale / Cat.
-            var linked=Regex.Matches(body,@"(?<![a-z0-9'._-])([a-z0-9'-]+)\*",Flags).Cast<Match>()
+            var linked=linkedWord.Matches(body).Cast<Match>()
                 .Where(m=>map.Find(m.Groups[1].Value)!=null).ToArray();
             if(linked.Length==1 && !hasRouteCue){
                 var link=linked[0];var at=map.Find(link.Groups[1].Value);
@@ -226,23 +271,23 @@ namespace LocalWatch
         static string FormatBankText(Match m)
         {
             string raw=m.Value.Trim();
-            string label=Regex.IsMatch(raw,@"储备|reserve|резерв",Flags)?"储备赏金池":"主赏金池";
-            string amt=Regex.Replace(m.Groups["amt"].Value.Trim(),@"\s+"," ");
-            amt=Regex.Replace(amt,@"миллион(?:а|ов)?|млн|million|百万","M",Flags);
-            amt=Regex.Replace(amt,@"млрд|billion|十亿","B",Flags);
-            amt=Regex.Replace(amt,@"тыс","K",Flags);
-            amt=Regex.Replace(amt,@"星币","ISK",Flags);
-            amt=Regex.Replace(amt,@"\s*([MBK])\b","$1",Flags);
+            string label=reserveBank.IsMatch(raw)?"储备赏金池":"主赏金池";
+            string amt=spaces.Replace(m.Groups["amt"].Value.Trim()," ");
+            amt=millionUnit.Replace(amt,"M");
+            amt=billionUnit.Replace(amt,"B");
+            amt=thousandUnit.Replace(amt,"K");
+            amt=iskUnit.Replace(amt,"ISK");
+            amt=unitSpace.Replace(amt,"$1");
             return amt==""?label:label+" "+amt;
         }
         static string Tags(string text)
         {
             var labels=new List<string>();
-            if(Regex.IsMatch(text,@"\b(?:gatecamp|camp(?:ed)?)\b|堵门",Flags))labels.Add("堵门");
-            if(Regex.IsMatch(text,@"\b(?:bubble|dictor)\b|泡泡|拦截",Flags))labels.Add("拦截");
-            if(Regex.IsMatch(text,@"\b(?:cyno|hotdrop)\b|诱导",Flags))labels.Add("诱导");
-            if(Regex.IsMatch(text,@"\b(?:fleet|gang|spike)\b|舰队|暴增",Flags))labels.Add("集结");
-            if(Regex.IsMatch(text,@"\bcloak(?:ed|y)?\b|隐身",Flags))labels.Add("隐身");
+            if(campTag.IsMatch(text))labels.Add("堵门");
+            if(bubbleTag.IsMatch(text))labels.Add("拦截");
+            if(cynoTag.IsMatch(text))labels.Add("诱导");
+            if(fleetTag.IsMatch(text))labels.Add("集结");
+            if(cloakTag.IsMatch(text))labels.Add("隐身");
             return String.Join(" ",labels);
         }
         static bool IsPartialOf(string shortName,string fullSpaced)
@@ -279,7 +324,7 @@ namespace LocalWatch
         {
             string known=String.Join("/",e.Targets.Take(2));
             string essPart=FormatEssPart(e);
-            string hullPart=e.Hull!=""?(e.Likely?"疑似"+e.Hull:e.Hull):(!e.EssTheft && Regex.IsMatch(e.Text??"",@"(?<![a-z0-9])nv(?![a-z0-9])",Flags)?"船型不明":(e.Likely?"疑似":""));
+            string hullPart=e.Hull!=""?(e.Likely?"疑似"+e.Hull:e.Hull):(!e.EssTheft && nvWord.IsMatch(e.Text??"")?"船型不明":(e.Likely?"疑似":""));
             var parts=new[]{e.SpecialTag,essPart,e.Quantity==""?"":e.Quantity+"人",known,hullPart,e.WatchReason==""?e.Tags:"疑隐投 "+e.WatchReason};
             string summary=String.Join(" ",parts.Where(p=>!String.IsNullOrEmpty(p)));
             return summary!=""?summary:fallback;
@@ -287,7 +332,7 @@ namespace LocalWatch
         public static void Context(Signal message,List<Signal> earlier,Universe map=null)
         {
             if(message.Local || (message.Kind!="发言" && message.Kind!="安全" && message.Kind!="危险"))return;
-            bool clear=Regex.IsMatch(message.Text,@"^\s*(clr|clear|safe|已清|安全)\s*[!！.。]*$",Flags);
+            bool clear=clearReply.IsMatch(message.Text);
             // Jump prefix follow-up (e.g. "jump h-5" after an active report or pilot+hull line) resolves target system and carries forward pilot/ship.
             var jumpMatch=map==null?Match.Empty:jumpPrefix.Match(message.Text);
             if(!clear && jumpMatch.Success){
@@ -310,7 +355,7 @@ namespace LocalWatch
             }
             if(message.At!=null)return;
             bool hasShipOrWatch=message.Hull!="" || message.WatchReason!="" || message.EssTheft;
-            bool pureHull=hasShipOrWatch && Regex.IsMatch(Ships.Read(message.Text,new Signal()),@"^[|\s*，,。!！]*$");
+            bool pureHull=hasShipOrWatch && hullRemainder.IsMatch(Ships.Read(message.Text,new Signal()));
             bool pilotPlusHull=hasShipOrWatch && (message.Targets.Length>0 || !pureHull);
             // Check whether the same sender has an active recent danger report to consolidate consecutive messages into the same system.
             Signal sameSender=earlier.LastOrDefault(e=>e.Pilot==message.Pilot && e.Channel==message.Channel);
@@ -320,7 +365,7 @@ namespace LocalWatch
             string msgTags=String.IsNullOrEmpty(message.Tags)?Tags(message.Text??""):message.Tags;
             string dummyStripped;
             int followEssSec=senderActive && (sameSender.EssTheft || message.EssTheft)?ParseEssSeconds(message.Text??"",out dummyStripped):0;
-            bool casualOnly=Regex.IsMatch((message.Text??"").Trim(),@"^[a-z0-9!！.。,，\s]+$",Flags) &&
+            bool casualOnly=casualText.IsMatch((message.Text??"").Trim()) &&
                 (message.Text??"").Trim().Split(new[]{' ','!','！','.','。',',','，'},StringSplitOptions.RemoveEmptyEntries).All(w=>casualChatWords.Contains(w));
             bool senderFollowIntel=senderActive && !casualOnly && (hasShipOrWatch || message.EssBank!="" || followEssSec>0 ||
                 message.Quantity!="" || msgTags!="" || message.Likely || risk.IsMatch(message.Text??"") ||
@@ -355,7 +400,7 @@ namespace LocalWatch
                     if(cand.Channel!=message.Channel || cand.At==null || cand.Kind!="危险" || cand.Targets.Length==0)continue;
                     if(message.Time<cand.Time || (message.Time-cand.Time).TotalSeconds>120)continue;
                     if(earlier.Skip(i+1).Any(e=>e.At==cand.At && e.Kind=="安全"))continue;
-                    if(cand.Targets.Any(t=>Regex.IsMatch(message.Text,@"(?<![a-z0-9])"+Regex.Escape(t)+@"(?![a-z0-9])",Flags))){
+                    if(cand.Targets.Any(t=>ContainsAsciiToken(message.Text,t))){
                         previous=cand;fromSameSender=cand==sameSender;break;
                     }
                 }
@@ -455,7 +500,7 @@ namespace LocalWatch
             if(prevSpaced.Length>0){
                 if(entry.Targets.Length==0){
                     if(prevSpaced.Any(p=>entry.Text.IndexOf(p,StringComparison.OrdinalIgnoreCase)>=0 ||
-                        p.Split(' ').Any(w=>w.Length>=3 && Regex.IsMatch(entry.Text,@"(?<![a-z0-9])"+Regex.Escape(w)+@"(?![a-z0-9])",Flags))))
+                        p.Split(' ').Any(w=>w.Length>=3 && ContainsAsciiToken(entry.Text,w))))
                         entry.Targets=(string[])prev.Targets.Clone();
                 }else{
                     var protectedNames=entry.Targets.Select(t=>prevSpaced.FirstOrDefault(p=>IsPartialOf(t,p) || IsPartialOf(p,t))??t)
@@ -505,6 +550,48 @@ namespace LocalWatch
                 entry.Summary=BuildSummary(entry,entry.Summary);
             }
         }
+        // History is chronological. Reconciliation consults at most three relevant predecessors:
+        // the last local report (including a clear), a pilot clue, and the last absolute Horkkisen count.
+        internal static void ReconcileFrame(List<Signal> history)
+        {
+            var danger=new Dictionary<Tuple<Star,string>,int>();
+            var latest=new Dictionary<Tuple<Star,string>,int>();
+            var clues=new Dictionary<string,Dictionary<string,Signal>>(StringComparer.OrdinalIgnoreCase);
+            int absolute=-1;
+            var earlier=new List<Signal>(3);
+            for(int i=0;i<history.Count;i++){
+                var item=history[i];
+                Dictionary<string,Signal> channels;
+                if(item.At==null){
+                    if(item.Kind=="危险" && item.Targets.Length==1){
+                        string name=item.Targets[0];
+                        if(!clues.TryGetValue(name,out channels))clues[name]=channels=new Dictionary<string,Signal>();
+                        channels[item.Channel??""]=item;
+                    }
+                    continue;
+                }
+                var key=Tuple.Create(item.At,item.Channel);
+                int prev;
+                if(item.Kind=="危险"){
+                    if(danger.TryGetValue(key,out prev) && (item.Time-history[prev].Time).TotalSeconds<=150){
+                        history[i]=item=item.Clone();
+                        history[prev]=history[prev].Clone();
+                        int local=latest[key];
+                        earlier.Clear();
+                        if(absolute>=0 && absolute<local)earlier.Add(history[absolute]);
+                        earlier.Add(history[local]);
+                        if(absolute>local)earlier.Add(history[absolute]);
+                        Signal clue;
+                        if(item.Targets.Length==1 && clues.TryGetValue(item.Targets[0],out channels) &&
+                            channels.TryGetValue(item.Channel??"",out clue))earlier.Add(clue);
+                        ReconcileWithHistory(item,earlier);
+                    }
+                    danger[key]=i;
+                    if(item.SpecialWatch && item.At.Id==HorkkisenId && ParseCount(item.Quantity)>0 && !item.Quantity.StartsWith("+"))absolute=i;
+                }
+                latest[key]=i;
+            }
+        }
         public static void Analyze(Universe map,Signal e,bool local,Star current,string[] keywords,string masked=null,string[] linkedPilots=null,bool skipTextPilots=false,HashSet<string> excludedIdWords=null,HashSet<string> knownPilots=null)
         {
             string original=masked??e.Text;
@@ -525,7 +612,7 @@ namespace LocalWatch
             if(masked!=null && kill.IsMatch(e.Text)){
                 // Remove the victim and hull together. Only a separate, explicit
                 // sighting/clear may affect the map; the link alone is historical.
-                var envelope=Regex.Match(e.Text,@"(?:击杀|损失|kill|loss)\s*[:：]\s*[^()（）]+[（(][^()（）]+[)）]",Flags);
+                var envelope=killEnvelope.Match(e.Text);
                 if(!envelope.Success){e.Kind="战报";return;}
                 var rest=e.Text.Remove(envelope.Index,envelope.Length).Insert(envelope.Index,"|");
                 if(!risk.IsMatch(rest) && !safe.IsMatch(rest)){e.Kind="战报";return;}
@@ -545,13 +632,13 @@ namespace LocalWatch
                 }
                 t=essCue.Replace(t,"|");
             }
-            bool query=t.Contains("?")||t.Contains("？")||Regex.IsMatch(t,@"是否|情况如何|安全[吗么]|求问|\bstatus\b",Flags);
+            bool query=t.Contains("?")||t.Contains("？")||statusQuestion.IsMatch(t);
             // A pilot surname can itself be a system (e.g. Vale). Respect the
             // app's explicit "system count names nv" format before free-text matching.
-            var counted=Regex.Match(t,@"^(.+?)\*?\s+([1-9]\d{0,3}\+?\s+[a-z0-9'._ -]+?\s+nv)\s*$",Flags);
+            var counted=countedReport.Match(t);
             Star leading=counted.Success?map.Find(counted.Groups[1].Value):null;
             List<Star> places;
-            if(leading!=null && !Regex.IsMatch(counted.Groups[2].Value,@"\b(to|via|from|towards)\b",Flags)){
+            if(leading!=null && !routeWord.IsMatch(counted.Groups[2].Value)){
                 places=new List<Star>{leading};t=counted.Groups[2].Value;
             }else places=Extract(map,ref t,knownPilots);
             // Resolve "jump h-5" / "跳 h-5" short system prefix when no full system name was found.
@@ -609,17 +696,17 @@ namespace LocalWatch
                     candidates=e.Targets;
                 }else{
                     e.Targets=new string[0];
-                    hasUnparsedText=Regex.IsMatch(cleaned,@"[a-zA-Z0-9\u4e00-\u9fff]{2,}");
+                    hasUnparsedText=residualWord.IsMatch(cleaned);
                 }
             }else{
                 var foundPilots=new List<string>();
                 int qtyVal=ParseCount(e.Quantity);
                 bool multiQty=qtyVal>=2;
-                var segments=Regex.Split(cleaned,@"[\s]*[|*,，;；、:：\[\]()（）/!！?？<>。]+[\s]*|\s{2,}");
+                var segments=segmentBreak.Split(cleaned);
                 foreach(string rawSeg in segments){
-                    string seg=Regex.Replace(rawSeg.Trim().Trim('+','-','^','*').Trim(),@"\s+"," ");
+                    string seg=spaces.Replace(rawSeg.Trim().Trim('+','-','^','*').Trim()," ");
                     seg=TrimSegmentSoftEdges(seg,knownPilots);
-                    if(seg.Length<3 || !Regex.IsMatch(seg,@"[a-z]",Flags) || Regex.IsMatch(seg,@"^\d+\s|^\d+(?:km|au)$",Flags))continue;
+                    if(seg.Length<3 || !latinLetter.IsMatch(seg) || distancePrefix.IsMatch(seg))continue;
                     if(keywords.Contains(seg,StringComparer.OrdinalIgnoreCase) || IsExcludedWhiteId(seg,excludedIdWords))continue;
                     int wordCount=seg.Split(' ').Length;
                     // Check known-pilot DP split first for multi-word glued segments (e.g. "Vex Marlow Kira Vale").
@@ -636,7 +723,7 @@ namespace LocalWatch
                         }else{
                             foundPilots.Add(seg);
                         }
-                    }else if(Regex.IsMatch(seg,@"^[a-z0-9_][a-z0-9'._ -]{2,75}$",Flags) && wordCount>=4){
+                    }else if(longPilot.IsMatch(seg) && wordCount>=4){
                         if(rawAmbiguous=="")rawAmbiguous=seg;
                     }
                 }
@@ -664,7 +751,7 @@ namespace LocalWatch
             e.Tags=Tags(original);
             if(jumpedIn)e.Tags=String.Join(" ",new[]{"跳入",e.Tags}.Where(x=>!String.IsNullOrEmpty(x)).Distinct());
             string essPart=FormatEssPart(e);
-            string hullPart=e.Hull!=""?(e.Likely?"疑似"+e.Hull:e.Hull):(!e.EssTheft && Regex.IsMatch(e.Text??"",@"(?<![a-z0-9])nv(?![a-z0-9])",Flags)?"船型不明":(e.Likely?"疑似":""));
+            string hullPart=e.Hull!=""?(e.Likely?"疑似"+e.Hull:e.Hull):(!e.EssTheft && nvWord.IsMatch(e.Text??"")?"船型不明":(e.Likely?"疑似":""));
             var parts=new[]{e.SpecialTag,essPart,e.Quantity==""?"":e.Quantity+"人",known,hullPart,e.WatchReason==""?e.Tags:"疑隐投 "+e.WatchReason};
             e.Summary=String.Join(" ",parts.Where(p=>!String.IsNullOrEmpty(p)));
             if(e.Summary=="")e.Summary=negative?"尚未安全":original;
@@ -715,18 +802,7 @@ namespace LocalWatch
             var history=source.Where(e=>(e.Kind=="危险" || e.Kind=="安全") &&
                 e.Time<=now && e.Time>now.AddSeconds(-lookback)).OrderBy(e=>e.Time).ToList();
             // Reconcile older inaccurate IDs and protect already-identified spaced IDs (#11) without breaking untouched object identity.
-            var seenChrono=new List<Signal>(history.Count);
-            for(int idx=0;idx<history.Count;idx++){
-                var item=history[idx];
-                if(item.Kind=="危险" && item.At!=null && seenChrono.Any(p=>p.At==item.At && p.Channel==item.Channel && p.Kind=="危险" && item.Time>=p.Time && (item.Time-p.Time).TotalSeconds<=150)){
-                    item=item.Clone();
-                    int prevIdx=seenChrono.FindLastIndex(p=>p.At==item.At && p.Channel==item.Channel && p.Kind=="危险");
-                    if(prevIdx>=0)seenChrono[prevIdx]=seenChrono[prevIdx].Clone();
-                    ChannelIntel.ReconcileWithHistory(item,seenChrono);
-                }
-                seenChrono.Add(item);
-            }
-            history=seenChrono;
+            ChannelIntel.ReconcileFrame(history);
             var pending=new Dictionary<string,Signal>(StringComparer.OrdinalIgnoreCase);
             var watches=new Dictionary<string,PilotWatch>(StringComparer.OrdinalIgnoreCase);
             var current=new Dictionary<int,Signal>();

@@ -15,7 +15,7 @@ namespace LocalWatch
         internal List<Signal> Losses=new List<Signal>();
         internal void SetKills(List<Signal> losses,int seconds)
         {
-            lossSeconds=seconds;Losses=losses.OrderByDescending(b=>b.Time).ToList();if(hovered!=null)RefreshHover();InvalidateVisual();
+            lossSeconds=seconds;Losses=losses;if(hovered!=null)RefreshHover();InvalidateVisual();
         }
         internal void ExpireKills(DateTime now)
         {
@@ -31,7 +31,7 @@ namespace LocalWatch
         }
         void DrawMissing(DrawingContext d,Point p)
         {
-            var pen=new Pen(Ink("#CA8A04"),1.5){DashStyle=DashStyles.Dash};
+            var pen=PenOf("#CA8A04",1.5,DashStyles.Dash);
             d.PushOpacity(0.75);
             d.DrawEllipse(null,pen,p,11,11);
             d.Pop();
@@ -39,16 +39,16 @@ namespace LocalWatch
         void Warning(DrawingContext d,Star a,Point p)
         {
             if(Intel.EssAlerts.ContainsKey(a.Id)){
-                d.DrawEllipse(Ink("#38F59E0B"),new Pen(Ink("#F59E0B"),2.2){DashStyle=new DashStyle(new double[]{3,2},0)},p,15.5,15.5);
+                d.DrawEllipse(Ink("#38F59E0B"),PenOf("#F59E0B",2.2,essDash),p,15.5,15.5);
                 d.DrawEllipse(Ink("#FBBF24"),null,new Point(p.X+11,p.Y-11),3.2,3.2);
             }
             bool crowd=Intel.Crowds.Contains(a.Id),valuable=Intel.Valuable.Contains(a.Id);
             if(crowd){
-                d.DrawEllipse(Ink("#A80B1937"),new Pen(Ink("#FF526E"),1.8),p,14,14);
-                d.DrawEllipse(Ink("#920D28"),new Pen(Ink("#EF4562"),2.6),p,10,10);
+                d.DrawEllipse(Ink("#A80B1937"),PenOf("#FF526E",1.8),p,14,14);
+                d.DrawEllipse(Ink("#920D28"),PenOf("#EF4562",2.6),p,10,10);
             }
             if(valuable){
-                var crown=new Pen(Ink("#FFE053"),2.4);
+                var crown=PenOf("#FFE053",2.4);
                 d.PushTransform(new RotateTransform(45,p.X,p.Y));
                 d.DrawRectangle(null,crown,new Rect(p.X-10,p.Y-10,20,20));d.Pop();
                 if(!crowd)d.DrawEllipse(Ink("#FFD640"),null,p,5,5);
@@ -57,7 +57,7 @@ namespace LocalWatch
                 var pulse=new DoubleAnimation(.45,1,TimeSpan.FromSeconds(.95)){AutoReverse=true,
                     RepeatBehavior=RepeatBehavior.Forever,BeginTime=TimeSpan.FromSeconds(-(DateTime.UtcNow.TimeOfDay.TotalSeconds%1.9))};
                 d.PushOpacity(1,pulse.CreateClock());
-                d.DrawEllipse(null,new Pen(Ink("#FF85DB"),2.7),p,17,17);
+                d.DrawEllipse(null,PenOf("#FF85DB",2.7),p,17,17);
                 d.Pop();
                 d.DrawEllipse(Ink("#FF85DB"),null,new Point(p.X,p.Y-17),3.3,3.3);
                 return;
@@ -66,13 +66,14 @@ namespace LocalWatch
             double energy;if(!Intel.Strength.TryGetValue(a.Id,out energy))return;
             bool low=Intel.LowPriority.Contains(a.Id);
             d.PushOpacity(low?0.42:(.16+.84*energy));
-            var warning=new Pen(Ink(low?"#71717A":"#FFAA79"),low?1.2:1.3+energy);
+            var warning=PenOf(low?"#71717A":"#FFAA79",low?1.2:1.3+energy);
             d.PushTransform(new RotateTransform(45,p.X,p.Y));
             d.DrawRectangle(null,warning,new Rect(p.X-10,p.Y-10,20,20));d.Pop();
             d.DrawEllipse(Ink(low?"#94A3B8":"#FF935E"),null,p,low?3.8:4.5,low?3.8:4.5);
             d.Pop();
         }
-        Typeface uiFont=new Typeface("Microsoft YaHei UI");
+        Typeface uiFont=Themes.ActiveUiTypeface;
+        readonly Dictionary<string,FormattedText> noteCache=new Dictionary<string,FormattedText>();
         internal void SetIntel(IntelFrame next,int seconds)
         {
             bool refresh=next.Watches.Count>0 || next.EssAlerts.Count>0 || next.Strength.Count>0 || next.Missing.Count>0 || next.SafeConfirmed.Count>0 ||
@@ -90,8 +91,15 @@ namespace LocalWatch
         }
         FormattedText Note(string value,string color,double size,double width)
         {
-            return new FormattedText(value,CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,uiFont,size,Ink(color),VisualTreeHelper.GetDpi(this).PixelsPerDip)
-                {MaxTextWidth=width,MaxLineCount=1,Trimming=TextTrimming.CharacterEllipsis};
+            string key=color+"|"+size+"|"+width+"|"+renderDpi+"|"+value;
+            FormattedText text;
+            if(!noteCache.TryGetValue(key,out text)){
+                if(noteCache.Count>=512)noteCache.Clear();
+                text=new FormattedText(value,CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,uiFont,size,Ink(color),renderDpi)
+                    {MaxTextWidth=width,MaxLineCount=1,Trimming=TextTrimming.CharacterEllipsis};
+                noteCache.Add(key,text);
+            }
+            return text;
         }
         void Trail(DrawingContext d,Trace track,DateTime now)
         {
@@ -99,7 +107,7 @@ namespace LocalWatch
             double energy;
             if(!Intel.Strength.TryGetValue(steps.Last().At.Id,out energy))energy=1;
             d.PushOpacity(.16+.84*energy);
-            var arrow=new Pen(Ink("#FFDF86"),2.1);
+            var arrow=PenOf("#FFDF86",2.1);
             for(int i=1;i<steps.Count;i++){
                 if(!OnMap(steps[i-1].At)||!OnMap(steps[i].At))continue;
                 Point start=P(steps[i-1].At),end=P(steps[i].At);
@@ -109,9 +117,10 @@ namespace LocalWatch
                 var normal=new Vector(-unit.Y,unit.X);
                 start+=unit*8;end-=unit*11;
                 d.PushOpacity(i==steps.Count-1?1:.62);
-                d.DrawLine(new Pen(Ink("#804E291E"),6),start,end);
+                d.DrawLine(PenOf("#804E291E",6),start,end);
                 var tail=new LinearGradientBrush(Color.FromArgb(12,255,170,48),Color.FromRgb(255,197,91),start,end){MappingMode=BrushMappingMode.Absolute};
-                d.DrawLine(new Pen(tail,2.8),start,end);
+                var trailPen=new Pen(tail,2.8);trailPen.Freeze(); // Absolute endpoints vary on pan/zoom.
+                d.DrawLine(trailPen,start,end);
                 d.DrawLine(arrow,end,end-unit*7+normal*4);
                 d.DrawLine(arrow,end,end-unit*7-normal*4);
                 if(i==steps.Count-1){
@@ -248,7 +257,7 @@ namespace LocalWatch
                 taken.Add(box);
                 var edge=new Point(Math.Min(box.Right-12,Math.Max(box.Left+12,p.X)),p.Y<box.Top?box.Top:box.Bottom);
                 if(p.Y>=box.Top && p.Y<=box.Bottom)edge=new Point(p.X<box.Left?box.Left:box.Right,Math.Min(box.Bottom-8,Math.Max(box.Top+8,p.Y)));
-                var line=new Pen(Ink(border),lowPri?1.0:1.4);
+                var line=PenOf(border,lowPri?1.0:1.4);
                 Vector dir=edge-p;dir.Normalize();
                 double maxOpacity=lowPri?0.78:missing?0.88:1.0;
                 d.PushOpacity(Math.Min(maxOpacity,left/4));
@@ -259,7 +268,7 @@ namespace LocalWatch
                 d.DrawText(Note(item.ShortTime,"#C1C6CD",11,40),new Point(box.Right-63,box.Y+8));
                 var close=new Rect(box.Right-25,box.Top+1,24,24);
                 CloseButtons.Add(Tuple.Create(close,item.BubbleKey));
-                var cross=new Pen(Ink(accent),1.6);
+                var cross=PenOf(accent,1.6);
                 d.DrawLine(cross,new Point(close.X+8,close.Y+9),new Point(close.X+16,close.Y+17));
                 d.DrawLine(cross,new Point(close.X+16,close.Y+9),new Point(close.X+8,close.Y+17));
                 if(!clear){

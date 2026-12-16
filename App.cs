@@ -10,6 +10,7 @@ using System.Drawing;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
@@ -22,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.4.10.0")]
-[assembly: AssemblyFileVersion("2.4.10.0")]
-[assembly: AssemblyInformationalVersion("2.4.10")]
+[assembly: AssemblyVersion("2.5.1.0")]
+[assembly: AssemblyFileVersion("2.5.1.0")]
+[assembly: AssemblyInformationalVersion("2.5.1")]
 
 namespace LocalWatch
 {
@@ -39,7 +40,14 @@ namespace LocalWatch
             using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream(file))
                 return (T)XamlReader.Load(input);
         }
-        public static Brush Ink(string hex) { return new SolidColorBrush((Color)System.Windows.Media.ColorConverter.ConvertFromString(hex)); }
+        static readonly ConcurrentDictionary<string, Brush> inks=new ConcurrentDictionary<string, Brush>(StringComparer.OrdinalIgnoreCase);
+        public static Brush Ink(string hex)
+        {
+            return inks.GetOrAdd(hex,key=>{
+                var brush=new SolidColorBrush((Color)System.Windows.Media.ColorConverter.ConvertFromString(key));
+                brush.Freeze();return brush;
+            });
+        }
         public static BitmapSource Source(Bitmap bmp,bool mini)
         {
             int width=mini?Math.Min(92,bmp.Width):bmp.Width,height=mini?Math.Min(48,bmp.Height):bmp.Height;
@@ -221,7 +229,34 @@ namespace LocalWatch
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,out NativeRect rect);
         [StructLayout(LayoutKind.Sequential)] struct NativeRect { public int Left,Top,Right,Bottom; }
 
-        public static Window CreateAbout(Window main,Updater.ReleaseInfo latest=null)
+        public const string SmtUrl="https://github.com/Slazanger/SMT";
+        public const string CcpPolicyUrl="https://developers.eveonline.com/license-agreement";
+        static void OpenLink(string url)
+        {
+            try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}catch{}
+        }
+        public static Window CreateWelcome(Window main,Action onAccept=null)
+        {
+            var win=UI.Read<Window>("Welcome.xaml");
+            if(main!=null){win.Resources=main.Resources;if(main.IsVisible)win.Owner=main;}
+            win.Icon=Brand.Mark;
+            win.Get<Image>("WelcomeLogo").Source=Brand.Mark;
+            win.Get<TextBlock>("WelcomeVersion").Text=Updater.CurrentVersion;
+            win.Get<Button>("WelcomeSmtLink").Click+=delegate{OpenLink(SmtUrl);};
+            win.Get<Button>("WelcomePolicyLink").Click+=delegate{OpenLink(CcpPolicyUrl);};
+            win.Get<Button>("AcceptWelcome").Click+=delegate{
+                if(onAccept!=null)onAccept();
+                win.Close();
+            };
+            return win;
+        }
+        void MarkWelcomeSeen()
+        {
+            if(!config.FirstRunSeen){config.FirstRunSeen=true;Save();}
+        }
+        internal Window CreateWelcomeDialog(){return CreateWelcome(Main,MarkWelcomeSeen);}
+        internal void ShowWelcomeDialog(){CreateWelcomeDialog().ShowDialog();}
+        public static Window CreateAbout(Window main,Updater.ReleaseInfo latest=null,Action openWelcome=null)
         {
             var win=UI.Read<Window>("About.xaml");
             win.Resources=main.Resources;win.Icon=Brand.Mark;
@@ -235,13 +270,25 @@ namespace LocalWatch
                 status.Text="已是最新版本 "+Updater.CurrentVersion;
             }else status.Text="当前版本 "+Updater.CurrentVersion;
             string releaseUrl=latest!=null && !String.IsNullOrEmpty(latest.Url)?latest.Url:Updater.ReleasesPageUrl;
-            win.Get<Button>("OpenReleases").Click+=delegate{
-                try{Process.Start(new ProcessStartInfo(releaseUrl){UseShellExecute=true});}catch{}
+            win.Get<Button>("OpenReleases").Click+=delegate{OpenLink(releaseUrl);};
+            win.Get<Button>("OpenSmt").Click+=delegate{OpenLink(SmtUrl);};
+            win.Get<Button>("OpenWelcome").Click+=delegate{
+                if(openWelcome!=null)openWelcome();
+                else CreateWelcome(win.IsVisible?win:main).ShowDialog();
             };
             win.Get<Button>("CloseAbout").Click+=delegate{win.Close();};
             return win;
         }
-        internal Window CreateAboutDialog(){return CreateAbout(Main,latestRelease);}
+        internal Window CreateAboutDialog()
+        {
+            Window about=null;
+            about=CreateAbout(Main,latestRelease,delegate{
+                var guide=CreateWelcomeDialog();
+                if(about.IsVisible)guide.Owner=about;
+                guide.ShowDialog();
+            });
+            return about;
+        }
         internal void ApplyUpdateInfo(Updater.ReleaseInfo info)
         {
             latestRelease=info;
@@ -396,7 +443,10 @@ namespace LocalWatch
             if(!AnyZone())Log("框选并校准本地名单后，点击「开始监控」。",false);
             Log("自动读屏预警有账号风险，请先查看 CCP 第三方政策。",true);
             if(!AnyZone())SetZones(true);
+            Main.Closed+=delegate{names.Dispose();};
             if(!interactive)return;
+            // Block input and global hotkeys even before the first render callback.
+            Main.IsEnabled=config.FirstRunSeen;
             Main.ContentRendered+=OnFirstDisplay;
             Main.SourceInitialized+=delegate{
                 handle=new WindowInteropHelper(Main).Handle;
@@ -408,7 +458,8 @@ namespace LocalWatch
             };
             Main.Closed+=delegate{
                 exiting=true;timer.Stop();sound.Dispose();if(historyWindow!=null)historyWindow.Close();
-                UnregisterHotKey(handle,1);UnregisterHotKey(handle,2);Save();
+                if(handle!=IntPtr.Zero){UnregisterHotKey(handle,1);UnregisterHotKey(handle,2);}
+                Save();
             };
         }
         IntPtr Hook(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp,ref bool handled)
@@ -437,7 +488,7 @@ namespace LocalWatch
         }
         internal void Save()
         {
-            if(!interactive)return;
+            if(!interactive || !config.FirstRunSeen)return;
             try{config.Save();}catch(Exception e){Log("设置未保存 "+e.Message,true);}
         }
         void RenderZoneCount()
@@ -978,6 +1029,11 @@ namespace LocalWatch
         void OnFirstDisplay(object sender,EventArgs e)
         {
             Main.ContentRendered-=OnFirstDisplay;
+            if(!config.FirstRunSeen)ShowWelcomeDialog();
+            if(exiting)return;
+            if(!config.FirstRunSeen){Main.Close();return;}
+            Main.IsEnabled=true;
+            Tactical.StartServices();
             if(!startupHandled && config.AutoMonitor && AnyZone())AvoidCaptureAreas();
             StartOnce(Reader.Capture);
             if(config.ShowHistory)SetHistory(true);
@@ -985,7 +1041,7 @@ namespace LocalWatch
         }
         internal void StartOnce(Func<Zone,Bitmap> capture)
         {
-            if(startupHandled || exiting)return;
+            if(startupHandled || exiting || (interactive && !config.FirstRunSeen))return;
             startupHandled=true;
             if(!config.AutoMonitor || running || editing)return;
             if(!AnyZone()){
@@ -997,6 +1053,7 @@ namespace LocalWatch
         }
         void Toggle(Func<Zone,Bitmap> capture=null)
         {
+            if(interactive && !config.FirstRunSeen)return;
             startupHandled=true;
             if(!running && !AnyZone()){SetZones(true);Log("请先框选并启用至少一个区域。",true);return;}
             running=!running;
@@ -1048,6 +1105,7 @@ namespace LocalWatch
         }
         internal void Poll(Func<Zone,Bitmap> capture)
         {
+            if(interactive && !config.FirstRunSeen)return;
             int highest=0,alertAreas=0,bad=0,paused=0;
             bool desktop=capture==new Func<Zone,Bitmap>(Reader.Capture);
             bool switching=desktop && windows.Switching(watch.ElapsedMilliseconds);
@@ -1202,6 +1260,7 @@ namespace LocalWatch
         {
             try
             {
+                NetConfig.Init();
                 var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
                 app.Startup+=Launch.Start;
                 app.Run();

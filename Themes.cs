@@ -76,16 +76,19 @@ namespace LocalWatch
         }
 
         public static FontFamily ActiveUiFontFamily {get{return ResolveFontFamily(FontId);}}
+        static readonly Typeface defaultMapFace=new Typeface(DefaultMapFont);
+        static readonly Dictionary<string,Typeface> faces=new Dictionary<string,Typeface>();
         public static Typeface ActiveMapTypeface
         {
-            get{
-                if(FontId=="default")return new Typeface(DefaultMapFont);
-                return new Typeface(ActiveUiFontFamily,FontStyles.Normal,FontWeights.Normal,FontStretches.Normal);
-            }
+            get{return FontId=="default"?defaultMapFace:ActiveUiTypeface;}
         }
         public static Typeface ActiveUiTypeface
         {
-            get{return new Typeface(ActiveUiFontFamily,FontStyles.Normal,FontWeights.Normal,FontStretches.Normal);}
+            get{
+                Typeface face;
+                if(!faces.TryGetValue(FontId,out face))faces[FontId]=face=new Typeface(ActiveUiFontFamily,FontStyles.Normal,FontWeights.Normal,FontStretches.Normal);
+                return face;
+            }
         }
 
         public static readonly ThemePalette[] All={
@@ -167,9 +170,7 @@ namespace LocalWatch
 
         static SolidColorBrush BrushOf(string hex)
         {
-            var b=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-            b.Freeze();
-            return b;
+            return (SolidColorBrush)UI.Ink(hex);
         }
 
         public static void ApplyResources(ResourceDictionary res,ThemePalette p,string fontStyle="default")

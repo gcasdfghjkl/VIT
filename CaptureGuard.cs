@@ -18,6 +18,9 @@ namespace LocalWatch
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr window,StringBuilder name,int capacity);
         internal readonly HashSet<IntPtr> Demos=new HashSet<IntPtr>();
+        readonly StringBuilder name=new StringBuilder(100);
+        struct ClientEntry {internal uint Pid;internal long Until;internal bool Allowed;}
+        readonly Dictionary<IntPtr,ClientEntry> clients=new Dictionary<IntPtr,ClientEntry>();
         long resumeAt;
         internal bool Settling(long now,bool switching)
         {
@@ -26,7 +29,7 @@ namespace LocalWatch
         }
         internal bool Switching(long now)
         {
-            var name=new StringBuilder(100);
+            name.Clear();
             GetClassName(GetForegroundWindow(),name,name.Capacity);
             string active=name.ToString();
             return Settling(now,(GetAsyncKeyState(0x12)<0 && GetAsyncKeyState(0x09)<0)||
@@ -41,10 +44,16 @@ namespace LocalWatch
             if(root==IntPtr.Zero)return false;
             if(Demos.Contains(root))return true;
             uint pid;
-            GetWindowThreadProcessId(root,out pid);
+            if(GetWindowThreadProcessId(root,out pid)==0 || pid==0)return false;
+            long now=Stopwatch.GetTimestamp();
+            ClientEntry entry;
+            if(clients.TryGetValue(root,out entry) && entry.Pid==pid && now<entry.Until)return entry.Allowed;
             try{
                 using(var p=Process.GetProcessById((int)pid))
-                    return String.Equals(p.ProcessName,"exefile",StringComparison.OrdinalIgnoreCase);
+                    entry=new ClientEntry{Pid=pid,Until=now+Stopwatch.Frequency/2,Allowed=String.Equals(p.ProcessName,"exefile",StringComparison.OrdinalIgnoreCase)};
+                if(clients.Count>=64)clients.Clear();
+                clients[root]=entry;
+                return entry.Allowed;
             }catch(ArgumentException){return false;}
              catch(InvalidOperationException){return false;}
              catch(System.ComponentModel.Win32Exception){return false;}

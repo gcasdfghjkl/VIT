@@ -97,10 +97,9 @@ namespace LocalWatch
         }
         void DrawGraph(DrawingContext d,double zoom)
         {
-            d.DrawGeometry(null,new Pen(zoom<12?dim.Brush:line.Brush,(zoom<12?.6:.9)/zoom),network);
+            d.DrawGeometry(null,PenOf(zoom<12?dim.Brush:line.Brush,(zoom<12?.6:.9)/zoom),network);
             foreach(var batch in dots){
-                var pen=new Pen(Ink(batch.Key),(zoom<6?2.25:zoom<16?3.6:6)/zoom)
-                    {StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};
+                var pen=PenOf(batch.Key,(zoom<6?2.25:zoom<16?3.6:6)/zoom,null,true);
                 d.DrawGeometry(null,pen,batch.Value);
             }
         }
@@ -115,9 +114,9 @@ namespace LocalWatch
                 foreach(var id in a.Gates){Star b;if(map.Stars.TryGetValue(id,out b)&&b.Plotted)d.DrawLine(near,P(a),P(b));}
             }
         }
-        FormattedText ChartText(string value,double size,string color)
+        internal FormattedText ChartText(string value,double size,string color)
         {
-            double dpi=VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            double dpi=renderDpi;
             string key=color+"|"+size+"|"+dpi+"|"+value;
             FormattedText text;
             if(!textCache.TryGetValue(key,out text)){

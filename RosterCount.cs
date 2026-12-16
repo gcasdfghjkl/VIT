@@ -21,6 +21,7 @@ namespace LocalWatch
 
     sealed class RosterCount
     {
+        static readonly Regex countPrefix=new Regex(@"^(\d{1,3}(?:[,，]\d{3})+|\d{1,5})(?=$|\s|/|\|)",RegexOptions.Compiled);
         static bool Glyph(int pixel,int threshold)
         {
             int r=(pixel>>16)&255,g=(pixel>>8)&255,b=pixel&255;
@@ -100,7 +101,7 @@ namespace LocalWatch
         }
         internal static int? Parse(string text)
         {
-            var m=Regex.Match((text??"").Trim().TrimStart('.','·',':',' '),@"^(\d{1,3}(?:[,，]\d{3})+|\d{1,5})(?=$|\s|/|\|)");
+            var m=countPrefix.Match((text??"").Trim().TrimStart('.','·',':',' '));
             int n;
             return m.Success && int.TryParse(m.Value.Replace(",","").Replace("，",""),out n) && n>0 && n<=99999?(int?)n:null;
         }

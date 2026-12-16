@@ -3,7 +3,15 @@
 > Updated by DSH Coordinator / `fast-worker`. Shared-file locks (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) must be recorded here before editing.
 
 ## Active Locks
-- None. Lead released `Chart.cs`, `IntelOverlay.cs`, `build.ps1` after the 2026-12-16 integration gate.
+- Shared-file locks released. Lead owns final integration and disclosure tests. Per user instruction, no further Claude Opus subagent dispatch; UI integration stays with lead.
+
+## Task Queue (v2.5.1 Sprint)
+- Integration review: intel-researcher audits privacy (read only); ui-designer checks Welcome.xaml/About.xaml; feature-dev reviews staged work in core C#/build/tests; fast-worker checks README/ReleaseNotes/BETA/FEEDBACK/dist notes. Existing contracts frozen. Lead owns history, GitHub, integration and packaging.
+- `RES-251` (`intel-researcher` / Gemini 4 Neon): Full C# performance & privacy/security audit → `.agents/collab/research/opt-2.5.1-audit.md` [Done]
+- `UI-251` (`ui-designer` / Claude Opus 5.5): Create `Welcome.xaml` first-run tutorial/risk/privacy dialog, add SMT credits & guide trigger to `About.xaml`, bump UI version strings to `2.5.1` (`Main.xaml`, `Splash.cs`, `Desktop.cs`) [Done — verified XAML parse & 4-theme render]
+- `DOC-251` (`fast-worker` / DeepSeek V4.1 Flash): Sync `2.5.1` docs, add prominent account-risk & privacy notices across `README.md`, `BETA.txt`, `ReleaseNotes.md`, and all `dist/release-notes-*.md` (including historical `LocalWatch 2.3.0-beta.1..4`, `VIT 2.3.0-beta.5`, `VIT 1.0.0-beta.1`), plus author & SMT credits [Done — 20 release notes verified]
+- `FEAT-251` (`feature-dev` → lead): Gated first-run services and capture behind explicit acceptance. Optimized parsing, OCR, feed and rendering; retained Framework 4.8. [Done: 589 checks + XAML render with both compilers]
+- `REL-251` (lead): 19 historical releases verified against original assets. About and warnings updated. GitHub mixes the reset v1 tag with same-day v2 betas; chronological index added without changing source dates. 2.5.1 packaged for release.
 
 ## Task Queue
 

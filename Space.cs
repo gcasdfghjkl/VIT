@@ -13,6 +13,16 @@ using System.Web.Script.Serialization;
 
 namespace LocalWatch
 {
+    static class NetConfig
+    {
+        internal const DecompressionMethods Compression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
+        static NetConfig()
+        {
+            try{ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12|(SecurityProtocolType)12288;}
+            catch(NotSupportedException){ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;}
+        }
+        internal static void Init(){} // The CLR runs the type initializer exactly once.
+    }
     class Star
     {
         public int Id;
@@ -38,8 +48,8 @@ namespace LocalWatch
     }
     class Universe
     {
-        public readonly Dictionary<int,Star> Stars=new Dictionary<int,Star>();
-        public readonly Dictionary<string,Star> Index=new Dictionary<string,Star>(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<int,Star> Stars=new Dictionary<int,Star>(9000);
+        public readonly Dictionary<string,Star> Index=new Dictionary<string,Star>(18000,StringComparer.OrdinalIgnoreCase);
         public Universe()
         {
             using(var f=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("Universe.tsv")))
@@ -98,7 +108,10 @@ namespace LocalWatch
         }
         public Star Find(string name)
         {
-            Star s;Index.TryGetValue((name??"").Trim().TrimEnd('*').Trim(),out s);return s;
+            if(String.IsNullOrEmpty(name))return null;
+            char last=name[name.Length-1];
+            if(last=='*' || Char.IsWhiteSpace(last) || Char.IsWhiteSpace(name[0]))name=name.Trim().TrimEnd('*').Trim();
+            Star s;Index.TryGetValue(name,out s);return s;
         }
         public Dictionary<int,int> Distances(Star start)
         {
@@ -153,7 +166,7 @@ namespace LocalWatch
         const string Root="https://r2z2.zkillboard.com/ephemeral/";
         static readonly HttpClient client=new HttpClient(new HttpClientHandler{
             AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate}){Timeout=TimeSpan.FromSeconds(14)};
-        static Feed(){ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;client.DefaultRequestHeaders.UserAgent.ParseAdd(Brand.Agent);}
+        static Feed(){NetConfig.Init();client.DefaultRequestHeaders.UserAgent.ParseAdd(Brand.Agent);}
         internal static Dictionary<string,object> Json(string json)
         {
             return new JavaScriptSerializer{MaxJsonLength=16777216}.Deserialize<Dictionary<string,object>>(json);
@@ -244,4 +257,3 @@ namespace LocalWatch
         }
     }
 }
-

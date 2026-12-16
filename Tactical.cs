@@ -116,8 +116,6 @@ namespace LocalWatch
             foreach(string d in config.MarkedDroppers)if(!Chart.PilotTags.ContainsKey(d))Chart.PilotTags[d]=PilotTag.Dropper;
             Chart.ToggleDropper=ToggleDropper;
             Chart.SetPilotTag=SetPilotTag;
-            verifyWatches=interactive;
-            if(interactive)LoadPersonal(PersonalPath);
             SetupNavigation();
             Chart.Hover=t=>Write("Hover",t);
             log=new LogBook(Map);
@@ -237,12 +235,14 @@ namespace LocalWatch
                 if(dirty || tick%5==0)PaintFeed();
                 ResolveShips();
             };
-            Window.ContentRendered+=OnReady;
         }
-        void OnReady(object sender,EventArgs args)
+        internal bool ServicesRunning {get{return timer.IsEnabled || logTimer.IsEnabled || feed!=null;}}
+        internal void StartServices()
         {
-            // A hide/show during screen selection must not restart a paused feed.
-            Window.ContentRendered-=OnReady;
+            // Dashboard owns the only first-render handler: a modal guide pumps dispatcher events.
+            if(closed || !config.FirstRunSeen || ServicesRunning)return;
+            verifyWatches=true;
+            LoadPersonal(PersonalPath);RebuildRoutes();
             if(Chart.Selected==null)Chart.All();
             timer.Start();logTimer.Start();Reload();StartFeed();SyncBridges();
         }
@@ -715,6 +715,27 @@ namespace LocalWatch
             if(Chart.Projecting)return Chart.InProjection(system);
             return InKbTab(b) || (region!=null && system.Region==region);
         }
+        int renderedTab=-1,renderedSeconds;
+        bool renderedLocal,renderedPvp;
+        static bool SameRows(List<KillRow> old,List<KillRow> next)
+        {
+            if(old==null || old.Count!=next.Count)return false;
+            for(int i=0;i<old.Count;i++){
+                var a=old[i];var b=next[i];
+                if(a.Kill!=b.Kill || a.Type!=b.Type || a.Alliance!=b.Alliance || a.Details!=b.Details ||
+                    a.RegionTag!=b.RegionTag || a.RegionTint!=b.RegionTint || a.Place!=b.Place)return false;
+            }
+            return true;
+        }
+        static bool SameLosses(List<Signal> old,List<Signal> next)
+        {
+            if(old.Count!=next.Count)return false;
+            for(int i=0;i<old.Count;i++){
+                var a=old[i];var b=next[i];
+                if(a.At!=b.At || a.KillKey!=b.KillKey || a.Time!=b.Time || a.Jumps!=b.Jumps || a.Hull!=b.Hull || a.Summary!=b.Summary)return false;
+            }
+            return true;
+        }
         internal void PaintFeed(bool force=false)
         {
             var now=DateTime.UtcNow;
@@ -722,25 +743,25 @@ namespace LocalWatch
             // #7: Map kill red dots retained for 2 minutes (shortened from 30 minutes).
             var mapKills=battles.Where(OnCurrentMap).Where(b=>!onlyPvp || !b.Npc)
                 .Where(b=>b.ShipId!=60244 && b.ShipId!=92183).ToList();
-            Chart.Hits=mapKills.Where(b=>b.Time>=now.AddMinutes(-KillDotMinutes) && b.Time<=now.AddMinutes(1))
+            var hits=mapKills.Where(b=>b.Time>=now.AddMinutes(-KillDotMinutes) && b.Time<=now.AddMinutes(1))
               .GroupBy(b=>b.SystemId).ToDictionary(g=>g.Key,g=>g.Count());
-            ShowRoute(pointer);
-            Chart.Newest=mapKills.Where(b=>Chart.Hits.ContainsKey(b.SystemId) && b.Time>=now.AddMinutes(-KillDotMinutes)).Take(3).Select(b=>b.SystemId).ToArray();
+            var newest=mapKills.Where(b=>hits.ContainsKey(b.SystemId) && b.Time>=now.AddMinutes(-KillDotMinutes)).Take(3).Select(b=>b.SystemId).ToArray();
             var losses=new List<Signal>();
+            var lossSystems=new HashSet<int>();
             foreach(var k in mapKills){
+                if(k.Time>now || k.Time<=now.AddSeconds(-config.BubbleSeconds) || !lossSystems.Add(k.SystemId))continue;
                 Star s;if(!Map.Stars.TryGetValue(k.SystemId,out s))continue;
                 string type,alliance;
                 if(!ships.TryGetValue(k.ShipId,out type))type=Ships.Translate(k.Ship??"Type "+k.ShipId);
                 if(!ships.TryGetValue(k.AllianceId,out alliance))alliance=k.Alliance??(k.AllianceId>0?"…":"—");
-                if(k.Time<=now && k.Time>now.AddSeconds(-config.BubbleSeconds) && !losses.Any(x=>x.At==s)){
-                    var sig=new Signal{At=s,Time=k.Time,KillKey="kb/"+k.Id,Kind="击毁",Hull=type,Summary=type+" "+alliance,Text=type};
-                    StampJump(sig);
-                    losses.Add(sig);
-                }
+                var sig=new Signal{At=s,Time=k.Time,KillKey="kb/"+k.Id,Kind="击毁",Hull=type,Summary=type+" "+alliance,Text=type};
+                StampJump(sig);
+                losses.Add(sig);
             }
-            Chart.SetKills(losses,config.BubbleSeconds);
+            // The stream may deliver out-of-order kills. Compare in the chart's stable display order.
+            if(losses.Count>1)losses=losses.OrderByDescending(b=>b.Time).ToList();
             dirty=false;
-            var filtered=battles.Where(InKbTab).Where(b=>!onlyPvp || !b.Npc).ToList();
+            var filtered=battles.Where(InKbTab).Where(b=>!onlyPvp || !b.Npc);
             var list=new List<KillRow>();
             foreach(var k in filtered){
                 Star s;if(!Map.Stars.TryGetValue(k.SystemId,out s))continue;
@@ -753,7 +774,20 @@ namespace LocalWatch
                 if(list.Count>=200)break;
             }
             var box=Get<ListBox>("Battles");
-            if(force || !box.IsMouseOver || list.Count==0){box.SelectedIndex=-1;box.ItemsSource=list;}
+            bool mapChanged=force || renderedSeconds!=config.BubbleSeconds || hits.Count!=Chart.Hits.Count ||
+                hits.Any(p=>!Chart.Hits.ContainsKey(p.Key) || Chart.Hits[p.Key]!=p.Value) || !newest.SequenceEqual(Chart.Newest) || !SameLosses(Chart.Losses,losses);
+            bool rowsChanged=force || renderedTab!=kbTab || renderedLocal!=DisplayTime.Local || renderedPvp!=onlyPvp || !SameRows(box.ItemsSource as List<KillRow>,list);
+            if(!mapChanged && !rowsChanged)return;
+            if(mapChanged){
+                Chart.Hits=hits;Chart.Newest=newest;renderedSeconds=config.BubbleSeconds;
+                Chart.SetKills(losses,config.BubbleSeconds);
+            }
+            ShowRoute(pointer);
+            if(!rowsChanged)return;
+            if(force || !box.IsMouseOver || list.Count==0){
+                box.SelectedIndex=-1;box.ItemsSource=list;
+                renderedTab=kbTab;renderedLocal=DisplayTime.Local;renderedPvp=onlyPvp;
+            }
             Write("Count",list.Count+" 条");
             Write("FeedRegion",KbGroupTitles[kbTab]+(kbTab==0?" 实时":" 实时（另页慢刷）"));
             var empty=Get<TextBlock>("NoKills");

@@ -14,8 +14,10 @@ namespace LocalWatch
 {
     static class Threat
     {
+        static readonly Regex keyShape=new Regex(@"\A[A-Za-z0-9_-]{4,96}\z",RegexOptions.Compiled);
         const string Reports="https://api.localthreat.xyz/v1/reports";
-        static readonly HttpClient client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){
+        static Threat(){NetConfig.Init();}
+        static readonly HttpClient client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,AutomaticDecompression=NetConfig.Compression}){
             Timeout=TimeSpan.FromSeconds(12),MaxResponseContentBufferSize=1024*1024
         };
         static Dictionary<string,object> Read(string json)
@@ -29,7 +31,7 @@ namespace LocalWatch
             var data=Read(json);
             object raw;string key=data.TryGetValue("id",out raw)?raw as string:null;
             object[] members=data.TryGetValue("content",out raw)?raw as object[]:null;
-            if(key==null||!Regex.IsMatch(key,@"\A[A-Za-z0-9_-]{4,96}\z")||(id!=null && id!=key)||
+            if(key==null||!keyShape.IsMatch(key)||(id!=null && id!=key)||
                 expected.Length==0 || members==null||members.Length!=expected.Length||
                 members.Any(x=>!(x is string))||
                 !new HashSet<string>(expected,StringComparer.OrdinalIgnoreCase).SetEquals(members.Cast<string>()))

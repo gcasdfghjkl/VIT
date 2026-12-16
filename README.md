@@ -2,13 +2,24 @@
 
 为 EVE Online 国际服 Tranquility 设计的 Windows 桌面情报工具。默认打开 4-HWWF 周围 8 光年的星图，集中显示本地名单、频道报点、移动轨迹和当前星域的 zKillboard 战报。
 
-**[下载 2.4.10 Windows x64](https://github.com/gcasdfghjkl/VIT/releases/download/v2.4.10/VIT-2.4.10-win-x64.zip)**  /  [版本说明与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.4.10)  /  [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+>
+> **截图只在内存中处理，不保存或上传。** 没有游戏内存读取、缓存抓取、自动按键或持续剪贴板监听。
+>
+> 角色查询与频道关注自动核验会向 ESI、zKillboard 提交相关角色名或 ID。点击「分析名单」会将角色名发送至第三方 **LocalThreat**，生成可分享的报告。确认后还会联网获取战报、检查 GitHub 更新，并按配置同步跳桥。
+>
+> **请不要分享配置文件。** 即使未授权，配置也可能包含本地路径、标记、星系、框选坐标和订阅地址。本版已停用 ESI 定位；跳桥授权可能保存角色名、角色 ID 和 Client ID，刷新令牌由当前 Windows 用户的 DPAPI 加密后保存。
 
-![4-H 伞范围与频道情报，界面使用模拟数据](https://raw.githubusercontent.com/gcasdfghjkl/VIT/v2.4.10/docs/umbrella.png)
+**[下载 2.5.1 Windows x64](https://github.com/gcasdfghjkl/VIT/releases/download/v2.5.1/VIT-2.5.1-win-x64.zip)**  /  [版本说明与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.5.1)  /  [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
+
+![4-H 伞范围与频道情报，界面使用模拟数据](https://raw.githubusercontent.com/gcasdfghjkl/VIT/v2.5.1/docs/umbrella.png)
+
+**历史版本（从早到晚，按原包时间）**：[LocalWatch 2.3.0-beta.1](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.1) → [LocalWatch 2.3.0-beta.2](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.2) → [LocalWatch 2.3.0-beta.3](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.3) → [LocalWatch 2.3.0-beta.4](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.4) → [VIT 2.3.0-beta.5](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.5) → [VIT 1.0.0-beta.1](https://github.com/gcasdfghjkl/VIT/releases/tag/v1.0.0-beta.1) → [VIT 2.4.1-beta.3](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.4.1-beta.3) → [VIT 2.4.1-beta.4](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.4.1-beta.4)。迁移前曾重置版本号，1.0.0-beta.1 晚于 2.3.0-beta.5。前五版仅有原始发行包与校验值，没有对应源码快照。
 
 ## 快速开始
 
-1. 下载上方 ZIP 并完整解压，在同一目录保留 `VIT.exe` 和 `JumpBridges.txt`。当前版本为 `2.4.10`，程序未签名。
+1. 下载上方 ZIP 并完整解压，在同一目录保留 `VIT.exe` 和 `JumpBridges.txt`。当前版本为 `2.5.1`，程序未签名。首次运行或从旧版升级后，请先阅读引导并确认风险；直接关闭会退出，不启动监控。之后可从 **关于** 重看。
 2. 打开 **预警规则**，检查频道名关键词和日志目录。确认左上角的位置与游戏一致，再查看跳数。
 3. 打开 **选区管理**，先用模拟名单校准，再框选游戏里的本地频道成员列表。
 4. 附带 14 条双向跳桥。确认角色可用后勾选 **使用跳桥**，同时更新寻路和声音预警距离。
@@ -179,10 +190,15 @@ Jita 5 Chribba PilotTwo nv
 4. 本地名单的 **LocalThreat ↗** 与查询栏的 **分析名单** 会先通过 ESI 获取角色 ID，再将匹配的名字提交到 [LocalThreat](https://localthreat.xyz/) 创建可用链接访问的报告。每次最多 50 人，只有点击后才会提交。报告可能保存在第三方，停止分析不会撤回已提交的内容。
 5. 程序回读报告，核对报告编号和名单，再按 ESI 角色 ID 获取 zKB 击杀、损失、危险率、团队率。未匹配、返回错误、身份不一致或无战绩会明确标记。缺项用 — 表示。报告验证失败时可以单独查看有效的 zKB 数据，或用 **复制并打开网页** 手动粘贴。
 
-选区截图只在内存中处理，不保存或上传。角色查询和威胁分析仅提交上面列出的名字或角色 ID。使用 ESI 定位时，角色名与角色 ID、手填星系名、框选坐标和 Client ID 可能写入配置，刷新令牌由当前 Windows 用户的 DPAPI 加密后保存。请不要分享配置文件。没有游戏内存读取、缓存抓取、自动按键或持续剪贴板监听。设置保存在 `%LOCALAPPDATA%\LocalWatch\settings.json`。删除该文件可恢复默认配置，请先退出程序。
+选区截图只在内存中处理，不保存或上传。角色查询和威胁分析仅提交上面列出的名字或角色 ID。使用 ESI 定位时，角色名与角色 ID、手填星系名、框选坐标和 Client ID 可能写入配置，刷新令牌由当前 Windows 用户的 DPAPI 加密后保存。请不要分享配置文件。没有游戏内存读取、缓存抓取、自动按键或持续剪贴板监听。本版已停用 ESI 定位，跳桥授权使用同样的令牌保护。设置保存在 `%LOCALAPPDATA%\LocalWatch\settings.json`。删除该文件可恢复默认配置，请先退出程序。
+
+## 作者与鸣谢
+
+- **作者**：冬玥喵（EVE 游戏 ID：`black meow cat`）
+- **鸣谢**：灵感来源 **[SMT (Slazanger's Eve Map Tool)](https://github.com/Slazanger/SMT)**（静态星图布局数据源自 SMT，遵循 MIT 许可，详见 [SMT-LICENSE.txt](SMT-LICENSE.txt)）。
 
 ## 从源码构建
 
 打包前请先核对将要公开的 `JumpBridges.txt`。运行 `.\build.ps1 -Test -Staged` 和 `.\PackBeta.ps1 -Staged` 可在 `dist` 下生成发布包及 SHA-256 校验文件。
 
-在项目目录使用 PowerShell 运行 `.\build.ps1`。如正在运行旧版本，请先退出。使用 Windows 自带的 .NET Framework C# 编译器，无需 NuGet 包。运行 `.\build.ps1 -Test` 可做含 Windows 英语 OCR 在内的离线测试并在 check 下生成示意图和试听文件。`.\build.ps1 -Test -Online` 会测试示例角色、星系、连续两条公开战报、断点保存和舰船名称。离线测试会使用本机已有的本地频道日志检查格式，只输出计数。联网测试跳过用户日志。运行 PowerShell 7 的 `.\PackMap.ps1 -Download` 可重新获取指定版本的 CCP 数据并生成内嵌的 Universe.tsv。运行 `.\PackShips.ps1 -Download` 可重新生成 Ships.tsv。已有 SMT 源码 zip 时，可运行 `.\PackDotlan.ps1 -Archive <路径>` 重建 Dotlan.tsv。
+在项目目录使用 PowerShell 运行 `.\build.ps1`。如正在运行旧版本，请先退出。构建优先使用本机 .NET SDK 自带的 Roslyn C# 编译器，未检测到 .NET SDK 时回退到 Windows 自带的 .NET Framework C# 编译器；编译器仅在构建时使用，不进入发布包，也无需 NuGet 包。运行 `.\build.ps1 -Test` 可做含 Windows 英语 OCR 在内的离线测试并在 check 下生成示意图和试听文件。`.\build.ps1 -Test -Online` 会测试示例角色、星系、连续两条公开战报、断点保存和舰船名称。离线测试会使用本机已有的本地频道日志检查格式，只输出计数。联网测试跳过用户日志。运行 PowerShell 7 的 `.\PackMap.ps1 -Download` 可重新获取指定版本的 CCP 数据并生成内嵌的 Universe.tsv。运行 `.\PackShips.ps1 -Download` 可重新生成 Ships.tsv。已有 SMT 源码 zip 时，可运行 `.\PackDotlan.ps1 -Archive <路径>` 重建 Dotlan.tsv。

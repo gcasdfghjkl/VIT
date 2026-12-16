@@ -16,11 +16,13 @@ namespace LocalWatch
 {
     static class Updater
     {
+        static readonly Regex versionShape=new Regex(@"^(\d+)\.(\d+)\.(\d+)(?:-beta\.?(\d+))?$",RegexOptions.IgnoreCase|RegexOptions.Compiled);
         public const string RepoApi="https://api.github.com/repos/gcasdfghjkl/VIT/releases?per_page=8";
         public const string ReleasesPage="https://github.com/gcasdfghjkl/VIT/releases";
         public const string ReleasesPageUrl=ReleasesPage;
-        static readonly HttpClient http=new HttpClient{Timeout=TimeSpan.FromSeconds(10)};
-        static Updater(){ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;}
+        static readonly HttpClient http=new HttpClient(new HttpClientHandler{AutomaticDecompression=NetConfig.Compression}){
+            Timeout=TimeSpan.FromSeconds(10),MaxResponseContentBufferSize=2*1024*1024};
+        static Updater(){NetConfig.Init();}
         public sealed class ReleaseInfo
         {
             public string Version,Tag,Url;
@@ -31,14 +33,14 @@ namespace LocalWatch
             get{
                 var attr=Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(AssemblyInformationalVersionAttribute),false)
                     .OfType<AssemblyInformationalVersionAttribute>().FirstOrDefault();
-                return attr!=null && !String.IsNullOrWhiteSpace(attr.InformationalVersion)?attr.InformationalVersion.Trim():"2.4.10";
+                return attr!=null && !String.IsNullOrWhiteSpace(attr.InformationalVersion)?attr.InformationalVersion.Trim():"2.5.1";
             }
         }
         static int[] ParseParts(string ver,out bool isBeta,out int betaNum)
         {
             isBeta=false;betaNum=0;
             string s=(ver??"").Trim().TrimStart('v','V');
-            var m=Regex.Match(s,@"^(\d+)\.(\d+)\.(\d+)(?:-beta\.?(\d+))?$",RegexOptions.IgnoreCase);
+            var m=versionShape.Match(s);
             if(!m.Success)return null;
             if(m.Groups[4].Success){isBeta=true;Int32.TryParse(m.Groups[4].Value,out betaNum);}
             return new[]{Int32.Parse(m.Groups[1].Value),Int32.Parse(m.Groups[2].Value),Int32.Parse(m.Groups[3].Value)};
@@ -96,7 +98,7 @@ namespace LocalWatch
     static class Brand
     {
         public const string Title="Vale Intel Tool";
-        public const string Agent="ValeIntelTool/2.4.10";
+        public const string Agent="ValeIntelTool/2.5.1";
         public static readonly DrawingImage Mark=Load("VIT.xaml"),Wordmark=Load("Wordmark.xaml");
         static DrawingImage Load(string resource)
         {

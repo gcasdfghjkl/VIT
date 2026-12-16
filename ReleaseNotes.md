@@ -1,4 +1,41 @@
+### 2.5.1
+
+Vale Intel Tool 2.5.1 正式版，适用于 EVE Online 国际服 Tranquility。
+
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+>
+> **截图只在内存中处理，不保存或上传。** 没有游戏内存读取、缓存抓取、自动按键或持续剪贴板监听。
+>
+> 角色查询与频道关注自动核验会向 ESI、zKillboard 提交相关角色名或 ID。点击「分析名单」会将角色名发送至第三方 **LocalThreat**，生成可分享的报告。确认后还会联网获取战报、检查 GitHub 更新，并按配置同步跳桥。
+>
+> **请不要分享配置文件。** 即使未授权，配置也可能包含本地路径、标记、星系、框选坐标和订阅地址。本版已停用 ESI 定位；跳桥授权可能保存角色名、角色 ID 和 Client ID，刷新令牌由当前 Windows 用户的 DPAPI 加密后保存。
+
+### 下载与运行
+
+下载 **VIT-2.5.1-win-x64.zip**，将全部文件解压到同一目录，运行 `VIT.exe`。需要 Windows 10 或 11 x64、.NET Framework 4.8 和 Windows 英语 OCR。旧版用户请先退出程序并备份自行修改过的跳桥表。
+
+### 2.5.1 更新内容
+
+- **首次运行引导与账号风险 / 隐私须知弹窗**：首次启动自动展示三步快速上手教程、醒目账号合规风险提示与本地内存处理隐私声明（突出显示选区截图仅在内存中处理、不保存或上传，无游戏内存读取 / 缓存抓取 / 自动按键 / 持续剪贴板监听，DPAPI 令牌加密与勿分享配置文件提醒），支持从「关于」窗口随时重新打开。
+- **作者信息与 SMT 灵感鸣谢**：在首次运行引导、关于页面与项目文档中展示作者（`冬玥喵` / `black meow cat`）并致谢灵感来源 **SMT (Slazanger's Eve Map Tool)**。
+- **渲染与数据处理优化**：冻结并缓存 WPF 画笔 / 画刷资源，预编译高频正则，降低星图渲染 / 文本缓存 / 舰船与情报解析 / 目录轮询与 OCR 等待热路径开销，启用 Windows 10/11 现代清单，并优先协商 TLS 1.3（不支持时回退 TLS 1.2）；继续使用 `.NET Framework 4.8`，解压即用，不引入新的运行时依赖。
+- **补齐历史发行版本归档与全版本风险提示强化**：将迁移前 `LocalWatch 2.3.0-beta.1`–`beta.4`、`VIT 2.3.0-beta.5` 及 `VIT 1.0.0-beta.1` 纳入 GitHub Releases 历史版本归档，并在仓库主页与所有历史版本更新说明中前置账号风险提示。
+
+**历史版本（从早到晚，按原包时间）**：[LocalWatch 2.3.0-beta.1](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.1) → [LocalWatch 2.3.0-beta.2](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.2) → [LocalWatch 2.3.0-beta.3](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.3) → [LocalWatch 2.3.0-beta.4](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.4) → [VIT 2.3.0-beta.5](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.5) → [VIT 1.0.0-beta.1](https://github.com/gcasdfghjkl/VIT/releases/tag/v1.0.0-beta.1) → [VIT 2.4.1-beta.3](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.4.1-beta.3) → [VIT 2.4.1-beta.4](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.4.1-beta.4)。迁移前曾重置版本号，1.0.0-beta.1 晚于 2.3.0-beta.5。前五版仅有原始发行包与校验值，没有对应源码快照。
+
+### 作者与鸣谢
+
+- **作者**：冬玥喵（EVE 游戏 ID：`black meow cat`）
+- **鸣谢**：灵感来源 **[SMT (Slazanger's Eve Map Tool)](https://github.com/Slazanger/SMT)**（静态星图布局数据源自 SMT，遵循 MIT 许可，详见 [SMT-LICENSE.txt](SMT-LICENSE.txt)）。
+
+---
+
 ### 2.4.10
+
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
 
 Vale Intel Tool 2.4.10 正式版，适用于 EVE Online 国际服 Tranquility。
 
@@ -21,6 +58,10 @@ Vale Intel Tool 2.4.10 正式版，适用于 EVE Online 国际服 Tranquility。
 
 ### 2.4.9
 
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
+
 Vale Intel Tool 2.4.9 正式版，适用于 EVE Online 国际服 Tranquility。
 
 ### 下载与运行
@@ -37,6 +78,10 @@ Vale Intel Tool 2.4.9 正式版，适用于 EVE Online 国际服 Tranquility。
 ---
 
 ### 2.4.8
+
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
 
 Vale Intel Tool 2.4.8 正式版，适用于 EVE Online 国际服 Tranquility。
 
@@ -60,6 +105,10 @@ Vale Intel Tool 2.4.8 正式版，适用于 EVE Online 国际服 Tranquility。
 
 ### 2.4.7
 
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
+
 Vale Intel Tool 2.4.7 正式版，适用于 EVE Online 国际服 Tranquility。
 
 ### 下载与运行
@@ -76,6 +125,10 @@ Vale Intel Tool 2.4.7 正式版，适用于 EVE Online 国际服 Tranquility。
 
 ### 2.4.6
 
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
+
 Vale Intel Tool 2.4.6 正式版，适用于 EVE Online 国际服 Tranquility。
 
 ### 下载与运行
@@ -90,6 +143,10 @@ Vale Intel Tool 2.4.6 正式版，适用于 EVE Online 国际服 Tranquility。
 ---
 
 ### 2.4.5
+
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
 
 Vale Intel Tool 2.4.5 正式版，适用于 EVE Online 国际服 Tranquility。
 
@@ -110,6 +167,10 @@ Vale Intel Tool 2.4.5 正式版，适用于 EVE Online 国际服 Tranquility。
 ---
 
 ### 2.4.4
+
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
 
 Vale Intel Tool 2.4.4 正式版，适用于 EVE Online 国际服 Tranquility。
 
@@ -135,6 +196,10 @@ Vale Intel Tool 2.4.4 正式版，适用于 EVE Online 国际服 Tranquility。
 
 ### 2.4.3-beta.2
 
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
+
 Vale Intel Tool 2.4.3 Beta 2 公开测试版，适用于 EVE Online 国际服 Tranquility。
 
 ### 下载与运行
@@ -153,6 +218,10 @@ Vale Intel Tool 2.4.3 Beta 2 公开测试版，适用于 EVE Online 国际服 Tr
 ---
 
 ### 2.4.3-beta.1
+
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
 
 Vale Intel Tool 2.4.3 Beta 1 公开测试版，适用于 EVE Online 国际服 Tranquility。
 
@@ -173,6 +242,10 @@ Vale Intel Tool 2.4.3 Beta 1 公开测试版，适用于 EVE Online 国际服 Tr
 
 ### 2.4.2-beta.1
 
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
+
 Vale Intel Tool 2.4.2 Beta 1 公开测试版，适用于 EVE Online 国际服 Tranquility。
 
 ### 下载与运行
@@ -187,6 +260,10 @@ Vale Intel Tool 2.4.2 Beta 1 公开测试版，适用于 EVE Online 国际服 Tr
 ---
 
 ### 2.4.1-beta.5
+
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
 
 Vale Intel Tool 2.4.1 Beta 5 公开测试版，适用于 EVE Online 国际服 Tranquility。
 
@@ -203,6 +280,10 @@ Vale Intel Tool 2.4.1 Beta 5 公开测试版，适用于 EVE Online 国际服 Tr
 
 ### 2.4.1-beta.4
 
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
+
 Vale Intel Tool 2.4.1 Beta 4 公开测试版，适用于 EVE Online 国际服 Tranquility。
 
 ### 下载与运行
@@ -218,6 +299,10 @@ Vale Intel Tool 2.4.1 Beta 4 公开测试版，适用于 EVE Online 国际服 Tr
 ---
 
 ### 2.4.1-beta.3
+
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
 
 Vale Intel Tool 2.4.1 Beta 3 公开测试版，适用于 EVE Online 国际服 Tranquility。
 
@@ -236,6 +321,10 @@ Vale Intel Tool 2.4.1 Beta 3 公开测试版，适用于 EVE Online 国际服 Tr
 ---
 
 ### 1.0.0-beta.1
+
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
 
 Vale Intel Tool 首次公开测试版，适用于 EVE Online 国际服 Tranquility。
 
@@ -256,3 +345,104 @@ Vale Intel Tool 首次公开测试版，适用于 EVE Online 国际服 Tranquili
 程序未签名，建议使用随附的 SHA-256 文件校验压缩包。自动读屏可能涉及游戏账号风险，使用前请阅读 [项目说明](https://github.com/gcasdfghjkl/VIT#readme)。本工具为独立第三方项目。
 
 请根据 `FEEDBACK.txt` 在 [Issues](https://github.com/gcasdfghjkl/VIT/issues) 反馈，提交前请去除配置、令牌、角色名和私人聊天记录。
+
+---
+
+### 2.3.0-beta.5
+
+Vale Intel Tool (VIT) 2.3.0 Beta 5 灰度测试版（由 LocalWatch 更名迁移），适用于 EVE Online 国际服 Tranquility。
+
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
+### 下载与运行
+
+下载 **VIT-2.3.0-beta.5-win-x64.zip**，将全部文件解压到同一目录，运行 `VIT.exe`。需要 Windows 10 或 11 x64、.NET Framework 4.8 和 Windows 英语 OCR。本版未做代码签名，请在发布页面核对 ZIP 的 SHA-256。本版本沿用本机已有设置，升级前建议退出程序并备份 `%LOCALAPPDATA%\LocalWatch\settings.json`。
+
+### 2.3.0 Beta 5 更新内容
+
+- **更名 Vale Intel Tool (VIT)**：项目由 LocalWatch 更名迁移为 Vale Intel Tool，可执行文件改为 `VIT.exe`；自本版起随包附带双向跳桥清单 `JumpBridges.txt`，保留与 `VIT.exe` 同一目录，勾选「使用跳桥」后纳入寻路，修改清单后点「跳桥 → 重读清单」。
+- **启动自动进入「4-H 伞范围」**：启动时自动打开 4-H 伞专图，点「回到我的位置」可重新定位，并试用「重点标注」「气泡」「回正」。
+- **重复报点去重与增量提示**：同星系持续报点、无新内容时最多响两次（即使跨分钟也不再重复）；新增人数、名字、舰型或战术触发长音，疑似隐投与确认隐投分别提示。
+- **本地时间 / UTC 时区切换**：点顶部时钟或响铃记录底部的时区按钮，可在本地时间与 UTC 之间同步切换。
+- **最小化到系统托盘**：最小化后主窗口隐藏到 Windows 通知区域，左键托盘图标恢复，右键菜单可静音、切换响铃记录或退出；关闭主窗口会退出。
+
+---
+
+### 2.3.0-beta.4
+
+Local Watch 2.3.0 Beta 4 灰度测试版，适用于 EVE Online 国际服 Tranquility。
+
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
+### 下载与运行
+
+下载 **LocalWatch-2.3.0-beta.4-win-x64.zip**，将全部文件解压到同一目录，运行 `LocalWatch.exe`。需要 Windows 10 或 11 x64、.NET Framework 4.8 和 Windows 英语 OCR。本版未做代码签名，请向分发者核对 ZIP 的 SHA-256。本版本沿用本机已有设置，升级前建议退出程序并备份 `%LOCALAPPDATA%\LocalWatch\settings.json`。
+
+### 2.3.0 Beta 4 更新内容
+
+- **同星系重复报点冷却与增量长音**：对同一星系连续报相同内容，任意 60 秒内普通提醒最多响两次；人数上升、新名字、新舰型或战术信息触发长音。
+- **补充 / 疑似隐投 / 确认隐投独立提示音**：在「声音设置」中可分别试听「补充」「疑似隐投」「确认隐投」，并在「响铃记录」中核对原因和星系。
+- **4-HWWF 专图直连星门与跳桥虚线**：打开 4-HWWF 专图，悬停星系可检查直连星门和跳桥虚线，确认选中路线与连线吻合。
+- **自建跳桥清单**：可在程序同目录自建 `JumpBridges.txt`，每行两个星系名、以空格分隔；点「跳桥 → 重读清单」后勾选「使用跳桥」生效。个人清单不随包分发。
+
+---
+
+### 2.3.0-beta.3
+
+Local Watch 2.3.0 Beta 3 灰度测试版，适用于 EVE Online 国际服 Tranquility。
+
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
+### 下载与运行
+
+下载 **LocalWatch-2.3.0-beta.3-win-x64.zip**，将全部文件解压到同一目录，运行 `LocalWatch.exe`。需要 Windows 10 或 11 x64、.NET Framework 4.8 和 Windows 英语 OCR。本版未做代码签名，请向分发者核对 ZIP 的 SHA-256。本版本沿用本机已有设置，升级前建议退出程序并备份 `%LOCALAPPDATA%\LocalWatch\settings.json`。
+
+### 2.3.0 Beta 3 更新内容
+
+- **集结点与 6 / 8 光年投送光环**：选择集结点后可切换「泰坦 6 ly」与「黑隐 8 ly」，检查光环、名字底色和悬停时底栏的三维直线距离。
+- **「4-HWWF · 8 ly」4-H 伞专图**：蓝圈为 6 光年以内，紫圈为额外的 6–8 光年区域，外围为直连星门邻居；图上位置经过排列，分层按三维直线距离计算，退出后恢复集结点，投送条件请在游戏内核对。
+- **气泡关闭不丢关注**：点击气泡右上角 × 关闭单条提示后，关注、警报标记和声音仍保留，同星系有新报告时会再次弹出。
+- **默认声音阈值调整为 2、4、6 跳**：保留区别于旧默认值的自定义范围，点「默认范围」可重置。
+
+---
+
+### 2.3.0-beta.2
+
+Local Watch 2.3.0 Beta 2 灰度测试版，适用于 EVE Online 国际服 Tranquility。
+
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
+### 下载与运行
+
+下载 **LocalWatch-2.3.0-beta.2-win-x64.zip**，将全部文件解压到同一目录，运行 `LocalWatch.exe`。需要 Windows 10 或 11 x64、.NET Framework 4.8 和 Windows 英语 OCR。本版未做代码签名，请向分发者核对 ZIP 的 SHA-256。本版本沿用本机已有设置，升级前建议退出程序并备份 `%LOCALAPPDATA%\LocalWatch\settings.json`。
+
+### 2.3.0 Beta 2 更新内容
+
+- **切窗与遮挡暂缓**：针对 Alt+Tab 切窗、外部窗口遮挡和游戏内面板覆盖名单测试全遮挡、局部遮挡与恢复；本地发声需连续看到非友善至少 2.2 秒，检测到异常时选区显示「暂缓」，恢复后重新计时。建议重新校准旧选区，保留小人头图标、人数和完整色标。
+- **「响铃记录」浮窗**：可拖动标题栏和调整大小，核对本地与频道提醒、换档及重复；最近 200 次响铃保存在本次运行内，静音与手动试听不产生记录。
+- **声音阈值与跳桥录入**：在「声音设置」可直接输入 0–50 跳，用回车或移开焦点保存，三个上限自动保持先后顺序；点击「跳桥」输入起点和终点可连续添加多条，点「保存并启用」后生效。
+
+---
+
+### 2.3.0-beta.1
+
+Local Watch 2.3.0 Beta 1 首个灰度测试版，适用于 EVE Online 国际服 Tranquility。
+
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+
+### 下载与运行
+
+下载 **LocalWatch-2.3.0-beta.1-win-x64.zip**，将全部文件解压到同一目录，运行 `LocalWatch.exe`。需要 Windows 10 或 11 x64、.NET Framework 4.8 和 Windows 英语 OCR。本版未做代码签名，请向分发者核对 ZIP 的 SHA-256。本版本沿用本机已有设置，升级前建议退出程序并备份 `%LOCALAPPDATA%\LocalWatch\settings.json`。
+
+### 2.3.0 Beta 1 更新内容
+
+- **选区管理与模拟名单校准**：先在「选区管理」中用模拟名单检查识别，实测时框入人数及完整的图标和名字列。
+- **频道情报预警**：在「预警规则」中设置情报频道（默认匹配 `wc.Vale`）；地图需有当前位置才会计算频道距离。
+- **三档声音提醒**：在「声音设置」可试听三个档位；默认本地至 2 跳紧急，3–5 跳中档，6–8 跳轻提示，超过 8 跳只显示。
+- **气泡标记与 zKB 角色查询**：气泡内提供「+ 投子号」与「取消标记」，点击角色名打开 zKillboard；关注菜单可管理已保存名单，自动识别覆盖隐形特勤舰和隐轰，手动标记与 BLOPS 历史战绩分别展示。
+- **警报解除**：在聊天中收到 `clr` 或报告过期后检查位置警报是否解除；普通警报默认 150 秒，角色关注默认 600 秒。

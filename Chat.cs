@@ -47,9 +47,10 @@ namespace LocalWatch
     // Chat logs contain channel transitions and messages, not a membership roster.
     class LogBook
     {
-        static readonly Regex filePattern=new Regex(@"^(?<channel>.+)_(?<day>\d{8})_(?<time>\d{6})(?:_(?<id>\d+))?\.txt$",RegexOptions.IgnoreCase);
-        static readonly Regex message=new Regex(@"^\s*\[\s*(?<date>\d{4}\.\d\d\.\d\d \d\d:\d\d:\d\d)\s*\]\s*(?<who>[^>]+?)\s*>\s*(?<text>.*)$");
-        static readonly Regex moved=new Regex(@"^(?:Channel changed to Local|频道更换为本地|频道已更改为本地|频道更改为本地)\s*[:：]\s*(.+)$",RegexOptions.IgnoreCase);
+        static readonly Regex listenerHeader=new Regex(@"^\s*(Listener|收听者|监听者)\s*[:：]\s*(.+)$",RegexOptions.IgnoreCase|RegexOptions.Compiled);
+        static readonly Regex filePattern=new Regex(@"^(?<channel>.+)_(?<day>\d{8})_(?<time>\d{6})(?:_(?<id>\d+))?\.txt$",RegexOptions.IgnoreCase|RegexOptions.Compiled);
+        static readonly Regex message=new Regex(@"^\s*\[\s*(?<date>\d{4}\.\d\d\.\d\d \d\d:\d\d:\d\d)\s*\]\s*(?<who>[^>]+?)\s*>\s*(?<text>.*)$",RegexOptions.Compiled);
+        static readonly Regex moved=new Regex(@"^(?:Channel changed to Local|频道更换为本地|频道已更改为本地|频道更改为本地)\s*[:：]\s*(.+)$",RegexOptions.IgnoreCase|RegexOptions.Compiled);
         string[] keywords=new string[0];
         string cachedWords="",cachedPath,cachedChannels;
         DateTime directoryTime,scanAfter;
@@ -107,7 +108,7 @@ namespace LocalWatch
                         for(int i=0;i<16;i++){
                             string line=header.ReadLine();
                             if(line==null)break;
-                            var match=Regex.Match(line,@"^\s*(Listener|收听者|监听者)\s*[:：]\s*(.+)$",RegexOptions.IgnoreCase);
+                            var match=listenerHeader.Match(line);
                             if(match.Success){s.Actor=match.Groups[2].Value.Trim();break;}
                         }
                     }
@@ -156,13 +157,13 @@ namespace LocalWatch
             if(changed && (frame==null || lastColorMode!=effectiveColor))sessions.Clear();
             lastFrame=frame;lastColorMode=effectiveColor;
             if(cachedWords!=words || !String.Equals(cachedPath,path,StringComparison.OrdinalIgnoreCase) || cachedChannels!=extra){
-                sessions.Clear();keywords=ChannelIntel.Terms(words);cachedWords=words;cachedPath=path;cachedChannels=extra;
+                changed=true;sessions.Clear();keywords=ChannelIntel.Terms(words);cachedWords=words;cachedPath=path;cachedChannels=extra;
             }
             var keys=ChannelIntel.Terms(extra);
             var dir=new DirectoryInfo(path);
-            if(!dir.Exists){MatchedRows=0;Status="未找到日志目录";Positions=new List<Signal>();Events=new List<Signal>();Intel=new List<Signal>();sessions.Clear();return;}
+            if(!dir.Exists){scanAfter=DateTime.MinValue;MatchedRows=0;Status="未找到日志目录";Positions=new List<Signal>();Events=new List<Signal>();Intel=new List<Signal>();sessions.Clear();return;}
             // Check byte lengths between directory scans. New channels or a rotated log force rediscovery.
-            if(!changed && sessions.Count>0 && DateTime.UtcNow<scanAfter && directoryTime==dir.LastWriteTimeUtc &&
+            if(!changed && DateTime.UtcNow<scanAfter && directoryTime==dir.LastWriteTimeUtc &&
                 sessions.All(p=>SameSize(p.Key,p.Value.Offset)))return;
             directoryTime=dir.LastWriteTimeUtc;scanAfter=DateTime.UtcNow.AddSeconds(4);
             var files=dir.EnumerateFiles("*.txt").Select(f=>new{File=f,Match=filePattern.Match(f.Name)})

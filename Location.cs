@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -20,6 +21,8 @@ namespace LocalWatch
 {
     public class Place
     {
+        static readonly Regex spaces=new Regex(@"\s+",RegexOptions.Compiled);
+        static readonly Regex placeShape=new Regex(@"^[A-Za-z0-9][A-Za-z0-9' -]{0,39}$",RegexOptions.Compiled);
         public string Manual="",Pilot="",Client="",ProtectedRefresh="";
         public long Character;
         public Zone Box;
@@ -28,8 +31,8 @@ namespace LocalWatch
         public void Forget(){Character=0;Pilot=Client=ProtectedRefresh="";}
         public static string Clean(string text)
         {
-            string name=Regex.Replace((text??"").Trim(),@"\s+"," ");
-            return Regex.IsMatch(name,@"^[A-Za-z0-9][A-Za-z0-9' -]{0,39}$")?name:"";
+            string name=spaces.Replace((text??"").Trim()," ");
+            return placeShape.IsMatch(name)?name:"";
         }
         public void Protect(string refresh)
         {
@@ -44,19 +47,21 @@ namespace LocalWatch
     // Native application OAuth with S256 PKCE. The client secret is never needed.
     partial class EsiLocation
     {
+        static readonly Regex clientShape=new Regex(@"^[a-zA-Z0-9_-]{10,96}$",RegexOptions.Compiled);
+        static readonly Regex subjectShape=new Regex(@"^CHARACTER:EVE:[1-9][0-9]*$",RegexOptions.Compiled);
         public static bool EsiTrackingDisabled=true;
         public const string Callback="http://127.0.0.1:47829/callback/";
         const string Login="https://login.eveonline.com/v2/oauth/";
         const string Esi="https://esi.evetech.net/";
         const string Scope="esi-location.read_location.v1";
-        static readonly HttpClient http=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(10)};
-        static readonly Dictionary<long,string> systems=new Dictionary<long,string>();
+        static readonly HttpClient http=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,AutomaticDecompression=NetConfig.Compression}){Timeout=TimeSpan.FromSeconds(10)};
+        static readonly ConcurrentDictionary<long,string> systems=new ConcurrentDictionary<long,string>();
         string access;
         DateTime expires;
         public DateTime Next;
         public string Name="",Error="";
         public bool Busy;
-        static EsiLocation(){ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;}
+        static EsiLocation(){NetConfig.Init();}
         static string Url64(byte[] data){return Convert.ToBase64String(data).TrimEnd('=').Replace('+','-').Replace('/','_');}
         static string RandomText()
         {
@@ -88,7 +93,7 @@ namespace LocalWatch
         }
         static async Task<string> Authorize(string client,string verifier,CancellationToken cancel,string scopes=Scope)
         {
-            if(!Regex.IsMatch(client,@"^[a-zA-Z0-9_-]{10,96}$"))throw new ArgumentException("请填写开发者应用的 Client ID");
+            if(!clientShape.IsMatch(client))throw new ArgumentException("请填写开发者应用的 Client ID");
             string state=RandomText(),challenge;
             using(var sha=SHA256.Create())challenge=Url64(sha.ComputeHash(Encoding.ASCII.GetBytes(verifier)));
             string url=Login+"authorize?response_type=code&client_id="+client+"&scope="+Uri.EscapeDataString(scopes)+
@@ -156,7 +161,7 @@ namespace LocalWatch
                 !audience.Contains("EVE Online")||!audience.Contains(client)||
                 (claims.ContainsKey("azp")&&(string)claims["azp"]!=client)||
                 Convert.ToInt64(claims["exp"])<=now||(claims.ContainsKey("nbf")&&Convert.ToInt64(claims["nbf"])>now)||
-                !Regex.IsMatch((string)claims["sub"],@"^CHARACTER:EVE:[1-9][0-9]*$")||
+                !subjectShape.IsMatch((string)claims["sub"])||
                 !scopes.Split(' ').All(Values(claims["scp"]).Contains))
                 throw new FormatException("角色、时间或 ESI 权限校验失败");
             return claims;

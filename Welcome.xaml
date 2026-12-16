@@ -1,0 +1,182 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="欢迎使用 Vale Intel Tool" Width="720" Height="648" MinWidth="640" MinHeight="540" WindowStartupLocation="CenterOwner" ResizeMode="CanResize"
+ Background="{DynamicResource CanvasBg}" Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}" FontSize="14" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+ <Grid Background="{DynamicResource CanvasBg}">
+  <DockPanel Margin="24,18,24,16">
+
+   <!-- Header: brand, title, version badge, subtitle -->
+   <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+    <Image Name="WelcomeLogo" Width="44" Height="44" Margin="0,0,14,0" VerticalAlignment="Center"/>
+    <StackPanel VerticalAlignment="Center">
+     <StackPanel Orientation="Horizontal">
+      <TextBlock Text="Vale Intel Tool (VIT)" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
+      <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="7,1" Margin="10,0,0,0" VerticalAlignment="Center">
+       <TextBlock Name="WelcomeVersion" Text="2.5.1" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
+      </Border>
+     </StackPanel>
+     <TextBlock Text="欢迎使用 · 快速上手教程、隐私保护与账号风险须知" FontSize="12.5" Foreground="{DynamicResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+    </StackPanel>
+   </DockPanel>
+
+   <!-- Credits strip -->
+   <Border DockPanel.Dock="Top" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="6" Padding="14,9" Margin="0,0,0,12">
+    <Grid>
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <TextBlock Text="作者" FontSize="12.5" Foreground="{DynamicResource Dim}" VerticalAlignment="Center"/>
+     <WrapPanel Grid.Column="1" Grid.ColumnSpan="2" VerticalAlignment="Center">
+      <TextBlock Name="WelcomeAuthor" Text="冬玥喵" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
+      <TextBlock Text="·" FontSize="13" Foreground="{DynamicResource Dim}" Margin="10,0" VerticalAlignment="Center"/>
+      <TextBlock Text="游戏 ID" FontSize="12.5" Foreground="{DynamicResource Dim}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+      <TextBlock Name="WelcomeGameId" Text="black meow cat" FontFamily="Consolas, Microsoft YaHei UI" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentSoft}" VerticalAlignment="Center"/>
+     </WrapPanel>
+     <Border Grid.Row="1" Grid.ColumnSpan="3" Height="1" Background="{DynamicResource SubtleLine}" Margin="0,8,0,0" VerticalAlignment="Top"/>
+     <TextBlock Grid.Row="1" Text="鸣谢" FontSize="12.5" Foreground="{DynamicResource Dim}" Margin="0,16,0,0" VerticalAlignment="Center"/>
+     <TextBlock Grid.Row="1" Grid.Column="1" FontSize="12.5" Foreground="{DynamicResource SubText}" TextWrapping="Wrap" Margin="0,16,10,0" VerticalAlignment="Center"><Run Text="灵感来源 "/><Run Text="SMT (Slazanger's Eve Map Tool)" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/><LineBreak/><Run Text="静态星图布局数据基于 SMT（MIT 许可）" FontSize="12" Foreground="{DynamicResource Dim}"/></TextBlock>
+     <Button Grid.Row="1" Grid.Column="2" Name="WelcomeSmtLink" Content="SMT 项目 ↗" Height="26" FontSize="12.5" Padding="10,0" Margin="0,16,0,0" VerticalAlignment="Center" Foreground="{DynamicResource InkInfo}" ToolTip="打开 SMT (Slazanger's Eve Map Tool) 项目主页"/>
+    </Grid>
+   </Border>
+
+   <!-- Footer: reminder + primary confirm -->
+   <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,12,0,0">
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <TextBlock Text="提示：可随时从左侧栏「关于」窗口重新打开本说明" FontSize="12.5" Foreground="{DynamicResource Dim}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,14,0"/>
+     <Button Grid.Column="1" Name="AcceptWelcome" Content="我已阅读并了解风险，开始使用" Style="{DynamicResource Primary}" Height="38" Padding="20,0" FontSize="14"/>
+    </Grid>
+   </Border>
+
+   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+    <StackPanel Margin="0,0,2,0">
+
+     <!-- Card 1: Account compliance & risk -->
+     <Border Background="{DynamicResource DangerBg}" BorderBrush="{DynamicResource DangerLine}" BorderThickness="1" CornerRadius="6" Padding="16,13">
+      <StackPanel>
+       <Grid Margin="0,0,0,8">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+         <TextBlock Text="⚠" FontFamily="Segoe UI Symbol" FontSize="16" Foreground="{DynamicResource DangerFg}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+         <TextBlock Text="账号合规与风险提示" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource DangerFg}" VerticalAlignment="Center"/>
+        </StackPanel>
+        <Button Name="WelcomePolicyLink" Content="CCP 第三方政策 ↗" HorizontalAlignment="Right" Height="27" FontSize="12.5" Padding="10,0" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource DangerLine}" Foreground="{DynamicResource DangerFg}" ToolTip="打开 CCP 第三方开发政策与 EVE EULA"/>
+       </Grid>
+       <TextBlock FontSize="13.5" LineHeight="21" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"><Run Text="本工具为独立第三方桌面辅助工具（非 CCP Games 官方产品）。"/><Run Text="开启屏幕选区自动识别（像素读屏 / Windows OCR）预警可能涉及 EVE Online 账号合规风险" FontWeight="Bold" Foreground="{DynamicResource DangerFg}"/><Run Text="，使用前请务必阅读 CCP 第三方开发政策与 EVE EULA，"/><Run Text="自行评估并承担账号使用风险" FontWeight="SemiBold"/><Run Text="。"/></TextBlock>
+       <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,6,0,0" Text="仅使用星图寻路、纯文本频道日志与手动角色查询无需开启屏幕监控。"/>
+      </StackPanel>
+     </Border>
+
+     <!-- Card 2: Privacy & in-memory processing -->
+     <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="6" Padding="16,13" Margin="0,12,0,0">
+      <StackPanel>
+       <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+        <Border Background="{DynamicResource SafeBg}" BorderBrush="{DynamicResource SafeLine}" BorderThickness="1" CornerRadius="3" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center">
+         <TextBlock Text="隐私" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource SafeFg}"/>
+        </Border>
+        <TextBlock Text="隐私与本地内存处理声明" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
+       </StackPanel>
+
+       <!-- Highlighted: in-memory only -->
+       <Border Background="{DynamicResource SafeBg}" BorderBrush="{DynamicResource SafeLine}" BorderThickness="1" CornerRadius="5" Padding="12,9">
+        <Grid>
+         <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+         <TextBlock Text="✓" FontFamily="Segoe UI Symbol" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource SafeFg}" VerticalAlignment="Top"/>
+         <TextBlock Grid.Column="1" Text="本工具选区截图只在内存中处理，不保存或上传。" FontSize="14.5" FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource SafeFg}"/>
+        </Grid>
+       </Border>
+
+       <Grid Margin="0,11,0,0">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <TextBlock Text="✓" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource InkSafe}" Margin="12,0,0,0" VerticalAlignment="Top"/>
+        <StackPanel Grid.Column="1" Margin="12,0,0,0">
+         <TextBlock Text="没有游戏内存读取、缓存抓取、自动按键或持续剪贴板监听。" FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+         <TextBlock Text="不注入客户端；剪贴板仅在主动点击复制 / 粘贴或按下查询热键时单次读写。" FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"/>
+        </StackPanel>
+       </Grid>
+
+       <Border Height="1" Background="{DynamicResource SubtleLine}" Margin="36,10,0,0"/>
+       <Grid Margin="0,10,0,0">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <TextBlock Text="✓" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource InkSafe}" Margin="12,0,0,0" VerticalAlignment="Top"/>
+        <StackPanel Grid.Column="1" Margin="12,0,0,0">
+         <TextBlock Text="涉及的角色：手动查询名单、频道关注对象及选中分析的名单。" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource SubText}"/>
+         <TextBlock Text="角色查询和威胁分析仅提交上面列出的名字或角色 ID。" FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+         <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"><Run Text="查询与自动核验会访问 ESI 和 zKillboard。点击「分析名单」或「LocalThreat」会将匹配的角色名发送给"/><Run Text="第三方 LocalThreat" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/><Run Text="，生成可分享的报告。"/></TextBlock>
+        </StackPanel>
+       </Grid>
+
+       <Border Height="1" Background="{DynamicResource SubtleLine}" Margin="36,10,0,0"/>
+       <Grid Margin="0,10,0,0">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <TextBlock Text="↗" FontFamily="Segoe UI Symbol" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource InkInfo}" Margin="12,0,0,0" VerticalAlignment="Top"/>
+        <StackPanel Grid.Column="1" Margin="12,0,0,0">
+         <TextBlock Text="其他联网请求" FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+         <TextBlock Text="后台拉取 zKillboard 战报、向 GitHub 检查版本更新，以及读取你自行配置的跳桥源地址。" FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"/>
+        </StackPanel>
+       </Grid>
+
+       <Border Height="1" Background="{DynamicResource SubtleLine}" Margin="36,10,0,0"/>
+       <Grid Margin="0,10,0,0">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <TextBlock Text="🔒" FontFamily="Segoe UI Symbol" FontSize="13" Foreground="{DynamicResource InkWarn}" Margin="12,1,0,0" VerticalAlignment="Top"/>
+        <StackPanel Grid.Column="1" Margin="12,0,0,0">
+         <TextBlock Text="配置文件与令牌保护" FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+         <TextBlock FontSize="13" LineHeight="20" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,3,0,0" Text="使用 ESI 定位时，角色名与角色 ID、手填星系名、框选坐标和 Client ID 可能写入配置，刷新令牌由当前 Windows 用户的 DPAPI 加密后保存。"/>
+         <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0" Text="本版已停用 ESI 定位，跳桥授权仍使用上述令牌保护。未授权时，配置也可能包含星系、框选坐标、本地路径、标记与订阅地址。"/>
+         <Border Background="{DynamicResource WellBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="4" Padding="9,4" Margin="0,6,0,0" HorizontalAlignment="Left">
+          <TextBlock Text="%LOCALAPPDATA%\LocalWatch\settings.json" FontFamily="Consolas" FontSize="12.5" Foreground="{DynamicResource InkInfo}" TextWrapping="Wrap"/>
+         </Border>
+         <TextBlock Text="请不要分享配置文件。" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource InkWarn}" Margin="0,6,0,0"/>
+        </StackPanel>
+       </Grid>
+      </StackPanel>
+     </Border>
+
+     <!-- Card 3: Three-step quick start -->
+     <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="6" Padding="16,13" Margin="0,12,0,2">
+      <StackPanel>
+       <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+        <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="3" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center">
+         <TextBlock Text="教程" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource InkInfo}"/>
+        </Border>
+        <TextBlock Text="三步快速上手" FontSize="15.5" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
+       </StackPanel>
+
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Width="24" Height="24" CornerRadius="12" Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5" HorizontalAlignment="Left" VerticalAlignment="Top">
+         <TextBlock Text="1" FontFamily="Consolas" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource AccentSoft}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <StackPanel Grid.Column="1">
+         <TextBlock Text="星系定位与跳桥星图" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0"/>
+         <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"><Run Text="默认打开 "/><Run Text="4-HWWF" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource InkInfo}"/><Run Text=" 8 光年伞图；点击左上"/><Run Text="「我的位置」" Foreground="{DynamicResource TextBrush}"/><Run Text="或预警栏"/><Run Text="「设置星系」" Foreground="{DynamicResource TextBrush}"/><Run Text="手填 / 框选当前星系，勾选"/><Run Text="「使用跳桥」" Foreground="{DynamicResource TextBrush}"/><Run Text="自动计入全图跳数与路线预览。"/></TextBlock>
+        </StackPanel>
+       </Grid>
+
+       <Grid Margin="0,12,0,0">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Width="24" Height="24" CornerRadius="12" Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5" HorizontalAlignment="Left" VerticalAlignment="Top">
+         <TextBlock Text="2" FontFamily="Consolas" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource AccentSoft}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <StackPanel Grid.Column="1">
+         <TextBlock Text="本地名单选区监控" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0"/>
+         <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"><Run Text="在左侧栏"/><Run Text="「选区管理」" Foreground="{DynamicResource TextBrush}"/><Run Text="点"/><Run Text="「新增选区」" Foreground="{DynamicResource TextBrush}"/><Run Text="，框住游戏本地紧凑名单的小人头人数、声望图标与名字列（可先用"/><Run Text="「模拟名单」" Foreground="{DynamicResource TextBrush}"/><Run Text="体验校准）；开启监控后连续看到非友善约 "/><Run Text="2.2 秒" FontWeight="SemiBold" Foreground="{DynamicResource InkWarn}"/><Run Text="响铃，切窗或遮挡自动暂缓，"/><Run Text="人数激增立刻告警" FontWeight="SemiBold" Foreground="{DynamicResource InkDanger}"/><Run Text="。"/></TextBlock>
+        </StackPanel>
+       </Grid>
+
+       <Grid Margin="0,12,0,0">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Width="24" Height="24" CornerRadius="12" Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5" HorizontalAlignment="Left" VerticalAlignment="Top">
+         <TextBlock Text="3" FontFamily="Consolas" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource AccentSoft}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <StackPanel Grid.Column="1">
+         <TextBlock Text="频道情报与战术气泡" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0"/>
+         <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"><Run Text="在左下"/><Run Text="「预警规则」" Foreground="{DynamicResource TextBrush}"/><Run Text="确认情报频道前缀（默认 "/><Run Text="wc.Vale" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource InkInfo}"/><Run Text="，可选点左侧第 2 个图标启用"/><Run Text="「彩色增强」" Foreground="{DynamicResource TextBrush}"/><Run Text="过滤白字）；星图实时展示敌情气泡、舰型、ESS 窃取状态与三分页 zKB 战报，支持"/><Run Text="「投子 / 单浪 / 小队 / 无威胁」" Foreground="{DynamicResource InkGold}"/><Run Text="标记与左侧调色盘 "/><Run Text="10 套深浅主题" Foreground="{DynamicResource InkPurple}"/><Run Text="切换。"/></TextBlock>
+        </StackPanel>
+       </Grid>
+      </StackPanel>
+     </Border>
+
+    </StackPanel>
+   </ScrollViewer>
+  </DockPanel>
+ </Grid>
+</Window>
