@@ -377,6 +377,7 @@ namespace LocalWatch
             if(cue==Cue.Clear)return new[]{523,659,784,1047};
             if(cue==Cue.KillBurst)return new[]{659,0,659,880,1047,0,880,1047};
             if(cue==Cue.MassEntry)return new[]{988,1319,1568,0,988,1319,1568};
+            if(cue==Cue.Horkkisen)return new[]{740,988,1480,0,740,1175,1568,1760};
             if(cue==Cue.Details)return start.Concat(new[]{0,start.Last(),start.First(),start.Last()}).ToArray();
             return start;
         }
@@ -385,6 +386,7 @@ namespace LocalWatch
             if(cue==Cue.Clear)return rate/6;
             if(cue==Cue.KillBurst)return rate/10;
             if(cue==Cue.MassEntry)return rate/12;
+            if(cue==Cue.Horkkisen)return rate/11;
             return rate/(cue==Cue.Suspected||cue==Cue.Confirmed?10:level==1?6:level==2?8:12);
         }
         public static int Duration(int level,Cue cue)

@@ -18,6 +18,24 @@ namespace LocalWatch
         static readonly Regex noise=new Regex(@"\b(?:on|gate|gates|jump|jumped|jumping|docked|local|at|out|here|in|to|from|heading|towards?|going|cloaked|cloaky|afk|still|new|now|blue|blues|plus|is|there|one|two|lots|many|seen|last|just|a|the|with|and|status|check|report|please|any|can|anyone|help|unknown|left|again|system|dscan|warp|warping|combat|probes|combat probes|fast|moving|south|north|east|west|all|only|small|large|near|gf|o7|o/|km|au|station|kill|dead|outbound|inbound|possible|likely|blue|scout|t[123]|hs|wh|tidi|docked)\b",Flags);
         static readonly Regex person=new Regex(@"^[A-Za-z0-9][a-z0-9'.-]*(?: [a-z0-9][a-z0-9'.-]*){0,2}$",Flags);
         static readonly Regex token=new Regex(@"[a-zA-Z0-9'-]+|[\u4e00-\u9fff]+");
+        public const int HorkkisenId=30002741;
+        static readonly Regex horkName=new Regex(@"(?<![a-z0-9])hork(?:kisen)?(?![a-z0-9])|霍尔吉森|霍尔|霍基森",Flags);
+        static readonly Regex horkDepart=new Regex(@"(?<![a-z0-9])(?:depart(?:ed|ing)?|leaving|left|moving|moved|undock(?:ed|ing)?|jump(?:ed|ing)?|bridg(?:e|ed|ing)|cyno|hotdrop|drop(?:ping|ped)?|en\s*route|inbound|outbound|headed|heading|warp(?:ed|ing)?|gone|took\s+(?:bridge|gate)|out\s+of\s+hork)(?![a-z0-9])|出发|起飞|出动|离港|出站|跳走|桥接|诱导|投送|开投|已跳|过门|动身|开拔",Flags);
+        static readonly Regex horkAdd=new Regex(@"(?<![a-z0-9])(?:add(?:ed|ing)?|more|spike|spiking|spiked|form(?:ing|ed)?|mass|fleet|blops|black\s*ops|redeemer|sin|panther|widow|marshal|log(?:ged|ging)\s*in|login|plus)(?![a-z0-9])|加人|增援|增多|暴增|集结|集合|上人|上线|黑隐|隐投|大队伍|人数增长|加了",Flags);
+        public static bool IsHorkkisenText(string text){return !String.IsNullOrEmpty(text) && horkName.IsMatch(text);}
+        public static bool IsHorkkisen(Signal e){return e!=null && (e.SpecialWatch || (e.At!=null && e.At.Id==HorkkisenId) || IsHorkkisenText(e.Text));}
+        static int ParseCount(string q)
+        {
+            if(String.IsNullOrWhiteSpace(q))return 0;
+            int n;return Int32.TryParse(q.Trim('+','-',' '),out n)?n:0;
+        }
+        static bool IsExcludedWhiteId(string candidate,HashSet<string> excluded)
+        {
+            if(excluded==null || excluded.Count==0 || String.IsNullOrWhiteSpace(candidate))return false;
+            if(excluded.Contains(candidate))return true;
+            var parts=candidate.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length>0 && parts.All(w=>w.Length<2 || excluded.Contains(w));
+        }
         public static string[] Terms(string value)
         {
             return (value??"").Split(new[]{',','，',';','；','\n','\r','、'},StringSplitOptions.RemoveEmptyEntries)
@@ -80,8 +98,8 @@ namespace LocalWatch
         static string BuildSummary(Signal e,string fallback)
         {
             string known=String.Join(" / ",e.Targets.Take(2));
-            var parts=new[]{e.Quantity==""?"":e.Quantity+" 人",known,e.Hull,e.WatchReason==""?e.Tags:"疑似隐投 · "+e.WatchReason};
-            string summary=String.Join(" · ",parts.Where(p=>p!=""));
+            var parts=new[]{e.SpecialTag,e.Quantity==""?"":e.Quantity+" 人",known,e.Hull,e.WatchReason==""?e.Tags:"疑似隐投 · "+e.WatchReason};
+            string summary=String.Join(" · ",parts.Where(p=>!String.IsNullOrEmpty(p)));
             return summary!=""?summary:fallback;
         }
         public static void Context(Signal message,List<Signal> earlier)
@@ -157,6 +175,27 @@ namespace LocalWatch
         public static void ReconcileWithHistory(Signal entry,List<Signal> earlier)
         {
             if(entry==null || entry.At==null || entry.Kind!="危险" || earlier==null || earlier.Count==0)return;
+            // Special Horkkisen headcount delta tracking across up to 15 minutes.
+            if(entry.SpecialWatch && entry.At.Id==HorkkisenId){
+                int currCount=ParseCount(entry.Quantity);
+                if(currCount>0 && !entry.Quantity.StartsWith("+")){
+                    for(int i=earlier.Count-1;i>=0;i--){
+                        var cand=earlier[i];
+                        if(!cand.SpecialWatch || cand.At==null || cand.At.Id!=HorkkisenId || cand.Kind!="危险")continue;
+                        if(entry.Time<cand.Time || (entry.Time-cand.Time).TotalSeconds>900)break;
+                        int prevCount=ParseCount(cand.Quantity);
+                        if(prevCount>0 && !cand.Quantity.StartsWith("+")){
+                            if(currCount>prevCount){
+                                int delta=currCount-prevCount;
+                                bool depart=horkDepart.IsMatch(entry.Text);
+                                entry.SpecialTag=(depart?"霍尔吉森 · 隐投队伍出发 · 加人":"霍尔吉森 · 隐投队伍加人")+" (+"+delta+" → "+currCount+" 人)";
+                                entry.Summary=BuildSummary(entry,entry.Summary);
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
             Signal prev=null;
             for(int i=earlier.Count-1;i>=0;i--){
                 var cand=earlier[i];
@@ -203,7 +242,7 @@ namespace LocalWatch
                 entry.Summary=BuildSummary(entry,entry.Summary);
             }
         }
-        public static void Analyze(Universe map,Signal e,bool local,Star current,string[] keywords,string masked=null,string[] linkedPilots=null,bool skipTextPilots=false)
+        public static void Analyze(Universe map,Signal e,bool local,Star current,string[] keywords,string masked=null,string[] linkedPilots=null,bool skipTextPilots=false,HashSet<string> excludedIdWords=null)
         {
             string original=masked??e.Text;
             e.Kind="发言";
@@ -228,29 +267,45 @@ namespace LocalWatch
             if(leading!=null && !Regex.IsMatch(counted.Groups[2].Value,@"\b(to|via|from|towards)\b",Flags)){
                 places=new List<Star>{leading};t=counted.Groups[2].Value;
             }else places=Extract(map,ref t);
-            e.At=places.Count==1?places[0]:places.Count==0&&local?current:null;
-            if(query || places.Count>1){e.Kind=query?"询问":"多星系";return;}
+            bool hork=places.Any(p=>p.Id==HorkkisenId) || IsHorkkisenText(e.Text);
+            if(hork){
+                var horkStar=places.FirstOrDefault(p=>p.Id==HorkkisenId)??map.Find("Horkkisen");
+                if(horkStar!=null){e.At=horkStar;e.SpecialWatch=true;}
+            }else{
+                e.At=places.Count==1?places[0]:places.Count==0&&local?current:null;
+            }
+            if(query || (!hork && places.Count>1)){e.Kind=query?"询问":"多星系";return;}
             bool negative=unsafeText.IsMatch(t);
             string text=Ships.Read(t,e);
             if(!negative && safe.IsMatch(t) && (kill.IsMatch(t) || (!risk.IsMatch(safe.Replace(text,"")) && e.WatchReason==""))){
-                e.Kind="安全";e.Summary="已报安全";return;
+                e.Kind="安全";e.Summary=hork?"霍尔吉森 · 已报安全":"已报安全";return;
             }
             if(kill.IsMatch(t)){e.Kind="战报";return;}
             bool risky=negative || risk.IsMatch(text),custom=keywords.Length!=0 && MatchAny(e.Text,keywords);
-            if(keywords.Length>0 && !custom)return;
-            risky=risky || e.WatchReason!="";
+            if(!hork && keywords.Length>0 && !custom)return;
+            risky=risky || e.WatchReason!="" || hork;
             var n=numbers.Match(text);
             if(n.Success){
                 string num=n.Groups["number"].Value;
                 e.Quantity=n.Groups["pre"].Value=="+"?"+"+num:num+(n.Groups["post"].Success?"+":"");
             }
+            if(hork){
+                bool depart=horkDepart.IsMatch(e.Text);
+                bool addCue=horkAdd.IsMatch(e.Text) || e.Quantity.StartsWith("+");
+                if(depart && addCue)e.SpecialTag="霍尔吉森 · 隐投队伍出发/加人";
+                else if(depart)e.SpecialTag="霍尔吉森 · 隐投队伍出发";
+                else if(addCue)e.SpecialTag=e.Quantity.StartsWith("+")?"霍尔吉森 · 隐投队伍加人 ("+e.Quantity+")":"霍尔吉森 · 隐投队伍集结/加人";
+                else e.SpecialTag="霍尔吉森特别活动";
+            }
             text=noise.Replace(risk.Replace(numbers.Replace(unsafeText.Replace(text,"|"),"|"),"|"),"|");
+            if(excludedIdWords==null && e.PlainWords!=null && e.PlainWords.Length>0)
+                excludedIdWords=new HashSet<string>(e.PlainWords,StringComparer.OrdinalIgnoreCase);
             string[] candidates=new string[0];
             bool hasUnparsedText=false;
             if(skipTextPilots){
-                // Enhanced recognition enabled (#6): NEVER recognize pilot IDs from plain log text.
+                // Enhanced recognition enabled (#6): NEVER recognize pilot IDs from plain log text or white OCR words.
                 if(linkedPilots!=null && linkedPilots.Length>0){
-                    e.Targets=linkedPilots.Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
+                    e.Targets=linkedPilots.Where(p=>!IsExcludedWhiteId(p,excludedIdWords)).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
                     candidates=e.Targets;
                 }else{
                     e.Targets=new string[0];
@@ -260,27 +315,28 @@ namespace LocalWatch
                 candidates=Regex.Split(text,@"[\s]*[|*,，;；、:：\[\]()（）/!<>。]+[\s]*|\s{2,}")
                     .Select(x=>x.Trim().Trim('+','-','^').Trim()).Where(x=>x.Length>=3 && x.Length<=37 && person.IsMatch(x)
                      && Regex.IsMatch(x,@"[a-z]",Flags) && !Regex.IsMatch(x,@"^\d+\s|^\d+(km|au)$",Flags)
+                     && !IsExcludedWhiteId(x,excludedIdWords)
                      && !keywords.Contains(x,StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
                 // An unseparated list of names cannot establish individual identities.
                 bool ambiguous=e.Quantity!="" && e.Quantity!="1" && candidates.Length==1 && candidates[0].Contains(" ");
                 e.Targets=ambiguous?new string[0]:candidates;
                 if(linkedPilots!=null && linkedPilots.Length>0){
-                    e.Targets=linkedPilots.Concat(e.Targets).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
+                    e.Targets=linkedPilots.Where(p=>!IsExcludedWhiteId(p,excludedIdWords)).Concat(e.Targets).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
                     candidates=e.Targets;
                 }
             }
             string known=String.Join(" / ",candidates.Take(2));
             if(known=="" && !skipTextPilots && e.Quantity!=""){
                 var rawNames=Regex.Split(text,@"[|*,，;；、:：/!<>。]+").Select(x=>x.Trim())
-                    .FirstOrDefault(x=>Regex.IsMatch(x,@"^[a-z0-9][a-z0-9'. -]{2,75}$",Flags) && x.Split(' ').Length>=4);
+                    .FirstOrDefault(x=>Regex.IsMatch(x,@"^[a-z0-9][a-z0-9'. -]{2,75}$",Flags) && x.Split(' ').Length>=4 && !IsExcludedWhiteId(x,excludedIdWords));
                 if(rawNames!=null)known=rawNames;
             }
             bool report=risky || custom || (!local && places.Count==1 && (known!=""||e.Quantity!=""||e.Hull!=""||hasUnparsedText));
             if(!report){e.Kind=places.Count>0?"提及":"发言";return;}
             e.Kind="危险";
             e.Tags=Tags(original);
-            var parts=new[]{e.Quantity==""?"":e.Quantity+" 人",known,e.Hull,e.WatchReason==""?e.Tags:"疑似隐投 · "+e.WatchReason};
-            e.Summary=String.Join(" · ",parts.Where(p=>p!=""));
+            var parts=new[]{e.SpecialTag,e.Quantity==""?"":e.Quantity+" 人",known,e.Hull,e.WatchReason==""?e.Tags:"疑似隐投 · "+e.WatchReason};
+            e.Summary=String.Join(" · ",parts.Where(p=>!String.IsNullOrEmpty(p)));
             if(e.Summary=="")e.Summary=negative?"尚未安全":original;
         }
     }

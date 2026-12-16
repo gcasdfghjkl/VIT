@@ -44,6 +44,7 @@ namespace LocalWatch
     // Native application OAuth with S256 PKCE. The client secret is never needed.
     partial class EsiLocation
     {
+        public static bool EsiTrackingDisabled=true;
         public const string Callback="http://127.0.0.1:47829/callback/";
         const string Login="https://login.eveonline.com/v2/oauth/";
         const string Esi="https://esi.evetech.net/";
@@ -259,15 +260,15 @@ namespace LocalWatch
         {
             if(p==null)return "待设置";
             if(p.HasEsi() && Esi.Name!="")return "ESI";
-            if(p.Box!=null)return p.HasEsi()?"备选读屏":"读屏";
-            if(p.HasEsi())return Esi.Error==""?"ESI 定位中":"ESI 失败";
+            if(p.Box!=null)return !EsiLocation.EsiTrackingDisabled && p.HasEsi()?"备选读屏":"读屏";
+            if(!EsiLocation.EsiTrackingDisabled && p.HasEsi())return Esi.Error==""?"ESI 定位中":"ESI 失败";
             return Value(p)==""?"待设置":"手填";
         }
         public void Tick(Place p,Func<Zone,bool> covered,Action save)
         {
             if(p==null)return;
-            if(p.HasEsi() && !Esi.Busy && DateTime.UtcNow>=Esi.Next)StartRefresh(p,save);
-            if(p.Box==null || (p.HasEsi() && Esi.Name!="")) {ScreenName="";screen=null;return;}
+            if(!EsiLocation.EsiTrackingDisabled && p.HasEsi() && !Esi.Busy && DateTime.UtcNow>=Esi.Next)StartRefresh(p,save);
+            if(p.Box==null || (!EsiLocation.EsiTrackingDisabled && p.HasEsi() && Esi.Name!="")) {ScreenName="";screen=null;return;}
             if(covered(p.Box)){ScreenName="";screen=null;ScreenError="星系名被遮挡";return;}
             if(screen!=null && screen.IsCompleted)
             {

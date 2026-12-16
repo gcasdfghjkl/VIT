@@ -35,6 +35,8 @@ namespace LocalWatch
         readonly Dictionary<long,string> ships=new Dictionary<long,string>();
         readonly HashSet<long> seen=new HashSet<long>();
         readonly HashSet<string> announcedSafe=new HashSet<string>();
+        readonly HashSet<string> announcedHork=new HashSet<string>();
+        string dismissedHorkKey="";
         static readonly string[][] KbGroups={
             new[]{"静寂谷","特布特","对舞之域"},
             new[]{"血脉","特纳","维纳尔"},
@@ -50,8 +52,12 @@ namespace LocalWatch
         const int KillDotMinutes=2;
         int kbTab;
         readonly bool[] kbUnread=new bool[3];
+        readonly bool[] kbPendingUnread=new bool[3];
+        readonly DateTime[] kbNextSlowSync=new DateTime[3];
         readonly DateTime[] kbBurstAt=new DateTime[3];
-        DateTime nextOuterPaint,nextOuterResolve;
+        DateTime nextOuterResolve;
+        internal Star LastFocusedStar;
+        internal bool IsFastKbGroup(int groupIndex){return groupIndex==0 || groupIndex==kbTab;}
         readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
         readonly DispatcherTimer logTimer=new DispatcherTimer();
         readonly CancellationTokenSource lifetime=new CancellationTokenSource();
@@ -178,6 +184,15 @@ namespace LocalWatch
                 if(entry!=null && entry.At!=null)Select(entry.At,true);
             };
             Get<Button>("Watchlist").Click+=delegate{OpenWatches();};
+            Get<Button>("HorkLocate").Click+=delegate{
+                var hork=Map.Find("Horkkisen");
+                if(hork!=null)Select(hork,true,false,true);
+            };
+            Get<Button>("HorkDismiss").Click+=delegate{
+                var b=Get<Border>("HorkBanner");
+                dismissedHorkKey=b.Tag as string??"";
+                b.Visibility=Visibility.Collapsed;
+            };
             Window.Closed+=delegate{closed=true;timer.Stop();logTimer.Stop();lifetime.Cancel();if(feed!=null)feed.Cancel();};
             ChooseHome(new List<Signal>(),false);
             OpenUmbrella();
@@ -193,6 +208,7 @@ namespace LocalWatch
                 if(tick%15==0 && !reading)ChooseHome(log.Positions,false);
                 if(reports.Count!=0){UpdateOverlay();if(filter)RefreshMessages();}
                 board.CheckChannelAudio();
+                FlushSlowKbTabs();
                 Chart.ExpireKills(DateTime.UtcNow);
                 if(dirty || tick%5==0)PaintFeed();
                 ResolveShips();
@@ -421,6 +437,30 @@ namespace LocalWatch
                 }else announcedSafe.Add(key);
             }
             if(announcedSafe.Count>200)announcedSafe.Clear();
+            // Special Horkkisen (霍尔吉森) activity alert: report every activity regardless of jump distance.
+            var horkReports=reports.Where(r=>r.SpecialWatch && r.Kind=="危险" && r.Time<=now && (now-r.Time).TotalSeconds<=600)
+                .OrderByDescending(r=>r.Time).ToList();
+            var latestHork=horkReports.FirstOrDefault();
+            if(latestHork!=null){
+                string hKey=latestHork.BubbleKey;
+                string hTitle=String.IsNullOrEmpty(latestHork.SpecialTag)?"霍尔吉森特别活动":latestHork.SpecialTag;
+                string hDetail=hTitle+" · "+latestHork.ShortTime+" · "+latestHork.Text;
+                if(dismissedHorkKey!=hKey){
+                    var banner=Get<Border>("HorkBanner");
+                    banner.Tag=hKey;
+                    Get<TextBlock>("HorkText").Text=hDetail;
+                    banner.Visibility=Visibility.Visible;
+                }
+                if(!announcedHork.Contains(hKey)){
+                    if((now-latestHork.Time).TotalSeconds<=180){
+                        if(board.NotifyHorkkisen(hTitle,hDetail,soundNowMs))announcedHork.Add(hKey);
+                    }else announcedHork.Add(hKey);
+                }
+            }else{
+                var banner=Get<Border>("HorkBanner");
+                if(banner.Tag as string==null || !(banner.Tag as string).StartsWith("kb/"))banner.Visibility=Visibility.Collapsed;
+            }
+            if(announcedHork.Count>200)announcedHork.Clear();
             var tracked=Chart.Intel.Watches;
             ApplyChecks(tracked);
             var b=Get<Button>("Watchlist");b.Visibility=tracked.Count==0&&Chart.PilotTags.Count==0?Visibility.Collapsed:Visibility.Visible;
@@ -485,17 +525,19 @@ namespace LocalWatch
         internal void Select(Star s,bool focus,bool auto=false,bool forceRegion=false)
         {
             follow=auto;Chart.Selected=s;
+            if(s!=null)LastFocusedStar=s;
             bool changed=region!=s.Region;
             region=s.Region;
             Get<Button>("Region").Content=region+"     ▾";
             bool stays=!auto && !forceRegion && Chart.InProjection(s);
             if(stays && focus)Chart.ResetProjection();
             if(!stays && (focus || (changed && Chart.Regional) || Chart.Projecting))FitMap(s);
-            Write("SystemCount",Chart.Projecting?"跨星域 · "+(1+Chart.Reach.Count+Chart.EdgeCount)+" 星系":Map.Stars.Values.Count(n=>n.Region==region && n.Plotted)+" 个星系");
+            Write("SystemCount",Chart.InClusterView?KbGroupTitles[Chart.RegionCluster]+" · "+Chart.ActiveSlots.Count+" 星系":
+                Chart.Projecting?"跨星域 · "+(1+Chart.Reach.Count+Chart.EdgeCount)+" 星系":Map.Stars.Values.Count(n=>n.Region==region && n.Plotted)+" 个星系");
             ShowRoute(null);
             Describe(s);
             if(!s.Plotted)Write("Hover","此星系没有公开二维坐标");
-            else Write("Hover",Chart.Projecting?"以 4-HWWF 为中心分层 · 悬停查看三维距离":config.Dotlan && Chart.Regional && !Chart.Dotlan?"此星域缺少 DOTLAN 数据，已使用 2D":"滚轮缩放    拖动平移    点击星系查看");
+            else Write("Hover",Chart.InClusterView?KbGroupTitles[Chart.RegionCluster]+" · 联合星图分岛":Chart.Projecting?"以 4-HWWF 为中心分层 · 悬停查看三维距离":config.Dotlan && Chart.Regional && !Chart.Dotlan?"此星域缺少 DOTLAN 数据，已使用 2D":"滚轮缩放    拖动平移    点击星系查看");
             Chart.InvalidateVisual();if(changed)PaintFeed(true);
         }
         int KbGroupOf(Battle b)
@@ -506,12 +548,27 @@ namespace LocalWatch
                 if(KbGroups[g].Contains(s.Region))return g;
             return -1;
         }
+        internal void FlushSlowKbTabs(DateTime? clockOverride=null)
+        {
+            var now=clockOverride??DateTime.UtcNow;
+            bool changed=false;
+            for(int g=1;g<KbGroups.Length;g++){
+                if(IsFastKbGroup(g))continue;
+                if(kbPendingUnread[g] && now>=kbNextSlowSync[g]){
+                    kbPendingUnread[g]=false;
+                    kbUnread[g]=true;
+                    kbNextSlowSync[g]=now.AddSeconds(OuterRefreshSeconds);
+                    changed=true;
+                }
+            }
+            if(changed)UpdateKbTabs();
+        }
         internal void SelectKbTab(int index)
         {
             kbTab=Math.Max(0,Math.Min(2,index));
             kbUnread[kbTab]=false;
+            kbPendingUnread[kbTab]=false;
             UpdateKbTabs();
-            nextOuterPaint=DateTime.MinValue;
             PaintFeed(true);
             ResolveShips();
         }
@@ -523,9 +580,16 @@ namespace LocalWatch
                 bool active=i==kbTab;
                 btn.Background=UI.Ink(active?Themes.Current.Active:"Transparent");
                 btn.Foreground=UI.Ink(active?Themes.Current.Text:Themes.Current.Dim);
+                btn.ToolTip=KbGroupTitles[i]+(i==0?"（始终实时刷新）":active?"（当前选中 · 实时刷新）":"（后台慢速刷新 30s · 仅大量 KM 提示音）");
             }
-            Get<System.Windows.Shapes.Ellipse>("KbDotNorth").Visibility=kbUnread[1]?Visibility.Visible:Visibility.Collapsed;
-            Get<System.Windows.Shapes.Ellipse>("KbDotWest").Visibility=kbUnread[2]?Visibility.Visible:Visibility.Collapsed;
+            var nVis=kbUnread[1]?Visibility.Visible:Visibility.Collapsed;
+            var wVis=kbUnread[2]?Visibility.Visible:Visibility.Collapsed;
+            Get<System.Windows.Shapes.Ellipse>("KbDotNorth").Visibility=nVis;
+            Get<System.Windows.Shapes.Ellipse>("KbDotWest").Visibility=wVis;
+            var mapNorthDot=Window.FindName("MapDotNorth") as System.Windows.Shapes.Ellipse;
+            var mapWestDot=Window.FindName("MapDotWest") as System.Windows.Shapes.Ellipse;
+            if(mapNorthDot!=null)mapNorthDot.Visibility=nVis;
+            if(mapWestDot!=null)mapWestDot.Visibility=wVis;
         }
         internal void Add(Battle battle)
         {
@@ -535,19 +599,38 @@ namespace LocalWatch
             if(battles.Count>1200)battles.RemoveAt(battles.Count-1);
             if(seen.Count>18000){seen.Clear();foreach(var k in battles)seen.Add(k.Id);}
             int grp=KbGroupOf(battle);
+            var now=DateTime.UtcNow;
+            if(battle.SystemId==ChannelIntel.HorkkisenId && !battle.Npc && battle.Time>=now.AddMinutes(-5)){
+                string hKey="kb/"+battle.Id;
+                string hTitle="霍尔吉森 · zKB 战报活动";
+                string hDetail="霍尔吉森出现击毁 · "+battle.Ship+" ("+battle.Attackers+" 攻击者 · "+DisplayTime.Clock(battle.Time)+")";
+                if(dismissedHorkKey!=hKey){
+                    var banner=Get<Border>("HorkBanner");
+                    banner.Tag=hKey;
+                    Get<TextBlock>("HorkText").Text=hDetail;
+                    banner.Visibility=Visibility.Visible;
+                }
+                if(announcedHork.Add(hKey))board.NotifyHorkkisen(hTitle,hDetail);
+            }
             if(grp>0){
-                if(kbTab!=grp){kbUnread[grp]=true;UpdateKbTabs();}
+                if(!IsFastKbGroup(grp)){
+                    if(now>=kbNextSlowSync[grp]){
+                        kbUnread[grp]=true;kbPendingUnread[grp]=false;
+                        kbNextSlowSync[grp]=now.AddSeconds(OuterRefreshSeconds);
+                        UpdateKbTabs();
+                    }else kbPendingUnread[grp]=true;
+                }
                 // Outer region groups: silent unless a burst of PvP KMs arrives within 2 minutes.
-                var now=DateTime.UtcNow;
                 if(!battle.Npc && battle.ShipId!=60244 && battle.ShipId!=92183 && battle.Time>=now.AddMinutes(-2)){
                     int burst=battles.Count(b=>KbGroupOf(b)==grp && !b.Npc && b.ShipId!=60244 && b.ShipId!=92183 && b.Time>=now.AddMinutes(-2) && b.Time<=now.AddMinutes(1));
                     if(burst>=OuterBurstThreshold && (now-kbBurstAt[grp]).TotalSeconds>=60){
                         kbBurstAt[grp]=now;
+                        if(!IsFastKbGroup(grp)){kbUnread[grp]=true;kbPendingUnread[grp]=false;UpdateKbTabs();}
                         board.NotifyKillBurst(KbGroupTitles[grp],burst);
                     }
                 }
             }
-            if(grp==0 || kbTab==grp || InRegion(battle))dirty=true;
+            if(IsFastKbGroup(grp) || InRegion(battle))dirty=true;
         }
         void SetStatus(string message)
         {
@@ -574,11 +657,17 @@ namespace LocalWatch
         {
             var now=DateTime.UtcNow;
             if(resolving || feed==null || now<nextResolve)return;
-            if(kbTab>0 && now<nextOuterResolve)return;
-            var ids=battles.Where(InKbTab).SelectMany(b=>new[]{String.IsNullOrEmpty(b.Ship)?b.ShipId:0,b.AllianceId}).Where(id=>id>0 && !ships.ContainsKey(id)).Distinct().Take(80).ToArray();
+            // Selected tab and Vale core (tab 0) resolve fast (6s); unselected outer tabs resolve slowly (30s).
+            var fastIds=battles.Where(b=>IsFastKbGroup(KbGroupOf(b))).SelectMany(b=>new[]{String.IsNullOrEmpty(b.Ship)?b.ShipId:0,b.AllianceId}).Where(id=>id>0 && !ships.ContainsKey(id)).Distinct().Take(80).ToArray();
+            long[] ids=fastIds;
+            bool slowBatch=false;
+            if(ids.Length==0 && now>=nextOuterResolve){
+                ids=battles.Where(b=>{int g=KbGroupOf(b);return g>0 && !IsFastKbGroup(g);}).SelectMany(b=>new[]{String.IsNullOrEmpty(b.Ship)?b.ShipId:0,b.AllianceId}).Where(id=>id>0 && !ships.ContainsKey(id)).Distinct().Take(40).ToArray();
+                slowBatch=ids.Length>0;
+            }
             if(ids.Length==0)return;
-            resolving=true;nextResolve=now.AddSeconds(kbTab>0?OuterRefreshSeconds:6);
-            if(kbTab>0)nextOuterResolve=now.AddSeconds(OuterRefreshSeconds);
+            resolving=true;nextResolve=now.AddSeconds(6);
+            if(slowBatch)nextOuterResolve=now.AddSeconds(OuterRefreshSeconds);
             try{
                 var result=await Feed.ShipNames(ids,lifetime.Token);
                 if(result.Count==0){nextResolve=DateTime.UtcNow.AddMinutes(1);return;}
@@ -624,9 +713,7 @@ namespace LocalWatch
                 }
             }
             Chart.SetKills(losses,config.BubbleSeconds);
-            if(!force && kbTab>0 && now<nextOuterPaint){dirty=false;return;}
             dirty=false;
-            if(kbTab>0)nextOuterPaint=now.AddSeconds(OuterRefreshSeconds);
             var filtered=battles.Where(InKbTab).Where(b=>!onlyPvp || !b.Npc).ToList();
             var list=new List<KillRow>();
             foreach(var k in filtered){
@@ -642,7 +729,7 @@ namespace LocalWatch
             var box=Get<ListBox>("Battles");
             if(force || !box.IsMouseOver || list.Count==0){box.SelectedIndex=-1;box.ItemsSource=list;}
             Write("Count",list.Count+" 条");
-            Write("FeedRegion",KbGroupTitles[kbTab]+(kbTab>0?" · 低频":""));
+            Write("FeedRegion",KbGroupTitles[kbTab]+(kbTab==0?" · 实时":" · 实时（另页慢刷）"));
             var empty=Get<TextBlock>("NoKills");
             empty.Visibility=list.Count==0?Visibility.Visible:Visibility.Collapsed;
             empty.Text=KbGroupTitles[kbTab]+" 暂无战报";

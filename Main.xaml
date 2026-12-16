@@ -1,6 +1,10 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Vale Intel Tool  ·  VIT  ·  2.4.2-beta.1  ·  EVE 本地预警" Width="1618" Height="960" MinWidth="1000" MinHeight="640" WindowStartupLocation="CenterScreen"
+ Title="Vale Intel Tool  ·  VIT  ·  2.4.3-beta.1  ·  EVE 本地预警" Width="1618" Height="960" MinWidth="1000" MinHeight="640" WindowStartupLocation="CenterScreen"
+ WindowStyle="None" ResizeMode="CanResize"
  Background="{DynamicResource CanvasBg}" Foreground="{DynamicResource TextBrush}" FontFamily="Microsoft YaHei UI" FontSize="14" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+ <WindowChrome.WindowChrome>
+  <WindowChrome CaptionHeight="32" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+ </WindowChrome.WindowChrome>
  <Window.Resources>
   <!-- Dynamic theme palette tokens (updated live by Themes.ApplyResources) -->
   <SolidColorBrush x:Key="CanvasBg" Color="#09090B"/>
@@ -67,7 +71,33 @@
    <Setter Property="ToolTipService.InitialShowDelay" Value="220"/>
   </Style>
   <Style x:Key="Seg" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-   <Setter Property="BorderThickness" Value="0"/><Setter Property="Height" Value="26"/><Setter Property="Padding" Value="10,0"/><Setter Property="FontSize" Value="13"/>
+   <Setter Property="BorderThickness" Value="0"/><Setter Property="Height" Value="26"/><Setter Property="Padding" Value="9,0"/><Setter Property="FontSize" Value="12.5"/>
+  </Style>
+  <Style x:Key="ChromeBtn" TargetType="Button">
+   <Setter Property="Width" Value="44"/><Setter Property="Height" Value="32"/><Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Foreground" Value="{DynamicResource Dim}"/><Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="10.5"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Bg" Background="{TemplateBinding Background}">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="{DynamicResource ActiveBg}"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bg" Property="Background" Value="{DynamicResource LineBrush}"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="ChromeCloseBtn" TargetType="Button" BasedOn="{StaticResource ChromeBtn}">
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Bg" Background="{TemplateBinding Background}">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bg" Property="Background" Value="#DC2626"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Bg" Property="Background" Value="#B91C1C"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style TargetType="CheckBox">
    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Cursor" Value="Hand"/>
@@ -264,7 +294,32 @@
    </ControlTemplate></Setter.Value></Setter>
   </Style>
  </Window.Resources>
- <Grid Name="WindowArea">
+ <Border Name="WindowFrame" Background="{DynamicResource CanvasBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1">
+  <Border.Style><Style TargetType="Border"><Style.Triggers>
+   <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=Window}, Path=WindowState}" Value="Maximized">
+    <Setter Property="Padding" Value="7"/><Setter Property="BorderThickness" Value="0"/>
+   </DataTrigger>
+  </Style.Triggers></Style></Border.Style>
+  <DockPanel>
+   <!-- Custom frameless titlebar with right-aligned window controls -->
+   <Border Name="TitleBar" DockPanel.Dock="Top" Height="32" Background="{DynamicResource RailBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="0,0,0,1">
+    <Grid>
+     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="11,0,148,0">
+      <Image Name="TitleLogo" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+      <TextBlock Text="Vale Intel Tool" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
+      <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="3" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+       <TextBlock Name="TitleVersion" Text="2.4.3-beta.1" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource AccentSoft}"/>
+      </Border>
+      <TextBlock Text="EVE Online 本地预警 · 星图战术情报" FontSize="11.5" Foreground="{DynamicResource Dim}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+     </StackPanel>
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+      <Button Name="WinMin" Style="{StaticResource ChromeBtn}" Content="&#xE921;" ToolTip="最小化" AutomationProperties.Name="最小化"/>
+      <Button Name="WinMax" Style="{StaticResource ChromeBtn}" Content="&#xE922;" ToolTip="最大化" AutomationProperties.Name="最大化"/>
+      <Button Name="WinClose" Style="{StaticResource ChromeCloseBtn}" Content="&#xE8BB;" ToolTip="关闭" AutomationProperties.Name="关闭"/>
+     </StackPanel>
+    </Grid>
+   </Border>
+   <Grid Name="WindowArea">
  <Viewbox Name="Viewport" Stretch="Uniform" StretchDirection="DownOnly">
   <Grid Name="Workspace" Width="1600" Height="920">
     <Grid Background="{DynamicResource CanvasBg}">
@@ -526,8 +581,23 @@
 
      <!-- Star chart -->
      <Grid Grid.Column="2" Grid.RowSpan="5" Background="{DynamicResource CanvasBg}" ClipToBounds="True">
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="39"/><RowDefinition Height="*"/><RowDefinition Height="46"/><RowDefinition Height="32"/></Grid.RowDefinitions>
-      <Border Grid.Row="2" Name="Plot" Background="{DynamicResource CanvasBg}" ClipToBounds="True"/>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="39"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="46"/><RowDefinition Height="32"/></Grid.RowDefinitions>
+      <!-- Horkkisen special activity alert banner -->
+      <Border Grid.Row="2" Name="HorkBanner" Visibility="Collapsed" Margin="10,0,10,4" Padding="10,6" CornerRadius="6" Background="#260D2B" BorderBrush="#C026D3" BorderThickness="1">
+       <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+         <Button Name="HorkLocate" Content="定位霍尔吉森" Height="23" Padding="9,0" FontSize="11.5" Margin="8,0,4,0" Foreground="#F5D0FE" Background="#4A1259" BorderBrush="#A21CAF"/>
+         <Button Name="HorkDismiss" Content="×" Height="23" Width="24" Padding="0" FontSize="13" Foreground="#F5D0FE" Background="Transparent" BorderBrush="Transparent" ToolTip="收起横幅"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+         <Border Background="#A21CAF" CornerRadius="3" Padding="6,1" Margin="0,0,9,0" VerticalAlignment="Center">
+          <TextBlock Text="霍尔吉森特别报告" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
+         </Border>
+         <TextBlock Name="HorkText" Foreground="#FAE8FF" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+        </StackPanel>
+       </DockPanel>
+      </Border>
+      <Border Grid.Row="3" Name="Plot" Background="{DynamicResource CanvasBg}" ClipToBounds="True"/>
       <Grid Margin="10,8,10,4">
        <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
        <Border HorizontalAlignment="Right" CornerRadius="7" Background="{DynamicResource CardBg}" Padding="4,0" MinHeight="34">
@@ -535,10 +605,22 @@
          <DataTrigger Binding="{Binding ElementName=Drawer,Path=Visibility}" Value="Visible"><Setter Property="Grid.Row" Value="1"/><Setter Property="Margin" Value="0,5,0,0"/></DataTrigger>
         </Style.Triggers></Style></Border.Style>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-         <Border Style="{StaticResource Well}" Padding="2" Height="31" Margin="0,0,8,0">
+         <Border Style="{StaticResource Well}" Padding="2" Height="31" Margin="0,0,6,0">
           <StackPanel Orientation="Horizontal">
            <Button Name="Fit" Style="{StaticResource Seg}" Content="星域图" ToolTip="星域视图 · 可在下方工具栏切换 2D 与 DOTLAN 布局"/>
-           <Button Name="Projection" Style="{StaticResource Seg}" Content="4-H 伞范围" Margin="2,0,0,0" ToolTip="4-HWWF 黑隐投送专图 · 跨星域显示 8 光年内星系及外围一跳。再次点击返回星域图。"/>
+           <Button Name="Projection" Style="{StaticResource Seg}" Content="4-H 伞" Margin="2,0,0,0" ToolTip="4-HWWF 黑隐投送专图 · 跨星域显示 8 光年内星系及外围一跳。再次点击返回星域图。"/>
+           <Button Name="MapNorth" Style="{StaticResource Seg}" Margin="2,0,0,0" ToolTip="血脉 + 特纳 + 维纳尔联合星图（DOTLAN 三星域分岛）">
+            <StackPanel Orientation="Horizontal">
+             <TextBlock Text="血·特·维"/>
+             <Ellipse Name="MapDotNorth" Width="6" Height="6" Fill="#F43F5E" Margin="4,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+            </StackPanel>
+           </Button>
+           <Button Name="MapWest" Style="{StaticResource Seg}" Margin="2,0,0,0" ToolTip="斐德 + 德克廉 + 黑渊联合星图（DOTLAN 三星域分岛）">
+            <StackPanel Orientation="Horizontal">
+             <TextBlock Text="斐·德·黑"/>
+             <Ellipse Name="MapDotWest" Width="6" Height="6" Fill="#F43F5E" Margin="4,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+            </StackPanel>
+           </Button>
            <Button Name="Nearby" Style="{StaticResource Seg}" Content="周边" Margin="2,0,0,0"/>
            <Button Name="All" Style="{StaticResource Seg}" Content="全宇宙" Margin="2,0,0,0"/>
           </StackPanel>
@@ -553,7 +635,7 @@
        </Border>
        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
         <Viewbox.Style><Style TargetType="Viewbox">
-         <Setter Property="Margin" Value="0,0,460,0"/>
+         <Setter Property="Margin" Value="0,0,500,0"/>
          <Style.Triggers><DataTrigger Binding="{Binding ElementName=Drawer,Path=Visibility}" Value="Visible"><Setter Property="Margin" Value="0"/></DataTrigger></Style.Triggers>
         </Style></Viewbox.Style>
         <StackPanel Orientation="Horizontal" Background="{DynamicResource CardBg}" Height="42">
@@ -590,7 +672,7 @@
           </StackPanel>
           <StackPanel Name="ProjectionTools" Orientation="Horizontal" Visibility="Collapsed" ToolTip="按实际三维距离分层示意，图上间距不按比例。外围为范围外直连星门。不校验投送权限和限制。">
            <Border Background="#232329" BorderBrush="#3F3F46" BorderThickness="1" CornerRadius="3" Padding="7,1" Margin="0,0,12,0">
-            <TextBlock Text="4-HWWF" FontWeight="Bold" FontFamily="Consolas" Foreground="#E9FFF8"/>
+            <TextBlock Name="ProjectionBadge" Text="4-HWWF" FontWeight="Bold" FontFamily="Consolas, Microsoft YaHei UI" Foreground="#E9FFF8"/>
            </Border>
            <TextBlock Name="InnerCount" Foreground="#67D5FF" FontSize="13" Margin="0,0,15,0"/>
            <TextBlock Name="OuterCount" Foreground="#CAA8FF" FontSize="13" Margin="0,0,15,0"/>
@@ -609,7 +691,7 @@
          </Grid></Viewbox>
         </DockPanel>
        </Border>
-      <Border Grid.Row="3" Margin="10,0,10,1" Background="{DynamicResource CardBg}" CornerRadius="6">
+      <Border Grid.Row="4" Margin="10,0,10,1" Background="{DynamicResource CardBg}" CornerRadius="6">
         <DockPanel Margin="10,4,9,4">
          <Button Name="CopyRoute" DockPanel.Dock="Right" Content="复制路线" Height="26" FontSize="12" Padding="10,0"/>
         <Grid Style="{StaticResource OnWideMap}"><TextBlock Name="SystemCount" Margin="10,0,0,0" Style="{StaticResource Hint}"/></Grid>
@@ -619,7 +701,7 @@
          <TextBlock Name="RouteLine" TextWrapping="Wrap" MaxHeight="38" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" FontSize="13"/>
         </DockPanel>
        </Border>
-      <Border Grid.Row="4" Margin="4,0">
+      <Border Grid.Row="5" Margin="4,0">
         <DockPanel Margin="11,0" LastChildFill="True">
          <TextBlock Text="◎ 位置" Foreground="#7DD3FC" FontSize="12"/>
          <TextBlock Text="◉ 击毁" Foreground="#FF9382" FontSize="12" Margin="14,0"/>
@@ -718,6 +800,7 @@
          <Button Name="TestClear" Content="解除" FontSize="12" Padding="7,0" Margin="4,0,0,0" Foreground="#86EFAC" Background="#14291F" BorderBrush="#244C38" ToolTip="星系安全 · 解除警报提示音"/>
          <Button Name="TestBurst" Content="激增" FontSize="12" Padding="7,0" Margin="4,0,0,0" Foreground="#FDBA74" Background="#2B1C12" BorderBrush="#52331E" ToolTip="外围区域大量 KM 提示音"/>
          <Button Name="TestSpike" Content="进人" FontSize="12" Padding="7,0" Margin="4,0,0,0" Foreground="#FDA4AF" Background="#3B1622" BorderBrush="#6E283D" ToolTip="本地大量进人立刻预警提示音"/>
+         <Button Name="TestHork" Content="霍尔" FontSize="12" Padding="7,0" Margin="4,0,0,0" Foreground="#F5D0FE" Background="#3B1247" BorderBrush="#86198F" ToolTip="霍尔吉森特别活动（隐投出发 / 加人）提示音"/>
          <TextBlock Text="二次提醒" Foreground="{DynamicResource SubText}" ToolTip="同一星系持续报点只补响一次。设为 0 可关闭补响，新增情报及隐投升级单独提示。" Margin="14,0,8,0"/>
          <Button Name="Less" Content="−" Width="30" Padding="0"/>
          <TextBlock Name="Delay" Text="15 秒" Width="56" TextAlignment="Center" FontWeight="SemiBold"/>
@@ -753,6 +836,8 @@
     </Grid>
    </Grid>
   </Grid>
- </Viewbox>
- </Grid>
+  </Viewbox>
+  </Grid>
+  </DockPanel>
+ </Border>
 </Window>

@@ -14,28 +14,28 @@
      <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
       <TextBlock Name="Heading" FontSize="20" FontWeight="Bold" Foreground="#FAFAFA"/>
      </StackPanel>
-     <TextBlock Text="优先使用 ESI 实时位置，连接失败时自动切换备选选区读屏；未绑定自动来源时使用手填星系。" Style="{DynamicResource Hint}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+     <TextBlock Text="ESI 登录追踪当前暂已停用。优先使用选区读屏；未框选时使用手填星系（默认自动选用星图上一个焦点的星系）。" Style="{DynamicResource Hint}" TextWrapping="Wrap" Margin="0,0,0,14"/>
 
-     <!-- Priority 1: EVE SSO -->
-     <Border Style="{DynamicResource Card}" Padding="15,12">
+     <!-- Priority 1: EVE SSO (Temporarily Disabled) -->
+     <Border Style="{DynamicResource Card}" Padding="15,12" Opacity="0.62">
       <StackPanel>
        <Grid>
         <StackPanel Orientation="Horizontal">
-         <Border Background="#232329" BorderBrush="#3F3F46" BorderThickness="1" CornerRadius="3" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center">
-          <TextBlock Text="优先级 1" FontSize="11.5" Foreground="#7DD3FC" FontWeight="SemiBold"/>
+         <Border Background="#2B1C12" BorderBrush="#52331E" BorderThickness="1" CornerRadius="3" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center">
+          <TextBlock Text="暂已停用" FontSize="11.5" Foreground="#FDBA74" FontWeight="SemiBold"/>
          </Border>
          <TextBlock Text="EVE SSO  ·  只读角色位置" FontWeight="Bold" FontSize="15"/>
         </StackPanel>
-        <Button Name="Portal" Content="开发者网站 ↗" Style="{DynamicResource Ghost}" Foreground="#72EBCB" HorizontalAlignment="Right" Height="26" Padding="8,0" FontSize="13"/>
+        <Button Name="Portal" Content="开发者网站 ↗" Style="{DynamicResource Ghost}" Foreground="#72EBCB" HorizontalAlignment="Right" Height="26" Padding="8,0" FontSize="13" IsEnabled="False"/>
        </Grid>
-       <TextBlock Text="所需权限：esi-location.read_location.v1   ·   注册回调地址（须包含末尾斜杠）：" Style="{DynamicResource Hint}" FontSize="12.5" Margin="0,8,0,5"/>
+       <TextBlock Text="所需权限：esi-location.read_location.v1   ·   当前版本已停用 ESI 登录追踪，请使用下方选区读屏或手填星系：" Style="{DynamicResource Hint}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,5"/>
        <Border Style="{DynamicResource Well}" Padding="9,5">
         <TextBox Name="Callback" BorderThickness="0" Background="Transparent" Foreground="#88D6FF" FontFamily="Consolas" FontSize="13" IsReadOnly="True"/>
        </Border>
        <Grid Margin="0,11,0,9">
         <TextBlock Text="Client ID" Foreground="#D4D4D8" FontWeight="SemiBold"/>
-        <TextBox Name="Client" Margin="74,0,116,0" Height="33" Padding="9,0" FontFamily="Consolas, Microsoft YaHei UI" VerticalContentAlignment="Center"/>
-        <Button Name="Connect" Content="授权角色" Width="108" Height="33" HorizontalAlignment="Right" Foreground="#7DD3FC" Background="#232329" BorderBrush="#3F3F46"/>
+        <TextBox Name="Client" Margin="74,0,116,0" Height="33" Padding="9,0" FontFamily="Consolas, Microsoft YaHei UI" VerticalContentAlignment="Center" IsEnabled="False"/>
+        <Button Name="Connect" Content="暂已停用" Width="108" Height="33" HorizontalAlignment="Right" Foreground="#A1A1AA" Background="#232329" BorderBrush="#3F3F46" IsEnabled="False"/>
        </Grid>
        <Border Style="{DynamicResource Well}" Padding="10,5">
         <Grid>
@@ -78,7 +78,7 @@
         </StackPanel>
         <TextBox Name="Manual" Margin="144,0,0,0" Height="34" Padding="10,0" MaxLength="40" FontSize="14" FontFamily="Consolas, Microsoft YaHei UI" VerticalContentAlignment="Center"/>
        </Grid>
-       <TextBlock Name="Note" Text="如需手填，请先解除角色绑定并清除备选选区。" Foreground="#F7C27E" TextWrapping="Wrap" FontSize="12.5" Margin="0,9,0,0"/>
+       <TextBlock Name="Note" Text="默认自动填入星图上一个焦点的星系；如需手填请清除上方读屏选区。" Foreground="#F7C27E" TextWrapping="Wrap" FontSize="12.5" Margin="0,9,0,0"/>
       </StackPanel>
      </Border>
     </StackPanel>

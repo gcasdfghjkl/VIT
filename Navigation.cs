@@ -93,8 +93,16 @@ namespace LocalWatch
                 Chart.ShowBubbles=Get<CheckBox>("ShowBubbles").IsChecked==true;Chart.InvalidateVisual();
             };
             Get<Button>("Projection").Click+=delegate{
-                if(Chart.Projecting){RegionMode(config.Dotlan);return;}
+                if(Chart.Projecting && Chart.RegionCluster==0){RegionMode(config.Dotlan);return;}
                 OpenUmbrella();
+            };
+            Get<Button>("MapNorth").Click+=delegate{
+                if(Chart.Projecting && Chart.RegionCluster==1){RegionMode(config.Dotlan);return;}
+                OpenCluster(1);
+            };
+            Get<Button>("MapWest").Click+=delegate{
+                if(Chart.Projecting && Chart.RegionCluster==2){RegionMode(config.Dotlan);return;}
+                OpenCluster(2);
             };
             Get<Button>("SetRally").Click+=delegate{
                 var s=Chart.Selected??Chart.Home;
@@ -123,11 +131,22 @@ namespace LocalWatch
             Chart.FitProjection(center);
             MapMode("Projection");Select(center,false);
         }
+        internal void OpenCluster(int clusterIndex)
+        {
+            Chart.FitCluster(clusterIndex);
+            string mode=clusterIndex==1?"MapNorth":"MapWest";
+            MapMode(mode);
+            SelectKbTab(clusterIndex);
+            var target=Chart.Selected!=null && Chart.InProjection(Chart.Selected)?Chart.Selected:
+                Map.Stars.Values.FirstOrDefault(Chart.InProjection);
+            if(target!=null)Select(target,false);
+            Write("Hover",clusterIndex==1?"血脉 · 特纳 · 维纳尔联合星图（DOTLAN 分岛）":"斐德 · 德克廉 · 黑渊联合星图（DOTLAN 分岛）");
+        }
         void ToggleUmbrellaIslands()
         {
             config.UmbrellaIslands=Chart.UmbrellaIslands=!Chart.UmbrellaIslands;
             var center=Map.Find("4-HWWF");
-            if(Chart.Projecting && center!=null){
+            if(Chart.Projecting && Chart.RegionCluster==0 && center!=null){
                 Chart.FitProjection(center);
                 var target=Chart.Selected!=null && Chart.InProjection(Chart.Selected)?Chart.Selected:center;
                 MapMode("Projection");
@@ -196,19 +215,29 @@ namespace LocalWatch
         }
         void MapMode(string key)
         {
-            bool special=key=="Projection";
+            bool umbrella=key=="Projection";
+            bool clusterView=key=="MapNorth" || key=="MapWest";
+            bool special=umbrella || clusterView;
             var tools=Get<StackPanel>("ProjectionTools");
             bool leaving=!special && tools.Visibility==Visibility.Visible;
             tools.Visibility=special?Visibility.Visible:Visibility.Collapsed;
             Get<StackPanel>("RangeTools").Visibility=special?Visibility.Collapsed:Visibility.Visible;
             if(special){
-                Write("InnerCount","●  ≤ 6 ly   "+Chart.InnerCount);
-                Write("OuterCount","●  6–8 ly   "+(Chart.Reach.Count-Chart.InnerCount));
-                Write("EdgeCount","外围一跳   "+Chart.EdgeCount);
+                Write("ProjectionBadge",umbrella?"4-HWWF":key=="MapNorth"?"血脉 · 特纳 · 维纳尔":"斐德 · 德克廉 · 黑渊");
+                var umbVis=umbrella?Visibility.Visible:Visibility.Collapsed;
+                Get<TextBlock>("InnerCount").Visibility=umbVis;
+                Get<TextBlock>("OuterCount").Visibility=umbVis;
+                Get<TextBlock>("EdgeCount").Visibility=umbVis;
+                Get<Button>("UmbrellaIslands").Visibility=umbVis;
+                if(umbrella){
+                    Write("InnerCount","●  ≤ 6 ly   "+Chart.InnerCount);
+                    Write("OuterCount","●  6–8 ly   "+(Chart.Reach.Count-Chart.InnerCount));
+                    Write("EdgeCount","外围一跳   "+Chart.EdgeCount);
+                    UpdateUmbrellaButton();
+                }
                 var legend=Get<TextBlock>("RangeLegend");
-                legend.Text=Chart.UmbrellaIslands?"DOTLAN 分岛":"分层示意";
+                legend.Text=clusterView?"三星域分岛":Chart.UmbrellaIslands?"DOTLAN 分岛":"分层示意";
                 legend.Foreground=UI.Ink("#C7D5EB");legend.ToolTip=tools.ToolTip;
-                UpdateUmbrellaButton();
             }else UpdateDotlanButton();
             if(leaving){
                 SetRange(config.RangeEnabled,false);
@@ -216,7 +245,7 @@ namespace LocalWatch
             }
             string activeKey=key=="Dotlan"?"Fit":key;
             currentMode=activeKey;
-            foreach(var k in new[]{"All","Nearby","Fit","Projection"}){
+            foreach(var k in new[]{"All","Nearby","Fit","Projection","MapNorth","MapWest"}){
                 var b=Get<Button>(k);
                 b.Background=UI.Ink(k==activeKey?Themes.Current.Active:"Transparent");
                 b.Foreground=UI.Ink(k==activeKey?Themes.Current.Text:Themes.Current.Dim);
@@ -229,7 +258,7 @@ namespace LocalWatch
             UpdateKbTabs();
             UpdateUmbrellaButton();
             UpdateDotlanButton();
-            foreach(var k in new[]{"All","Nearby","Fit","Projection"}){
+            foreach(var k in new[]{"All","Nearby","Fit","Projection","MapNorth","MapWest"}){
                 var b=Get<Button>(k);
                 b.Background=UI.Ink(k==currentMode?Themes.Current.Active:"Transparent");
                 b.Foreground=UI.Ink(k==currentMode?Themes.Current.Text:Themes.Current.Dim);

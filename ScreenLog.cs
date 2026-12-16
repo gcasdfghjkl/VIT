@@ -53,7 +53,7 @@ namespace LocalWatch
                 var ties=options.Where(x=>x.Body==best.Body).ToArray();
                 if(ties.Any(x=>x.Entry.Time!=e.Time || x.Entry.Pilot!=e.Pilot || x.Entry.Channel!=e.Channel || x.Entry.Text!=e.Text))continue;
                 var color=glyphs.Skip(start).ToArray();
-                if(!color.Any(w=>w.Ink!=LinkInk.Plain))continue;
+                if(color.Length==0)continue;
                 foreach(var x in ties){
                     // Client histories can differ. Context inference must own its row.
                     var enhanced=Analyze(map,x.Entry,keywords,color,known);
@@ -62,14 +62,27 @@ namespace LocalWatch
             }
             return result;
         }
+        static void CollectPlain(string body,int start,int end,HashSet<string> plain)
+        {
+            if(end<=start)return;
+            string span=body.Substring(start,end-start).Trim();
+            if(span.Length>=2)plain.Add(span);
+            foreach(Match m in words.Matches(span))if(m.Value.Length>=2)plain.Add(m.Value);
+        }
         static Signal Analyze(Universe map,Signal source,string[] keywords,ScreenWord[] color,HashSet<string> known)
         {
             string body=source.Text;
             var mask=body.ToCharArray();var pilots=new List<string>();
-            int n=0,begin=-1,last=-1;LinkInk ink=LinkInk.Plain;
+            var plainWords=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int n=0,begin=-1,last=-1,plainBegin=-1,plainLast=-1;LinkInk ink=LinkInk.Plain;
             for(int i=0;i<=body.Length;i++){
                 if(i<body.Length && !Char.IsLetterOrDigit(body[i]))continue;
                 var w=i==body.Length?null:color[n];
+                if(plainBegin>=0 && (w==null || w.Ink!=LinkInk.Plain || (w.Gap && color[n-1]!=w) ||
+                    Regex.IsMatch(body.Substring(plainLast+1,i-plainLast-1),@"\*|\s{2,}|[,，;；/|:：()（）]"))){
+                    CollectPlain(body,plainBegin,plainLast+1,plainWords);
+                    plainBegin=-1;
+                }
                 if(begin>=0 && (w==null || w.Ink!=ink || (w.Gap && color[n-1]!=w) ||
                     Regex.IsMatch(body.Substring(last+1,i-last-1),@"\*|\s{2,}|[,，;；/|:：()（）]"))){
                     if(ink==LinkInk.Channel)Hide(mask,begin,last+1);
@@ -77,15 +90,19 @@ namespace LocalWatch
                     begin=-1;
                 }
                 if(w!=null){
-                    ink=w.Ink;if(begin<0 && ink!=LinkInk.Plain)begin=i;
+                    ink=w.Ink;
+                    if(ink==LinkInk.Plain){if(plainBegin<0)plainBegin=i;plainLast=i;}
+                    else if(begin<0)begin=i;
                     last=i;n++;
                 }
             }
-            var entry=new Signal{Pilot=source.Pilot,Text=body,Time=source.Time,Channel=source.Channel,Colored=true};
-            if(keywords.Length>0 && !ChannelIntel.MatchAny(body,keywords) && source.Kind!="安全")return null;
+            // Any white-text (plain) span identified in the sentence is strictly excluded from pilot IDs.
+            if(plainWords.Count>0)pilots.RemoveAll(p=>plainWords.Contains(p));
+            var entry=new Signal{Pilot=source.Pilot,Text=body,Time=source.Time,Channel=source.Channel,Colored=true,PlainWords=plainWords.ToArray()};
+            if(keywords.Length>0 && !ChannelIntel.MatchAny(body,keywords) && source.Kind!="安全" && !ChannelIntel.IsHorkkisenText(body))return null;
             // Apply the user's rule to the original text, never to invented OCR words.
-            // In enhanced recognition mode, only color-verified amber links may become pilot IDs.
-            ChannelIntel.Analyze(map,entry,false,null,keywords,new string(mask),pilots.ToArray(),true);
+            // In enhanced recognition mode, white words are explicitly excluded and only color-verified amber links may become pilot IDs.
+            ChannelIntel.Analyze(map,entry,false,null,keywords,new string(mask),pilots.ToArray(),true,plainWords);
             return entry;
         }
         static void Hide(char[] mask,int start,int end){for(int i=start;i<end;i++)mask[i]='|';}
@@ -175,11 +192,18 @@ namespace LocalWatch
             var data=image.LockBits(new Rectangle(0,0,width,height),ImageLockMode.ReadOnly,PixelFormat.Format32bppRgb);
             var pixels=new int[width*height];
             try{Marshal.Copy(data.Scan0,pixels,0,pixels.Length);}finally{image.UnlockBits(data);}
-            long key=17;int links=0;
-            foreach(int p in pixels){var ink=Ink(p);if(ink!=LinkInk.Plain)links++;key=unchecked(key*31+(int)ink+(((p>>8)&255)>145?4:0));}
+            long key=17;int links=0,lit=0;
+            foreach(int p in pixels){
+                var ink=Ink(p);
+                int r=(p>>16)&255,g=(p>>8)&255,b=p&255;
+                int v=Math.Max(r,Math.Max(g,b));
+                if(ink!=LinkInk.Plain)links++;
+                if(v>=120)lit++;
+                key=unchecked(key*31+(int)ink+(v>145?4:0));
+            }
             if(zone!=null && zone==last && cached!=null && hash==key && (DateTime.UtcNow-cached.At).TotalSeconds<15)return cached;
             var frame=new ScreenFrame();
-            if(links>4){
+            if(links>4 || lit>24){
                 var english=OcrEngine.TryCreateFromLanguage(new Language("en-US"));
                 var chinese=OcrEngine.TryCreateFromLanguage(new Language("zh-Hans-CN"));
                 if(english==null && chinese==null)throw new InvalidOperationException("请安装 Windows OCR");
@@ -205,7 +229,7 @@ namespace LocalWatch
                                 var ink=Vote(pixels,width,(int)(box.X/scale),(int)(box.Y/scale),(int)Math.Ceiling(box.Right/scale),(int)Math.Ceiling(box.Bottom/scale));
                                 row.Add(new ScreenWord(word.Text,ink,box.X-prev>box.Height*.52));prev=box.Right;
                             }
-                            if(row.Any(w=>w.Ink!=LinkInk.Plain))frame.Rows.Add(row.ToArray());
+                            if(row.Count>0)frame.Rows.Add(row.ToArray());
                         }
                     }
                 }

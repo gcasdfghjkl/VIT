@@ -15,7 +15,9 @@ namespace LocalWatch
         public string Pilot,Text;
         public string Channel="",Tags="",Summary="",Hull="",Quantity="",WatchReason="";
         public string[] Targets=new string[0];
-        public bool Local,Inferred,HighValue,Colored,IsShuttle;
+        public string[] PlainWords=new string[0];
+        public bool Local,Inferred,HighValue,Colored,IsShuttle,SpecialWatch;
+        public string SpecialTag="";
         public int Jumps=-1;
         public DateTime SafeAt;
         public string KillKey;
@@ -30,11 +32,12 @@ namespace LocalWatch
         public string Clock {get{var t=DisplayTime.Convert(Time);return t.ToString(t.Date==DisplayTime.Convert(DateTime.UtcNow).Date?"HH:mm:ss":"MM/dd HH:mm");}}
         public string Place {get{return At==null?"—":At.Name+(Inferred?" *":"");}}
         public string Detail {get{return Pilot+"  ·  "+Text;}}
-        public string Tint {get{return Kind=="危险" && Crowd?"#FF697F":Kind=="危险" && HighValue?"#FFDA67":WatchReason!="" && Kind=="危险"?"#F098E8":Kind=="危险" && IsShuttle?"#94A3B8":Kind=="去向不明"?"#EAB308":Kind=="移动"?"#6BE8C5":Kind=="危险"?"#FF9178":Kind=="安全"?"#6AE6C5":"#ABBED7";}}
+        public string Tint {get{return SpecialWatch && Kind=="危险"?"#FF6BF5":Kind=="危险" && Crowd?"#FF697F":Kind=="危险" && HighValue?"#FFDA67":WatchReason!="" && Kind=="危险"?"#F098E8":Kind=="危险" && IsShuttle?"#94A3B8":Kind=="去向不明"?"#EAB308":Kind=="移动"?"#6BE8C5":Kind=="危险"?"#FF9178":Kind=="安全"?"#6AE6C5":"#ABBED7";}}
         public Signal Clone()
         {
             var copy=(Signal)MemberwiseClone();
             copy.Targets=(string[])Targets.Clone();
+            copy.PlainWords=(string[])PlainWords.Clone();
             return copy;
         }
     }
@@ -125,7 +128,7 @@ namespace LocalWatch
                     var entry=Parse(line,s.Actor,s.Position==null?null:s.Position.At,local,skipTextPilots);
                     if(entry==null)continue;
                     entry.Channel=channel;
-                    if(!local && (keywords.Length==0 || entry.Kind=="安全" || ChannelIntel.MatchAny(entry.Text,keywords))){
+                    if(!local && (keywords.Length==0 || entry.Kind=="安全" || entry.SpecialWatch || ChannelIntel.MatchAny(entry.Text,keywords))){
                         ChannelIntel.Context(entry,s.Entries);
                         ChannelIntel.ReconcileWithHistory(entry,s.Entries);
                     }

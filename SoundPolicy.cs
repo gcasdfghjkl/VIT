@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 namespace LocalWatch
 {
-    enum Cue { Initial, Details, Suspected, Confirmed, Clear, KillBurst, MassEntry }
+    enum Cue { Initial, Details, Suspected, Confirmed, Clear, KillBurst, MassEntry, Horkkisen }
 
     // One observation per system, even if several screens or channels see it.
     sealed class SoundSite
@@ -144,7 +144,23 @@ namespace LocalWatch
     partial class Dashboard
     {
         readonly SoundPolicy soundPolicy=new SoundPolicy();
-        internal int ClearCuesPlayed,BurstCuesPlayed,SpikeCuesPlayed;
+        internal int ClearCuesPlayed,BurstCuesPlayed,SpikeCuesPlayed,HorkCuesPlayed;
+        internal bool NotifyHorkkisen(string title,string detail,long? nowMs=null)
+        {
+            long now=nowMs??watch.ElapsedMilliseconds;
+            if(!soundPolicy.CanPlayCue(Cue.Horkkisen,now))return false;
+            if(!muted && interactive && !exiting && !editing){
+                if(!Play(3,Cue.Horkkisen))return false;
+            }else if(muted)return false;
+            soundPolicy.RecordCue(Cue.Horkkisen,3,now);
+            HorkCuesPlayed++;
+            var site=new SoundSite("Horkkisen",-1);
+            RecordSound(3,-1,false,title,site);
+            if(History.Count>0)History[0].Note="霍尔吉森特别报告 · "+detail;
+            Feedback("霍尔吉森 · "+title);
+            Log("[霍尔吉森特别报告] "+detail,true);
+            return true;
+        }
         internal bool IsExcludedSystem(string systemName)
         {
             if(String.IsNullOrWhiteSpace(systemName) || config.ExcludedSystems==null || config.ExcludedSystems.Count==0)return false;

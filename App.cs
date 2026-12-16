@@ -22,9 +22,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.4.2.1")]
-[assembly: AssemblyFileVersion("2.4.2.1")]
-[assembly: AssemblyInformationalVersion("2.4.2-beta.1")]
+[assembly: AssemblyVersion("2.4.3.1")]
+[assembly: AssemblyFileVersion("2.4.3.1")]
+[assembly: AssemblyInformationalVersion("2.4.3-beta.1")]
 
 namespace LocalWatch
 {
@@ -251,7 +251,17 @@ namespace LocalWatch
             config=initial;this.interactive=interactive;
             DisplayTime.Local=config.LocalTime;
             Main.Icon=Brand.Mark;Main.Get<Image>("Logo").Source=Brand.Mark;
+            Main.Get<Image>("TitleLogo").Source=Brand.Mark;
             Main.Get<Image>("Wordmark").Source=Brand.Wordmark;
+            Main.Get<Button>("WinMin").Click+=delegate{Main.WindowState=WindowState.Minimized;};
+            Main.Get<Button>("WinMax").Click+=delegate{Main.WindowState=Main.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;};
+            Main.Get<Button>("WinClose").Click+=delegate{Main.Close();};
+            Main.StateChanged+=delegate{
+                var maxBtn=Main.Get<Button>("WinMax");
+                bool maxed=Main.WindowState==WindowState.Maximized;
+                maxBtn.Content=maxed?"\uE923":"\uE922";
+                maxBtn.ToolTip=maxed?"向下还原":"最大化";
+            };
             Main.Get<Button>("TimeMode").Click+=delegate{ToggleTime();};
             Main.Width=Math.Min(1618,SystemParameters.WorkArea.Width-8);
             Main.Height=Math.Min(960,SystemParameters.WorkArea.Height-8);
@@ -296,6 +306,7 @@ namespace LocalWatch
             Main.Get<Button>("TestClear").Click+=delegate{Play(1,Cue.Clear);};
             Main.Get<Button>("TestBurst").Click+=delegate{Play(2,Cue.KillBurst);};
             Main.Get<Button>("TestSpike").Click+=delegate{Play(3,Cue.MassEntry);};
+            Main.Get<Button>("TestHork").Click+=delegate{Play(3,Cue.Horkkisen);};
             Main.Get<Button>("TestWhite").Click+=delegate{Play(1);};
             Main.Get<Button>("ThemeButton").Click+=delegate{OpenThemeMenu();};
             SetupSpikeSettings();

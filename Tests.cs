@@ -59,6 +59,17 @@ namespace LocalWatch
             var logOnly=new Signal{Text="T-ZWA1* Vex Marlow nv",Time=frame.At,Channel="wc.Vale",Pilot="Scout"};
             ChannelIntel.Analyze(atlas,logOnly,false,null,new string[0],null,null,true);
             Check(logOnly.Kind=="危险" && logOnly.At==atlas.Find("T-ZWA1") && logOnly.Targets.Length==0,"enhanced mode disables plain-log pilot ID extraction");
+            // 2.4.3: Explicit white-text exclusion in both mixed and pure-white OCR rows.
+            var mixedWhite=new Signal{Text="T-ZWA1* Vex Marlow Fake Guy camping",Time=frame.At,Channel="wc.Vale",Pilot="Scout"};
+            var wf=new ScreenFrame();
+            wf.Rows.Add(new[]{gold("T-ZWA1*"),gold("Vex"),gold("Marlow"),new ScreenWord("Fake",LinkInk.Plain,true),new ScreenWord("Guy",LinkInk.Plain),new ScreenWord("camping",LinkInk.Plain)});
+            var mixedRes=wf.Match(atlas,new[]{mixedWhite},new string[0])[mixedWhite];
+            Check(mixedRes.Colored && mixedRes.Targets.SequenceEqual(new[]{"Vex Marlow"}) && mixedRes.PlainWords.Contains("Fake") && mixedRes.PlainWords.Contains("Guy"),"enhanced white words excluded while amber pilot kept");
+            var pureWhite=new Signal{Text="T-ZWA1 Fake Pilot Sabre",Time=frame.At,Channel="wc.Vale",Pilot="Scout"};
+            wf.Rows.Clear();
+            wf.Rows.Add(new[]{new ScreenWord("T-ZWA1",LinkInk.Plain),new ScreenWord("Fake",LinkInk.Plain),new ScreenWord("Pilot",LinkInk.Plain),new ScreenWord("Sabre",LinkInk.Plain)});
+            var pureRes=wf.Match(atlas,new[]{pureWhite},new string[0])[pureWhite];
+            Check(pureRes.Colored && pureRes.At==atlas.Find("T-ZWA1") && pureRes.Hull=="剑齿虎级" && pureRes.Targets.Length==0,"pure white OCR line keeps system and ship but excludes white text as pilot ID");
             Check(frame.Match(atlas,new[]{data,new Signal{Text=data.Text,Pilot="Other"}},new string[0]).Count==0,"color: ambiguous rows ignored");
             Check(frame.Match(atlas,new[]{data},new[]{"forbidden"}).Count==0,"color: keyword filters respected");
             frame.Rows[0][0]=gold("Other");
@@ -928,8 +939,41 @@ namespace LocalWatch
                 Check(Settings.Parse(codec.Serialize(settings)).UmbrellaIslands,"persist umbrella Scheme B choice");
                 nav("UmbrellaIslands");
                 Check(chart.Projecting && !chart.UmbrellaIslands && !settings.UmbrellaIslands && atlas.Stars.Values.Count(chart.InProjection)==199,"toggle back to concentric umbrella rings");
+                // 2.4.3: North (Branch+Tenal+Venal) and West (Fade+Deklein+Pure Blind) cluster star-chart tabs + zKB fast/slow rules.
+                Check(board.Main.WindowStyle==WindowStyle.None && board.Main.Get<Button>("WinMin")!=null && board.Main.Get<Button>("WinMax")!=null && board.Main.Get<Button>("WinClose")!=null,"frameless window with top-right min/max/close controls");
+                Check(tactical.IsFastKbGroup(0) && !tactical.IsFastKbGroup(1) && !tactical.IsFastKbGroup(2),"zKB default: core fast, both outer tabs slow");
+                nav("MapNorth");Render(board.Main,"cluster-north");
+                var northProjected=atlas.Stars.Values.Where(chart.InProjection).ToArray();
+                Check(chart.InClusterView && chart.RegionCluster==1 && northProjected.Length==257 &&
+                    northProjected.All(a=>new[]{"血脉","特纳","维纳尔"}.Contains(a.Region)),"MapNorth renders Branch+Tenal+Venal 257-system DOTLAN islands");
+                Check(tactical.IsFastKbGroup(0) && tactical.IsFastKbGroup(1) && !tactical.IsFastKbGroup(2),"zKB North selected: core & North fast, West slow");
+                nav("MapWest");Render(board.Main,"cluster-west");
+                var westProjected=atlas.Stars.Values.Where(chart.InProjection).ToArray();
+                Check(chart.InClusterView && chart.RegionCluster==2 && westProjected.Length==180 &&
+                    westProjected.All(a=>new[]{"斐德","德克廉","黑渊"}.Contains(a.Region)),"MapWest renders Fade+Deklein+Pure Blind 180-system DOTLAN islands");
+                Check(tactical.IsFastKbGroup(0) && !tactical.IsFastKbGroup(1) && tactical.IsFastKbGroup(2),"zKB West selected: core & West fast, North slow");
+                board.Main.Get<Button>("KbTabCore").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                nav("Projection");
                 nav("Projection");
                 Check(!chart.Projecting&&chart.Dotlan&&chart.Rally==nfm && chart.Reach.Count==shortRange,"toggle back to previous regional layout");
+                // 2.4.3: Set-location defaults to last focused star and ESI login tracking is temporarily disabled.
+                Check(EsiLocation.EsiTrackingDisabled,"ESI login tracking temporarily disabled");
+                tactical.Select(tama,false);
+                Check(board.DefaultLocationSystem(new Place())=="Tama","set-location defaults to last focused star");
+                var locWin=UI.Read<Window>("Location.xaml");
+                Check(!locWin.Get<Button>("Connect").IsEnabled && !locWin.Get<TextBox>("Client").IsEnabled,"Location dialog disables ESI controls");
+                // 2.4.3: Horkkisen (霍尔吉森) special activity tracking (departing, headcount increase, zKB, local spike).
+                var horkNow=DateTime.UtcNow;
+                var horkBase=new Signal{Time=horkNow.AddSeconds(-40),Channel="wc.Vale",Pilot="ScoutA",Text="霍尔吉森 12人 blops forming"};
+                ChannelIntel.Analyze(atlas,horkBase,false,null,new[]{"unrelated"});
+                Check(horkBase.SpecialWatch && horkBase.Kind=="危险" && horkBase.At!=null && horkBase.At.Id==ChannelIntel.HorkkisenId && horkBase.SpecialTag.Contains("集结"),"Horkkisen forming bypasses keyword filter and flags special watch");
+                var horkMore=new Signal{Time=horkNow.AddSeconds(-15),Channel="wc.Vale",Pilot="ScoutB",Text="霍尔吉森 19人"};
+                ChannelIntel.Analyze(atlas,horkMore,false,null,new[]{"unrelated"});
+                ChannelIntel.ReconcileWithHistory(horkMore,new[]{horkBase}.ToList());
+                Check(horkMore.SpecialWatch && horkMore.SpecialTag.Contains("加人") && horkMore.SpecialTag.Contains("+7"),"Horkkisen headcount delta flags +7 increase");
+                var horkOut=new Signal{Time=horkNow.AddSeconds(-5),Channel="wc.Vale",Pilot="ScoutC",Text="Horkkisen blops fleet undocking moving to 4-HWWF"};
+                ChannelIntel.Analyze(atlas,horkOut,false,null,new[]{"unrelated"});
+                Check(horkOut.SpecialWatch && horkOut.At.Id==ChannelIntel.HorkkisenId && horkOut.SpecialTag.Contains("出发"),"Horkkisen departure with destination still tracked as Horkkisen departing");
                 tactical.Select(atlas.Stars.Values.First(a=>a.Region=="波赫文" && a.Plotted),true);
                 Check(!chart.Dotlan && chart.Regional,"missing layout uses 2D fallback");
                 tactical.Select(nfm,true);
@@ -1013,6 +1057,22 @@ namespace LocalWatch
                 Check(board.AddExcludedSystem("吉他")=="" && board.IsExcludedSystem("Jita"),"Chinese system name resolves into excluded list");
                 Check(board.CheckGroupSpikes("Jita",5,70000)==0 && board.CheckGroupSpikes("Jita",25,71000)==0,"newly excluded Jita suppresses <=20 jump");
                 Check(board.CheckGroupSpikes("Jita",26,72000)==21 && board.SpikeCuesPlayed==spikesBefore+3,"newly excluded Jita fires >20 jump");
+                // 2.4.3: Horkkisen special audio, banner, zKB and local headcount spike tests (monotonic timestamps > 80000).
+                int horkBefore=board.HorkCuesPlayed;
+                tactical.ShowLog(new[]{horkOut}.ToList(),"HorkTest");
+                tactical.UpdateOverlay(horkNow,82000);
+                Render(board.Main,"hork-banner");
+                Check(board.HorkCuesPlayed==horkBefore+1 && board.Main.Get<Border>("HorkBanner").Visibility==Visibility.Visible && board.Main.Get<TextBlock>("HorkText").Text.Contains("出发"),"Horkkisen channel report displays banner and plays dedicated cue");
+                board.Main.Get<Button>("HorkDismiss").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(board.Main.Get<Border>("HorkBanner").Visibility==Visibility.Collapsed,"dismissing Horkkisen banner hides it");
+                tactical.Add(new Battle{Id=99881,SystemId=ChannelIntel.HorkkisenId,ShipId=585,Time=DateTime.UtcNow,Attackers=8,Npc=false});
+                Check(board.Main.Get<Border>("HorkBanner").Visibility==Visibility.Visible,"Horkkisen zKB kill surfaces special report banner");
+                board.Main.Get<Button>("HorkDismiss").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                board.Spikes.Clear();
+                board.CheckGroupSpikes("Horkkisen",10,92000);
+                Check(board.CheckGroupSpikes("Horkkisen",15,96000)==5 && board.Main.Get<Border>("HorkBanner").Visibility==Visibility.Visible,"Horkkisen local population increase triggers special report");
+                board.Main.Get<Button>("HorkDismiss").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                tactical.ShowLog(new Signal[0].ToList(),"Test");
                 // Verify excluded system suppresses scanned whites in Poll() while keeping red/orange.
                 using(var proto=Sample(1)){
                     var exBoard=new Dashboard(new Settings(),false);
@@ -1035,9 +1095,9 @@ namespace LocalWatch
                 var layoutRoot=(FrameworkElement)board.Main.Content;
                 var highDpi=new System.Windows.Size(2560,1440);
                 layoutRoot.Measure(highDpi);layoutRoot.Arrange(new Rect(highDpi));layoutRoot.UpdateLayout();
-                Check(workspace.ActualWidth==2560 && chart.ActualWidth>2000 && feed.ActualHeight>350,"4K at 150 percent Windows scale");
+                Check(workspace.ActualWidth==2558 && chart.ActualWidth>2000 && feed.ActualHeight>350,"4K at 150 percent Windows scale");
                 var wide=new System.Windows.Size(3840,2160);layoutRoot.Measure(wide);layoutRoot.Arrange(new Rect(wide));layoutRoot.UpdateLayout();
-                Check(workspace.ActualWidth==3840 && workspace.ActualHeight==2160 && chart.ActualWidth>3100 && feed.ActualHeight>600,"4K expands map and feed instead of magnifying");
+                Check(workspace.ActualWidth==3838 && workspace.ActualHeight==2126 && chart.ActualWidth>3100 && feed.ActualHeight>600,"4K expands map and feed instead of magnifying");
                 tactical.ShowLog(new System.Collections.Generic.List<Signal>(),"Test");Render(board.Main,"links-cleared");
                 Check(chart.PilotLinks.Count==0 && chart.MarkButtons.Count==0,"expired link bounds removed");
                 tactical.Select(jita,true);

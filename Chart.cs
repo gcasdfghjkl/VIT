@@ -133,7 +133,7 @@ namespace LocalWatch
         double lastWidth,lastHeight;
         public void FitRegion(Star s)
         {
-            StopZoom();ClearHover();Projecting=false;
+            StopZoom();ClearHover();Projecting=false;RegionCluster=0;
             cluster=nodes.Where(n=>n.Region==s.Region).ToArray();
             if(cluster.Length==0){All();return;}
             if(Dotlan && cluster.Count(a=>a.HasDot)<cluster.Length*.65)Dotlan=false;
@@ -197,12 +197,12 @@ namespace LocalWatch
             foreach(var n in cluster??InBox(x+(at.X-ActualWidth/2)/zoom,y+(at.Y-ActualHeight/2)/zoom,13/zoom,13/zoom)){double d=(P(n)-at).LengthSquared;if(d<best){result=n;best=d;}}
             return result;
         }
-        public void All(){CacheOverview();StopZoom();ClearHover();Projecting=false;cluster=null;x=-3;y=3;zoom=Math.Max(2,Math.Min(ActualWidth/122,ActualHeight/142));InvalidateVisual();}
+        public void All(){CacheOverview();StopZoom();ClearHover();Projecting=false;RegionCluster=0;cluster=null;x=-3;y=3;zoom=Math.Max(2,Math.Min(ActualWidth/122,ActualHeight/142));InvalidateVisual();}
         public void FocusStar(Star s)
         {
             StopZoom();ClearHover();Selected=s;
             if(s!=null && s.Plotted){
-                Projecting=false;cluster=null;x=s.X;y=s.Y;
+                Projecting=false;RegionCluster=0;cluster=null;x=s.X;y=s.Y;
                 var spans=s.Gates.Where(id=>map.Stars.ContainsKey(id) && map.Stars[id].Plotted)
                   .Select(id=>Math.Max(Math.Abs(map.Stars[id].X-x)*.68,Math.Abs(map.Stars[id].Y-y))).OrderBy(v=>v).ToList();
                 zoom=spans.Count==0?56:Math.Max(22,Math.Min(260,152/Math.Max(0.25,spans[spans.Count/2])));
@@ -244,8 +244,8 @@ namespace LocalWatch
                 if(danger && (home || hot))Warning(d,a,p);
                 if(home||active)d.DrawEllipse(null,new Pen(Ink(home?"#63F7C8":"#FFFFFF"),2.2),p,home?12:14,home?12:14);
                 bool within=Reach.Contains(a.Id),origin=a==Rally;
-                string node=Projecting?(origin?"#F0FEFF":within?ReachColor(a):"#647892"):a.Tint;
-                double dotSize=home?6.4:Projecting&&!origin&&!hot?(within?4.6:3.5):5.25;
+                string node=Projecting && RegionCluster==0?(origin?"#F0FEFF":within?ReachColor(a):"#647892"):a.Tint;
+                double dotSize=home?6.4:Projecting&&RegionCluster==0&&!origin&&!hot?(within?4.6:3.5):4.6;
                 if(Projecting&&!home&&!danger&&!hot)d.DrawEllipse(Ink("#08121E"),null,p,dotSize+1.45,dotSize+1.45);
                 d.DrawEllipse(Ink(home?"#76FFCF":recent?"#FF6D5D":hot?"#713A40":node),
                     home||recent||Projecting?null:rim,p,dotSize,dotSize);

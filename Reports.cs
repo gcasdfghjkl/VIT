@@ -193,12 +193,24 @@ namespace LocalWatch
         }
         internal int CheckGroupSpikes(string key,int population,long? nowMs=null)
         {
-            if(!config.SpikeAlert)return 0;
+            var star=Tactical==null?null:Tactical.Map.Find(key);
+            bool isHork=star!=null && star.Id==ChannelIntel.HorkkisenId;
+            if(!config.SpikeAlert && !isHork)return 0;
             bool excluded=IsExcludedSystem(key);
-            int limit=excluded?config.ExcludedSpikeThreshold:config.SpikeThreshold;
+            int limit=isHork?3:(excluded?config.ExcludedSpikeThreshold:config.SpikeThreshold);
             long now=nowMs??watch.ElapsedMilliseconds;
             int delta=Spikes.Check(key,population,now,limit);
-            if(delta>0)NotifyMassEntry(key,delta,population,excluded,now);
+            if(delta>0){
+                if(isHork){
+                    string title="霍尔吉森 · 隐投队伍加人 (+"+delta+" → "+population+" 人)";
+                    string detail=title+" · 本地人数突增，请关注隐投集结/出发动向";
+                    var banner=Main.Get<Border>("HorkBanner");
+                    banner.Tag="local/"+now;
+                    Main.Get<TextBlock>("HorkText").Text=detail;
+                    banner.Visibility=Visibility.Visible;
+                    NotifyHorkkisen(title,detail,now);
+                }else NotifyMassEntry(key,delta,population,excluded,now);
+            }
             return delta;
         }
         internal void RefreshReport()
@@ -285,6 +297,13 @@ namespace LocalWatch
             }
         }
 
+        internal string DefaultLocationSystem(Place draft)
+        {
+            var focused=Tactical==null?null:(Tactical.LastFocusedStar??Tactical.Chart.Selected??Tactical.Chart.Home);
+            if(focused!=null && !String.IsNullOrWhiteSpace(focused.Name))return focused.Name;
+            return draft==null?"":(draft.Manual??"");
+        }
+
         async void ConfigurePlace(RegionView area)
         {
             if(editing)return;
@@ -305,20 +324,30 @@ namespace LocalWatch
                 var save=d.Get<Button>("Save");
                 var connect=d.Get<Button>("Connect");
                 client.Text=draft.HasEsi()?draft.Client:config.ClientId;
-                manual.Text=draft.Manual;
+                string defaultSystem=DefaultLocationSystem(draft);
+                manual.Text=defaultSystem;
                 d.Get<TextBox>("Callback").Text=EsiLocation.Callback;
                 var location=new Locator();
-                string error=area.Locator.Esi.Error+" "+area.Locator.ScreenError;
+                bool esiDisabled=EsiLocation.EsiTrackingDisabled;
+                if(esiDisabled){
+                    client.IsEnabled=false;connect.IsEnabled=false;connect.Content="暂已停用";
+                    d.Get<Button>("Portal").IsEnabled=false;
+                }
+                string error=area.Locator.ScreenError;
+                if(!esiDisabled)error=(area.Locator.Esi.Error+" "+error).Trim();
                 if(error.Trim()!="")note.Text="上次定位提示  "+error.Trim();
+                else if(defaultSystem!="" && !String.Equals(defaultSystem,draft.Manual,StringComparison.OrdinalIgnoreCase))
+                    note.Text=(String.IsNullOrWhiteSpace(draft.Manual)?"":"原设定 "+draft.Manual+" · ")+"已默认选用上一个焦点星系："+defaultSystem;
                 Action update=()=>{
-                    d.Get<TextBlock>("Pilot").Text=draft.HasEsi()?"已绑定 "+draft.Pilot:"尚未授权，可直接框选或手填";
+                    d.Get<TextBlock>("Pilot").Text=esiDisabled?(draft.HasEsi()?"ESI 登录追踪已停用（旧绑定："+draft.Pilot+"）":"ESI 登录追踪功能暂已停用，请使用读屏或手填星系"):
+                        (draft.HasEsi()?"已绑定 "+draft.Pilot:"尚未授权，可直接框选或手填");
                     d.Get<Button>("Forget").IsEnabled=draft.HasEsi();
                     d.Get<TextBlock>("Box").Text=draft.Box==null?"尚未框选":draft.Box.Width+" × "+draft.Box.Height+" px";
                     d.Get<Button>("ClearBox").IsEnabled=draft.Box!=null;
-                    manual.IsEnabled=!draft.HasEsi() && draft.Box==null;
+                    manual.IsEnabled=(esiDisabled || !draft.HasEsi()) && draft.Box==null;
                 };
                 update();
-                d.Get<Button>("Portal").Click+=delegate{Browse("https://developers.eveonline.com/applications");};
+                d.Get<Button>("Portal").Click+=delegate{if(!esiDisabled)Browse("https://developers.eveonline.com/applications");};
                 d.Get<Button>("Forget").Click+=delegate{draft.Forget();location=new Locator();update();};
                 d.Get<Button>("ClearBox").Click+=delegate{draft.Box=null;update();};
                 d.Get<Button>("Select").Click+=async delegate{
@@ -344,6 +373,7 @@ namespace LocalWatch
                     finally{d.Opacity=1;d.IsHitTestVisible=true;save.IsEnabled=true;d.Activate();}
                 };
                 connect.Click+=async delegate{
+                    if(esiDisabled){note.Text="ESI 登录追踪功能当前已停用。";return;}
                     save.IsEnabled=connect.IsEnabled=d.Get<Button>("Select").IsEnabled=client.IsEnabled=false;
                     d.Get<Button>("Forget").IsEnabled=false;
                     note.Text="请在浏览器登录 EVE 并授权位置权限。";
@@ -361,8 +391,11 @@ namespace LocalWatch
                     }
                 };
                 save.Click+=delegate{
-                    draft.Manual=Place.Clean(manual.Text);
-                    if(manual.IsEnabled && manual.Text.Trim()!="" && draft.Manual==""){note.Text="请输入英文星系名，例如 Jita 或 1DQ1-A";return;}
+                    string raw=manual.Text.Trim();
+                    var resolved=raw!="" && Tactical!=null?Tactical.Map.Find(raw):null;
+                    draft.Manual=resolved!=null?resolved.Name:Place.Clean(raw);
+                    if(manual.IsEnabled && raw!="" && draft.Manual==""){note.Text="请输入已知的中英文星系名，例如 Jita 或 4-HWWF";return;}
+                    if(esiDisabled && draft.HasEsi())draft.Forget();
                     d.DialogResult=true;
                 };
                 if(d.ShowDialog()==true)

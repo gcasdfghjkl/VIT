@@ -196,7 +196,7 @@ namespace LocalWatch
                 taken.Add(new Rect(anchor.X-30,anchor.Y-19,60,49));
             }
             if(Projecting){
-                foreach(var star in new[]{Rally}.Concat(Risk.Select(id=>map.Stars[id])).Where(OnMap).Distinct()){
+                foreach(var star in (Rally==null?new Star[0]:new[]{Rally}).Concat(Risk.Select(id=>map.Stars[id])).Where(OnMap).Distinct()){
                     var a=P(star);taken.Add(new Rect(a.X-22,a.Y-12,44,38));
                 }
             }
@@ -213,12 +213,12 @@ namespace LocalWatch
                 if(left<=0)continue;
                 var p=P(item.At);
                 var track=tracks.FirstOrDefault(t=>t.Stops.Last().At==item.At && item.Targets.Contains(t.Target,StringComparer.OrdinalIgnoreCase));
-                bool crowd=!loss&&!clear&&!missing&&item.Crowd,valuable=!loss&&!clear&&!missing&&item.HighValue;
-                bool lowPri=!loss&&!clear&&!missing&&!focus&&!crowd&&!valuable&&Intel.LowPriority.Contains(item.At.Id);
-                string accent=crowd?"#FFE2E7":valuable?"#FFDE62":focus?"#FFB4EC":loss?"#FFB8A0":clear?"#6AE6C5":missing?"#EAB308":lowPri?"#A1A1AA":track!=null?"#FFD16F":"#FF9486";
-                string border=crowd?"#E33652":valuable?"#E9B532":focus?"#E475CA":loss?"#C06651":clear?"#3CA58F":missing?"#854D0E":lowPri?"#52525B":track!=null?"#CD9341":"#CF6859";
+                bool crowd=!loss&&!clear&&!missing&&item.Crowd,valuable=!loss&&!clear&&!missing&&item.HighValue,special=!loss&&!clear&&!missing&&item.SpecialWatch;
+                bool lowPri=!loss&&!clear&&!missing&&!focus&&!crowd&&!valuable&&!special&&Intel.LowPriority.Contains(item.At.Id);
+                string accent=special?"#F5D0FE":crowd?"#FFE2E7":valuable?"#FFDE62":focus?"#FFB4EC":loss?"#FFB8A0":clear?"#6AE6C5":missing?"#EAB308":lowPri?"#A1A1AA":track!=null?"#FFD16F":"#FF9486";
+                string border=special?"#C026D3":crowd?"#E33652":valuable?"#E9B532":focus?"#E475CA":loss?"#C06651":clear?"#3CA58F":missing?"#854D0E":lowPri?"#52525B":track!=null?"#CD9341":"#CF6859";
                 string jumpTag=item.Jumps>=0?" · "+item.JumpBadge:"";
-                string statusTitle=crowd?"大量敌对 "+item.Quantity:focus?watch.Level:valuable?"高价值舰型":loss?"zKB 损失":clear?"星系安全":missing?"去向不明":
+                string statusTitle=special?(String.IsNullOrEmpty(item.SpecialTag)?"霍尔吉森特别活动":item.SpecialTag):crowd?"大量敌对 "+item.Quantity:focus?watch.Level:valuable?"高价值舰型":loss?"zKB 损失":clear?"星系安全":missing?"去向不明":
                     lowPri?(item.IsShuttle?"穿梭机 · 低优":"无威胁 · 低优"):track!=null?"连续报点":"危险报告";
                 string title=item.Place+jumpTag+"    "+statusTitle;
                 string hull=item.Hull;

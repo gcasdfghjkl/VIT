@@ -399,7 +399,7 @@ namespace LocalWatch
             string pct=((int)Math.Round(effective*100)).ToString()+"%";
             Text(d,pct,"Consolas",12.5,"#7DD3FC",556,367,FontWeights.Bold);
             d.DrawLine(new Pen(Ink("#272D3B"),1),new Point(598,367),new Point(598,383));
-            Tracked(d,"2.4.2-BETA.1",610,368,108,10.5,"#94A3B8");
+            Tracked(d,"2.4.3-BETA.1",610,368,108,10.5,"#94A3B8");
 
             d.Pop();
 
