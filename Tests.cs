@@ -520,7 +520,7 @@ namespace LocalWatch
                 warning.Close();
             }
             var guide=board.CreateWelcomeDialog();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.7.0-beta.1" && Updater.CurrentVersion=="2.7.0-beta.1","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.7.0-beta.2" && Updater.CurrentVersion=="2.7.0-beta.2","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -774,14 +774,16 @@ namespace LocalWatch
             queue.Add(local,0);
             for(int i=0;i<12;i++)queue.Add(new EdgeItem(0,Cue.Initial,1,"远距 "+i,"Test"),0);
             Check(queue.Items.Count==5 && queue.Folded==8 && queue.Items[0]==local && queue.Items[1].Title=="远距 8" && queue.Items.Last().Title=="远距 11","edge overflow keeps critical and newest ordinary");
-            Check(local.Flash && local.Until==6000 && queue.Items.Last().Until==3000 && !queue.Expire(3199) && queue.Expire(3200) && queue.Items.Single()==local,"slide-out after 3s, longer local");
-            Check(queue.Expire(6200) && queue.Folded==0 && queue.Items.Count==0,"idle stack resets");
+            Check(local.Flash && local.Until==8000 && queue.Items.Last().Until==5000 && !queue.Expire(5199) && queue.Expire(5200) && queue.Items.Single()==local,"slide-out after 5s, longer local");
+            Check(queue.Expire(8200) && queue.Folded==0 && queue.Items.Count==0,"idle stack resets");
+            var trial=new EdgeItem(500,Cue.BigLoss,1,"test","test");
+            Check(new EdgeItem(500,Cue.MassEntry,3,"test","test").Until==8500 && trial.Until==12500 && trial.Link==null,"mass entry and loss preview lifetime");
             var panel=new StackPanel{Background=UI.Ink("#0B1421"),Margin=new Thickness(10)};
             var entries=new[]{new EdgeItem(0,Cue.Initial,1,"7-K5EL   /   6 跳","发现目标  ·  护卫舰 × 1"),
                 new EdgeItem(0,Cue.Details,2,"NFM-0V   /   3 跳","补充舰型  ·  巡洋舰 × 2"),
                 new EdgeItem(0,Cue.Confirmed,3,"H-5GUI   /   1 跳","CYNO  ·  历史活动标签"),
                 new EdgeItem(0,Cue.BigLoss,1,"夜神级  /  13.70 B ISK","吉他  ·  12 名攻击者",123456789),local};
-            Check(entries[3].Link=="https://zkillboard.com/kill/123456789/" && entries[3].Until==10000 && local.Link==null && EdgeWindow.Card(local).CornerRadius.TopLeft<=1,"angular loss cards show only numeric kill links for ten seconds");
+            Check(entries[3].Link=="https://zkillboard.com/kill/123456789/" && entries[3].Until==12000 && local.Link==null && EdgeWindow.Card(local).CornerRadius.TopLeft<=1,"angular loss cards show only numeric kill links for twelve seconds");
             foreach(var item in entries){var card=EdgeWindow.Card(item);card.Margin=new Thickness(0,3,0,3);panel.Children.Add(card);}
             Check(entries.Select(e=>e.Color).Distinct().Count()==5,"edge color differentiation");
             var preview=new Window{Content=panel,Width=330,Height=360};Render(preview,"edge-preview");preview.Close();
@@ -1298,11 +1300,16 @@ namespace LocalWatch
                     Console.WriteLine("Live feed tested: "+kb.Link+" / "+types[kb.ShipId]);
                 }
                 tactical.Window.Width=1618;tactical.Window.Height=960;
+                Func<Tuple<string,string>> distanceHud=()=>board.Main.Get<Border>("Plot").Tag as Tuple<string,string>;
+                Check(distanceHud().Item2=="未定位","unknown origin is not displayed as zero");
                 move.Time=DateTime.UtcNow.AddMinutes(-4);alerts.Time=DateTime.UtcNow.AddMinutes(-2);
                 tactical.ChooseHome(new System.Collections.Generic.List<Signal>{move},false);
                 Check(tactical.Chart.Projecting && tactical.Chart.Home==jita && tactical.Chart.Selected.Name=="4-HWWF","asynchronous position retains default umbrella");
+                var expectedLy=jita.LightYears(tactical.Chart.Selected).ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)+" 光年";
+                tactical.Chart.Pointed(jita);Check(distanceHud().Item2==expectedLy,"pinned distance ignores hover and uses home not rally");tactical.Chart.Pointed(null);
                 board.Main.Get<Button>("Locate").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(!tactical.Chart.Projecting && tactical.Chart.Selected==jita,"return to home from 4-H");
+                Check(distanceHud().Item2=="0.00 光年","selected origin has zero distance");
                 tactical.ShowLog(new System.Collections.Generic.List<Signal>{alerts,move},"模拟频道 布局测试");
                 var shipLabels=new[]{"Rifter","Caracal","Venture","Capsule","Ishtar","Drake","Merlin","Manticore","Condor","Moa","Jackdaw"};
                 int counter=0;
@@ -1503,7 +1510,10 @@ namespace LocalWatch
                 var otherRegion=projected.First(a=>a.Region!=hub.Region&&chart.Reach.Contains(a.Id));
                 chart.Chosen(otherRegion);
                 Check(chart.Projecting && chart.Selected==otherRegion && chart.Rally==hub && chart.Home==oldHome,"click across region retains projection");
+                Check(chart.CancelAt(chart.Project(hub)) && chart.Selected==null && chart.Route.Count==0 && distanceHud()==null && chart.Rally==hub && !board.Main.Get<Button>("CopyRoute").IsEnabled,"right click clears pin without changing projection or rally");
+                chart.Chosen(otherRegion);
                 nav("All");
+                nav("Locate");Check(!chart.Regional && chart.Selected==oldHome && distanceHud().Item2=="0.00 光年","locate keeps universe view");
                 Check(!chart.Projecting && !chart.Regional && chart.Rally==nfm && chart.Reach.Count==shortRange,"restore saved 6 ly after universe");
                 nav("Projection");
                 nav("UmbrellaIslands");Render(board.Main,"umbrella-islands");
@@ -1512,6 +1522,10 @@ namespace LocalWatch
                 Check(chart.InClusterView && chart.RegionCluster==3 && islandProjected.Length==267 && islandProjected.Count(a=>a.IsLowSec)==11 &&
                     atlas.Stars.Values.Where(a=>new[]{"静寂谷","特布特","对舞之域"}.Contains(a.Region)).All(chart.InProjection),"three complete regions plus nearby lowsec");
                 var positions=islandProjected.Select(chart.Project).ToArray();
+                Check(chart.CancelAt(chart.Project(hub)) && distanceHud()==null && chart.InClusterView,"card right-click clears fixed distance in place");
+                chart.Home=hub;nav("Locate");
+                Check(chart.InClusterView && chart.Selected==hub && distanceHud().Item2=="0.00 光年","locate within cluster keeps layout");
+                chart.Home=oldHome;chart.Chosen(hub);
                 Check(positions.Distinct().Count()==267 && positions.All(p=>p.X>0 && p.X<chart.ActualWidth && p.Y>0 && p.Y<chart.ActualHeight),"island nodes are distinct and on canvas");
                 Check(board.Main.Get<Button>("ScreenLogButton").ActualWidth==34 && board.Main.Get<TextBlock>("ScreenStatus").Visibility==Visibility.Collapsed,"rail and opt-in log status");
                 nav("LookupTab");Render(board.Main,"islands-drawer");
@@ -1634,7 +1648,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.7.0-beta.1" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.7.0-beta.2" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");

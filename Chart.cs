@@ -129,6 +129,7 @@ namespace LocalWatch
             MouseWheel+=(s,e)=>{Manual();Scale(Math.Pow(1.22,e.Delta/120.0),e.GetPosition(this));e.Handled=true;};
             MouseLeave+=delegate{ClearHover();if(overPilot!=null){overPilot=null;RefreshHover();}};
             Unloaded+=delegate{StopZoom();};
+            MouseRightButtonUp+=(s,e)=>{if(CancelAt(e.GetPosition(this)))e.Handled=true;};
             MouseLeftButtonDown+=(s,e)=>{StopZoom();down=e.GetPosition(this);pressedClose=CloseAt(down.Value);pressPilot=PilotAt(down.Value);pressTag=TagAt(down.Value);sx=x;sy=y;moved=false;CaptureMouse();};
             MouseMove+=(s,e)=>{
                 var point=e.GetPosition(this);
@@ -174,6 +175,11 @@ namespace LocalWatch
             };
             LostMouseCapture+=delegate{down=null;};
             ApplyTheme(Themes.Current);
+        }
+        internal bool CancelAt(Point at)
+        {
+            if(Selected==null || down.HasValue || CloseAt(at)!=null || PilotAt(at)!=null || TagAt(at)!=null || Closest(at)==null)return false;
+            ClearHover();Chosen(null);return true;
         }
         void RefreshHover()
         {

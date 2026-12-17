@@ -128,7 +128,12 @@ namespace LocalWatch
             Get<Button>("All").Click+=delegate{OpenNearby();};
             Get<Button>("UniverseFit").Click+=delegate{follow=false;Chart.All();MapMode("All");};
             Get<Button>("Locate").Click+=delegate{
-                if(Chart.Home!=null){Select(Chart.Home,true,true);}
+                if(Chart.Home!=null){
+                    var home=Chart.Home;
+                    if(!Chart.Regional && home.Plotted){Chart.FocusStar(home);Select(home,false,true);}
+                    else if(Chart.InProjection(home)){Select(home,true);follow=true;}
+                    else Select(home,true,true);
+                }
                 else Write("Hover","暂无位置，请设置日志目录或开启星系监控");
             };
             Get<Button>("Nearby").Click+=delegate{OpenNearby();};
@@ -255,7 +260,7 @@ namespace LocalWatch
             var at=new[]{Chart.Selected,Chart.Home,Map.Find("4-HWWF")}.FirstOrDefault(s=>s!=null && s.Plotted);
             if(at==null)Chart.All();else Chart.FocusStar(at);
             MapMode("All");
-            if(at!=null && region!=at.Region)Select(at,false);
+            if(at!=null)Select(at,false);
         }
         void ChooseChannel()
         {
@@ -547,7 +552,7 @@ namespace LocalWatch
                 if(follow && focus!=null)Select(focus,true,true);
                 dirty=true;Chart.InvalidateVisual();
             }
-            if(Chart.Selected==null)Write("Selected","新伊甸   /   星门网络");else Describe(Chart.Selected);
+            if(Chart.Selected==null)Write("Selected","未选择星系");else Describe(Chart.Selected);
         }
         internal void Track(RegionView area)
         {
@@ -568,7 +573,14 @@ namespace LocalWatch
         internal void Select(Star s,bool focus,bool auto=false,bool forceRegion=false)
         {
             follow=auto;Chart.Selected=s;
-            if(s!=null)LastFocusedStar=s;
+            Get<Button>("SystemKB").IsEnabled=s!=null;
+            if(s==null){
+                Get<ListBox>("Battles").SelectedIndex=-1;
+                Get<ListBox>("ChannelLog").SelectedIndex=-1;
+                pointer=null;ShowRoute(null);
+                Write("Selected","未选择星系");Write("Hover","单击星系选中，右键星系取消选择");return;
+            }
+            LastFocusedStar=s;
             bool changed=region!=s.Region;
             region=s.Region;
             Get<Button>("Region").Content=region+"     ▾";

@@ -27,7 +27,7 @@ namespace LocalWatch
             Title=title;Detail=(detail??"").Replace('\r',' ').Replace('\n',' ');
             Flash=cue==Cue.Local || cue==Cue.MassEntry;
             if(cue==Cue.BigLoss && killId>0)Link=new Battle{Id=killId}.Link;
-            Until=now+(Flash?6000:cue==Cue.BigLoss?10000:3000);
+            Until=now+(Flash?8000:cue==Cue.BigLoss?12000:5000);
             Urgent=Flash || cue==Cue.Confirmed || cue==Cue.Suspected || cue==Cue.Horkkisen || level==3;
             switch(cue){
                 case Cue.Local:Label="本地进人";Color="#FF637C";break;

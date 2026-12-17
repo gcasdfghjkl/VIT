@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No XAML ID changes or Claude Opus.
 
+## Task Queue (v2.7.0-beta.2)
+- Done: edge272 extended all alert lifetimes; review272 audited map state; docs272 updated release docs. Lead integrated selection, distance HUD and tests. 1001 checks + XAML render.
+
 ## Task Queue (v2.7.0-beta.1)
 - Done: maps270 restored world and ring renderers; events270 separated history from sound playback; docs270 synced docs. audit270 ended with EMPTY_RESPONSE; lead reviewed UI, corrected layout and theme issues, restored proportional label sizing, integrated and verified. All 10 XAML contracts intact, 993 checks + XAML render. Four 1440×870 renders match beta.6 byte for byte (ring, world, nearby, world-events). Clean build matches packaged executable.
 

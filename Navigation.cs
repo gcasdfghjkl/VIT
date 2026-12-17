@@ -187,9 +187,10 @@ namespace LocalWatch
         }
         void RegionMode(bool topology)
         {
-            if(Chart.Selected==null){Write("Hover","请先选择星域");return;}
+            var anchor=Chart.Selected??LastFocusedStar??Chart.Home;
+            if(anchor==null){Write("Hover","请先选择星域");return;}
             follow=false;
-            config.Dotlan=topology;board.Save();FitMap(Chart.Selected);
+            config.Dotlan=topology;board.Save();FitMap(anchor);
         }
         void FitMap(Star s)
         {
@@ -282,8 +283,19 @@ namespace LocalWatch
             b.IsEnabled=n!=null;
             b.Content=n==null?"无可达警报":"警报 "+n.DisplayName+" "+jumps[n.Id]+"跳";
         }
+        Star distanceFrom,distanceTo;
+        void UpdateDistance()
+        {
+            var from=Chart.Home;var to=Chart.Selected;
+            if(distanceFrom==from && distanceTo==to)return;
+            distanceFrom=from;distanceTo=to;
+            Get<Border>("Plot").Tag=to==null?null:from==null?Tuple.Create(to.DisplayName,"未定位"):
+                Tuple.Create(from.DisplayName+"  →  "+to.DisplayName,!from.Plotted || !to.Plotted?"距离未知":
+                    from.LightYears(to).ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)+" 光年");
+        }
         void ShowRoute(Star hover)
         {
+            UpdateDistance();
             var target=hover??Chart.Selected;
             if(hover!=null && Chart.IsUnclickable(hover)){
                 Chart.Route=new List<Star>();
