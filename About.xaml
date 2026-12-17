@@ -14,7 +14,7 @@
     <StackPanel Orientation="Horizontal">
      <TextBlock Text="Vale Intel Tool" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
      <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="7,1" Margin="10,0,0,0" VerticalAlignment="Center">
-      <TextBlock Name="AboutVersion" Text="2.5.3" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
+      <TextBlock Name="AboutVersion" Text="2.6.0-beta.1" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
      </Border>
     </StackPanel>
     <TextBlock Text="EVE Online 本地监控 / 频道情报 / 星图战术预警工具" FontSize="12.5" Foreground="{DynamicResource Dim}" Margin="0,4,0,0"/>
@@ -37,14 +37,14 @@
     <Grid Margin="0,0,0,10">
      <Grid.ColumnDefinitions><ColumnDefinition Width="84"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <TextBlock Text="灵感鸣谢" FontSize="13.5" Foreground="{DynamicResource Dim}" VerticalAlignment="Center"/>
-     <TextBlock Grid.Column="1" Name="AboutInspiration" Text="SMT (Slazanger's Eve Map Tool)" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="SMT (Slazanger's Eve Map Tool) · 静态星图布局数据基于 SMT（MIT 许可）"/>
+     <TextBlock Grid.Column="1" Name="AboutInspiration" Text="SMT (Slazanger's Eve Map Tool)" FontSize="13" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="感谢 SMT 提供灵感。VIT 星图按 CCP 星门与空间坐标独立排版。"/>
      <Button Grid.Column="2" Name="OpenSmt" Content="SMT ↗" Height="24" FontSize="12" Padding="8,0" Margin="8,0,0,0" ToolTip="打开 SMT 项目主页"/>
     </Grid>
     <Border Height="1" Background="{DynamicResource SubtleLine}" Margin="0,0,0,10"/>
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition Width="84"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <TextBlock Text="版本检查" FontSize="13.5" Foreground="{DynamicResource Dim}" VerticalAlignment="Center"/>
-     <TextBlock Grid.Column="1" Name="AboutUpdate" Text="当前版本 2.5.3" FontSize="12.5" Foreground="{DynamicResource SubText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+     <TextBlock Grid.Column="1" Name="AboutUpdate" Text="当前版本 2.6.0-beta.1" FontSize="12.5" Foreground="{DynamicResource SubText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
      <Button Grid.Column="2" Name="OpenReleases" Content="GitHub ↗" Height="24" FontSize="12" Padding="8,0" Margin="8,0,0,0"/>
     </Grid>
    </StackPanel>

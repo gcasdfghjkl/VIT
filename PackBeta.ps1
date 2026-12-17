@@ -4,7 +4,7 @@ Set-Location -LiteralPath $PSScriptRoot
 $binary=if ($Staged) {'dist\beta\VIT.exe'} else {'VIT.exe'}
 $version=(Get-Item -LiteralPath $binary).VersionInfo.ProductVersion
 if ($version -notmatch '^\d+\.\d+\.\d+(?:-beta\.\d+)?$') {throw 'Build a valid release version first'}
-$files=@($binary,'JumpBridges.txt','BETA.txt','FEEDBACK.txt','README.md','SMT-LICENSE.txt')
+$files=@($binary,'JumpBridges.txt','BETA.txt','FEEDBACK.txt','README.md')
 foreach ($file in @('BETA.txt','README.md','FEEDBACK.txt')) {
     if (!(Get-Content -Raw -LiteralPath $file).Contains($version)) {throw "Wrong version in $file"}
 }

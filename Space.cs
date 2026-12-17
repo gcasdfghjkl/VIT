@@ -30,8 +30,8 @@ namespace LocalWatch
         public int FactionId;
         public double X,Y,Security;
         public double SpaceX,SpaceY,SpaceZ;
-        public double DotX,DotY;
-        public bool HasDot;
+        public double TopologyX,TopologyY;
+        public bool HasTopology;
         public bool IsTriglavian {get{return FactionId==500026 || Region=="波赫文" || Region=="Pochven";}}
         public bool IsHighSec {get{return Security>=0.45 && !IsTriglavian;}}
         public bool IsLowSec {get{return Security>0.0 && Security<0.45 && !IsTriglavian;}}
@@ -69,13 +69,15 @@ namespace LocalWatch
                 }
             }
             ColorSystems();
-            using(var f=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("Dotlan.tsv"))){
+            using(var f=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("Regions.tsv"))){
                 string line;
                 while((line=f.ReadLine())!=null){
                     var p=line.Split('\t');Star s;
-                    if(!Stars.TryGetValue(int.Parse(p[0]),out s))continue;
-                    s.DotX=double.Parse(p[1],CultureInfo.InvariantCulture);
-                    s.DotY=double.Parse(p[2],CultureInfo.InvariantCulture);s.HasDot=true;
+                    if(!Stars.TryGetValue(int.Parse(p[0],CultureInfo.InvariantCulture),out s) || !s.Plotted || s.HasTopology)
+                        throw new InvalidDataException("Invalid or duplicate system in Regions.tsv: "+p[0]);
+                    s.TopologyX=double.Parse(p[1],CultureInfo.InvariantCulture);
+                    s.TopologyY=double.Parse(p[2],CultureInfo.InvariantCulture);
+                    s.HasTopology=Math.Abs(s.TopologyX)<=1 && Math.Abs(s.TopologyY)<=1;
                 }
             }
         }

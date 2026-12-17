@@ -33,7 +33,7 @@ namespace LocalWatch
             get{
                 var attr=Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(AssemblyInformationalVersionAttribute),false)
                     .OfType<AssemblyInformationalVersionAttribute>().FirstOrDefault();
-                return attr!=null && !String.IsNullOrWhiteSpace(attr.InformationalVersion)?attr.InformationalVersion.Trim():"2.5.3";
+                return attr!=null && !String.IsNullOrWhiteSpace(attr.InformationalVersion)?attr.InformationalVersion.Trim():"2.6.0-beta.1";
             }
         }
         static int[] ParseParts(string ver,out bool isBeta,out int betaNum)
@@ -62,6 +62,7 @@ namespace LocalWatch
             if(String.IsNullOrWhiteSpace(json))return null;
             var items=new JavaScriptSerializer().Deserialize<Dictionary<string,object>[]>(json);
             if(items==null)return null;
+            bool betaChannel=versionShape.Match((currentVersion??"").Trim().TrimStart('v','V')).Groups[4].Success;
             ReleaseInfo best=null;
             foreach(var row in items){
                 if(row==null)continue;
@@ -71,6 +72,9 @@ namespace LocalWatch
                 if(!row.TryGetValue("tag_name",out tagObj) || !(tagObj is string))continue;
                 string tag=((string)tagObj).Trim();
                 string ver=tag.TrimStart('v','V');
+                object preview;
+                if(!betaChannel && ((row.TryGetValue("prerelease",out preview) && true.Equals(preview)) ||
+                    versionShape.Match(ver).Groups[4].Success))continue;
                 if(CompareVersions(ver,currentVersion)<=0)continue;
                 if(best==null || CompareVersions(ver,best.Version)>0){
                     string url=row.TryGetValue("html_url",out urlObj) && urlObj is string && !String.IsNullOrWhiteSpace((string)urlObj)?(string)urlObj:ReleasesPage;
@@ -98,7 +102,7 @@ namespace LocalWatch
     static class Brand
     {
         public const string Title="Vale Intel Tool";
-        public const string Agent="ValeIntelTool/2.5.3";
+        public const string Agent="ValeIntelTool/2.6.0-beta.1";
         public static readonly DrawingImage Mark=Load("VIT.xaml"),Wordmark=Load("Wordmark.xaml");
         static DrawingImage Load(string resource)
         {

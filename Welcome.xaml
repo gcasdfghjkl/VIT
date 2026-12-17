@@ -11,7 +11,7 @@
      <StackPanel Orientation="Horizontal">
       <TextBlock Text="Vale Intel Tool (VIT)" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
       <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="7,1" Margin="10,0,0,0" VerticalAlignment="Center">
-       <TextBlock Name="WelcomeVersion" Text="2.5.3" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
+       <TextBlock Name="WelcomeVersion" Text="2.6.0-beta.1" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
       </Border>
      </StackPanel>
      <TextBlock Text="欢迎使用 · 快速上手教程、隐私保护与账号风险须知" FontSize="12.5" Foreground="{DynamicResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
@@ -32,7 +32,7 @@
      </WrapPanel>
      <Border Grid.Row="1" Grid.ColumnSpan="3" Height="1" Background="{DynamicResource SubtleLine}" Margin="0,8,0,0" VerticalAlignment="Top"/>
      <TextBlock Grid.Row="1" Text="鸣谢" FontSize="12.5" Foreground="{DynamicResource Dim}" Margin="0,16,0,0" VerticalAlignment="Center"/>
-     <TextBlock Grid.Row="1" Grid.Column="1" FontSize="12.5" Foreground="{DynamicResource SubText}" TextWrapping="Wrap" Margin="0,16,10,0" VerticalAlignment="Center"><Run Text="灵感来源 "/><Run Text="SMT (Slazanger's Eve Map Tool)" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/><LineBreak/><Run Text="静态星图布局数据基于 SMT（MIT 许可）" FontSize="12" Foreground="{DynamicResource Dim}"/></TextBlock>
+     <TextBlock Grid.Row="1" Grid.Column="1" FontSize="12.5" Foreground="{DynamicResource SubText}" TextWrapping="Wrap" Margin="0,16,10,0" VerticalAlignment="Center"><Run Text="灵感来源 "/><Run Text="SMT (Slazanger's Eve Map Tool)" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/><LineBreak/><Run Text="VIT 根据 CCP 星门与空间坐标独立排版" FontSize="12" Foreground="{DynamicResource Dim}"/></TextBlock>
      <Button Grid.Row="1" Grid.Column="2" Name="WelcomeSmtLink" Content="SMT 项目 ↗" Height="26" FontSize="12.5" Padding="10,0" Margin="0,16,0,0" VerticalAlignment="Center" Foreground="{DynamicResource InkInfo}" ToolTip="打开 SMT (Slazanger's Eve Map Tool) 项目主页"/>
     </Grid>
    </Border>

@@ -11,15 +11,17 @@
 >
 > **请不要分享配置文件。** 即使未授权，配置也可能包含本地路径、标记、星系、框选坐标和订阅地址。本版已停用 ESI 定位；跳桥授权可能保存角色名、角色 ID 和 Client ID，刷新令牌由当前 Windows 用户的 DPAPI 加密后保存。
 
-**[下载 2.5.3 Windows x64](https://github.com/gcasdfghjkl/VIT/releases/download/v2.5.3/VIT-2.5.3-win-x64.zip)**  /  [版本说明与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.5.3)  /  [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
+**[下载 2.5.3 正式版 Windows x64](https://github.com/gcasdfghjkl/VIT/releases/download/v2.5.3/VIT-2.5.3-win-x64.zip)**  /  [正式版说明与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.5.3)  /  [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
 
-![4-H 伞范围与频道情报，界面使用模拟数据](https://raw.githubusercontent.com/gcasdfghjkl/VIT/v2.5.3/docs/umbrella.png)
+**[下载 2.6.0-beta.1 测试版与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.6.0-beta.1)** · 本次测试全新星图排版。只想使用正式版请选上方下载。
 
-**历史版本（从早到晚，按原包时间）**：[LocalWatch 2.3.0-beta.1](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.1) → [LocalWatch 2.3.0-beta.2](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.2) → [LocalWatch 2.3.0-beta.3](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.3) → [LocalWatch 2.3.0-beta.4](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.4) → [VIT 2.3.0-beta.5](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.5) → [VIT 1.0.0-beta.1](https://github.com/gcasdfghjkl/VIT/releases/tag/v1.0.0-beta.1) → [VIT 2.4.1-beta.3](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.4.1-beta.3) → [VIT 2.4.1-beta.4](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.4.1-beta.4)。迁移前曾重置版本号，1.0.0-beta.1 晚于 2.3.0-beta.5。前五版仅有原始发行包与校验值，没有对应源码快照。
+![4-HWWF 星门分岛：静寂谷主区与三个周边分区](docs/islands.png)
+
+**测试版实图**：[静寂谷星门拓扑](docs/vale.png) · [4-H 距离环](docs/umbrella.png) · [血脉 / 特纳 / 维纳尔](docs/north.png) · [斐德 / 德克廉 / 黑渊](docs/west.png)
 
 ## 快速开始
 
-1. 下载上方 ZIP 并完整解压，在同一目录保留 `VIT.exe` 和 `JumpBridges.txt`。当前版本为 `2.5.3`，程序未签名。首次运行或从旧版升级后，请先阅读引导并确认风险；直接关闭会退出，不启动监控。之后可从 **关于** 重看。
+1. 下载 ZIP 并完整解压，在同一目录保留 `VIT.exe` 和 `JumpBridges.txt`。程序未签名，请先核对 SHA-256。首次运行时，请阅读引导并确认风险；直接关闭会退出，不启动监控。之后可从 **关于** 重看。
 2. 打开 **预警规则**，检查频道名关键词和日志目录。确认左上角的位置与游戏一致，再查看跳数。
 3. 打开 **选区管理**，先用模拟名单校准，再框选游戏里的本地频道成员列表。
 4. 附带 14 条双向跳桥。确认角色可用后勾选 **使用跳桥**，同时更新寻路和声音预警距离。
@@ -48,12 +50,13 @@
 ### 找到我的位置
 
 - **位置 ▾** 可选择监控区域或日志里的角色。初次加载时优先使用已取得的自动定位结果，其次是最新日志和手填星系。绑定了多个游戏角色时请核对角色名。位置取自日志时显示角色上次进入该星系距今多久。角色离线后仍可能有历史记录。
-- **我的位置** 将地图对准当前来源。点击星系、战报或日志查看别处，再按此按钮返回。**周边** 聚焦所选星系，**2D 星域** 恢复所选星域，**全宇宙** 查看星门网络。鼠标拖动平移，滚轮以指针位置为中心缩放。搜索支持中英文星系名和英文前缀。
+- **我的位置** 将地图对准当前来源。点击星系、战报或日志查看别处，再按此按钮返回。**周边** 聚焦所选星系，**星域图** 回到所选星域，**全宇宙** 查看星门网络。鼠标拖动平移，滚轮以指针位置为中心缩放。搜索支持中英文星系名和英文前缀。
 - 青绿色圆环代表我的位置，白圈代表选中星系。粉红色数字标出已定位且名单稳定的本地非友善人数。红圈表示已收到的近 30 分钟击毁，实心红点对应最新收到的三条有效战报。星域图上的黄色菱形代表近期有危险报告，后续安全消息可清除。
-- **DOTLAN** 使用 [SMT 仓库收录的 DOTLAN 布局](https://github.com/Slazanger/SMT/tree/master/EVEData/data/SourceMaps/dotlan) 提取的 5,174 个坐标。星门连接仍来自 CCP。没有相应布局的星域自动使用 2D。坐标来源与 [SMT 许可](SMT-LICENSE.txt) 一并保留。
+- **星域图** 默认显示 **2D 布局**（CCP 官方 2D 坐标），可在下方工具栏切换到 **星门拓扑**。星门拓扑以 CCP 坐标为初始位置，按 CCP SDE 的星门连接关系离线生成——仓库内 `PackLayouts.py` 读取 `Universe.tsv` 输出 `Regions.tsv`——覆盖全部 70 个有 2D 坐标的星域、5,485 个星系。没有 2D 坐标的星系保留在列表，不会虚构位置。旧版本中选择过 DOTLAN 布局的配置，升级后对应星门拓扑。
 - 选中星系后点 **设为集结点**，再选 **泰坦 6 ly** 或 **黑隐 8 ly**。白色角框标出集结点，范围内的星系带有亮色光环和同色名字底板。蓝色代表 6 光年，紫色代表 8 光年。勾选框显示集结点及范围内星系数，可切换图层。当前选择保存在本机。
 - 启动时默认打开 **4-H 伞范围**。后台定位更新不会自动切走。**重点标注** 仅保留路线、位置和情报等关键名字，放大后显示完整标注。取消 **气泡** 只收起专图中的气泡，标记和预警保留。点 **回正** 恢复缩放与中心。中心为 4-HWWF，蓝色内圈包括 95 个距离不超过 6 光年的其他星系，紫色外圈有 68 个超过 6 光年且不超过 8 光年的星系。灰色外围是范围外通过普通星门直接相邻的 35 个星系。悬停时直连星门高亮，跳桥使用紫色虚线，路径跟随同一条曲线。点选跨星域目标时，Feed 跟随所选星域。再次点专图按钮回到所选星域，退出专图会恢复个人集结点和半径。
-- 点击 **DOTLAN 分岛**，从默认的 199 个星系切换到 152 个星系的四区视图。它隐藏安等 ≥ 0.45、波赫文及 J7HZ-F 的星系，按静寂谷、特布特及周边、对舞之域、低安及其他周边星系分组。点击 **环形分层** 返回完整范围。程序会记住布局，过滤只影响专图显示，不代表其他星系安全。
+- 点击 **星门分岛**，从 199 个星系的距离环切换到 152 个星系的四区视图。左侧是静寂谷（97），右上是特布特及周边（30），右下分为低安及其他周边星系（13）和对舞之域（12）。此图隐藏安等 ≥ 0.45、波赫文及 J7HZ-F 的星系。点击 **环形分层** 返回距离环。程序会记住布局，过滤只影响专图显示，不代表其他星系安全。
+- **血/特/维** 把维纳尔置于血脉和特纳之间。**斐/德/黑** 左侧上下排列德克廉和斐德，右侧显示黑渊。密集区域会让出空间给星点和预警；放大或悬停可查看星系名。
 - 以上范围根据内置 CCP 空间坐标计算三维直线距离。图上间距不代表光年数，悬停星系可在底栏查看确切距离。实际投送还受安等、诱导、技能等条件影响，需在游戏中核实。专图不会改变声音距离的起点。
 - 点击气泡右上角 **×** 收起本条频道报告、隐投关注或 zKB 损失提示。地图标记、人员关注、轨迹、响铃和原始记录保留。同一星系收到新报告时会再次显示气泡。
 - 压缩包附带的跳桥用 UTF-8 文本文件 `JumpBridges.txt` 保存，放在 VIT.exe 同一目录，每行写一对星系，中间用空格分隔。启动自动加载，修改后可点 **跳桥 → 重读清单**。勾选 **使用跳桥** 后纳入寻路。反向重复只算一条，格式错误时保留上次有效结果，清空文件重读可移除个人线路。覆盖升级前请备份修改过的清单。
@@ -64,7 +67,7 @@
 - 零安星系按星域分色，NPC 控制区优先采用势力代表色。频道报告的高价值舰型（黑隐、掠夺舰、航母、无畏、泰坦、跳货、大鲸鱼、战力辅助舰等）标金色，敌对 10 人起优先标深红。zKB 金额不会触发高价值警报。
 - 手动补充时分别输入起点和终点，在终点按回车或点 **添加**，可连续录入。支持中文及英文星系名。空值、未知星系、同一星系和已有反向线路会提示。点 **保存并启用** 后重新计算路径及声音距离。
 - 悬停预览从当前位置出发的最少跳数和路线，单击固定后可复制。紫色虚线是跳桥，金线是所选路径。路线中的 ! 表示当前频道警报，× 表示本星域近 30 分钟已收到的击毁数量。长路线可悬停底栏查看全文。点右上角最近的警报可跳转到该星系。路线按跳数计算，不保证安全。
-- 内置 [CCP 官方星图数据](https://developers.eveonline.com/docs/guides/map-data/) 20261211T110725Z，包含 8,490 个星系，5,485 个有二维坐标。没有二维坐标的星系保留在列表，地图不会为其虚构位置。
+- 内置 [CCP 官方星图数据](https://developers.eveonline.com/docs/guides/map-data/) 20261211T110725Z，包含 8,490 个星系，其中 70 个星域的 5,485 个星系有二维坐标。没有二维坐标的星系保留在列表，地图不会为其虚构位置。
 
 ### zKillboard LIVE
 
@@ -95,7 +98,7 @@
 - 能识别唯一被报告角色时，关注默认持续 600 秒（可选 30–3600 秒）。后续同名报点会更新最后位置，只有再次出现线索才延长关注。点地图右下角 **隐投关注** 查看原因、剩余时间和最后报点，点击列表项可定位。收到所在星系的明确 `clr` 会解除标记。消息按原始 UTC 时间过期，重新读取不会延长倒计时。
 - 系统按报告中提到的角色名关联，发言者不同也可连线。连续两次报告相隔不超过 180 秒，星系间有直连星门时才绘制方向箭头，最多显示 4 站，末段带移动光点。仅有数量或无法拆分的名字不用于推算路线。轨迹是对频道文字的推断，不能证明玩家的实际移动或当前所在地。读屏提示音和英文预警仅由本地可见名单触发。
 - 原始聊天日志仅在本机解析。对于能唯一识别的疑似隐投角色及手动标记且有报点的角色，程序自动提交角色名到 ESI，按角色 ID 查询 zKB。只有身份核对通过且 `activityTags.blops` 大于零才显示 **确认隐投**。依据 [zKB 标签说明](https://zkillboard.com/information/faq/)，这代表过去 90 天驾驶黑隐战列舰参与攻击的记录，不能说明此刻正在开诱导。无标签或查询失败时仍显示疑似。点气泡里带下划线的名字也会查询 ESI 并在浏览器打开对应 zKB 角色页。星图上显示的是发言或系统事件，不能通过聊天日志还原完整成员名单。成员预警继续使用手动选区。
-- 参考项目为 [Slazanger/SMT](https://github.com/Slazanger/SMT)。星图窗口、日志分析和战报读取独立实现。EVE Online 与相关数据归 CCP hf. 所有。
+- 灵感来源为 [Slazanger/SMT](https://github.com/Slazanger/SMT)。星图窗口、日志分析和战报读取独立实现；星图布局数据来自 CCP SDE，由本仓库内的离线脚本生成。EVE Online 与相关数据归 CCP hf. 所有。
 
 ## 先用模拟名单试一次
 
@@ -196,10 +199,12 @@ Jita 5人 Chribba PilotTwo nv
 ## 作者与鸣谢
 
 - **作者**：冬玥喵（EVE 游戏 ID：`black meow cat`）
-- **鸣谢**：灵感来源 **[SMT (Slazanger's Eve Map Tool)](https://github.com/Slazanger/SMT)**（静态星图布局数据源自 SMT，遵循 MIT 许可，详见 [SMT-LICENSE.txt](SMT-LICENSE.txt)）。
+- **鸣谢**：灵感来源 **[SMT (Slazanger's Eve Map Tool)](https://github.com/Slazanger/SMT)**。
 
 ## 从源码构建
 
 打包前请先核对将要公开的 `JumpBridges.txt`。运行 `.\build.ps1 -Test -Staged` 和 `.\PackBeta.ps1 -Staged` 可在 `dist` 下生成发布包及 SHA-256 校验文件。
 
-在项目目录使用 PowerShell 运行 `.\build.ps1`。如正在运行旧版本，请先退出。构建优先使用本机 .NET SDK 自带的 Roslyn C# 编译器，未检测到 .NET SDK 时回退到 Windows 自带的 .NET Framework C# 编译器；编译器仅在构建时使用，不进入发布包，也无需 NuGet 包。运行 `.\build.ps1 -Test` 可做含 Windows 英语 OCR 在内的离线测试并在 check 下生成示意图和试听文件。`.\build.ps1 -Test -Online` 会测试示例角色、星系、连续两条公开战报、断点保存和舰船名称。离线测试会使用本机已有的本地频道日志检查格式，只输出计数。联网测试跳过用户日志。运行 PowerShell 7 的 `.\PackMap.ps1 -Download` 可重新获取指定版本的 CCP 数据并生成内嵌的 Universe.tsv。运行 `.\PackShips.ps1 -Download` 可重新生成 Ships.tsv。已有 SMT 源码 zip 时，可运行 `.\PackDotlan.ps1 -Archive <路径>` 重建 Dotlan.tsv。
+在项目目录使用 PowerShell 运行 `.\build.ps1`。如正在运行旧版本，请先退出。构建优先使用本机 .NET SDK 自带的 Roslyn C# 编译器，未检测到 .NET SDK 时回退到 Windows 自带的 .NET Framework C# 编译器；编译器仅在构建时使用，不进入发布包，也无需 NuGet 包。运行 `.\build.ps1 -Test` 可做含 Windows 英语 OCR 在内的离线测试并在 check 下生成示意图和试听文件。`.\build.ps1 -Test -Online` 会测试示例角色、星系、连续两条公开战报、断点保存和舰船名称。离线测试会使用本机已有的本地频道日志检查格式，只输出计数。联网测试跳过用户日志。运行 PowerShell 7 的 `.\PackMap.ps1 -Download` 可重新获取指定版本的 CCP 数据并生成内嵌的 Universe.tsv。运行 `.\PackShips.ps1 -Download` 可重新生成 Ships.tsv。
+
+星图布局由仓库内的离线脚本生成：运行 `python PackLayouts.py` 读取 `Universe.tsv`，生成 `Regions.tsv`（星域图「星门拓扑」）与 `TacticalMaps.tsv`（4-HWWF 距离环、星门分岛，以及血脉/特纳/维纳尔和斐德/德克廉/黑渊联合图）。需要重排布局时使用 Python 3.10+ 和 NumPy；普通构建和运行程序都不需要 Python。

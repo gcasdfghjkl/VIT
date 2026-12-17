@@ -28,18 +28,19 @@ namespace LocalWatch
         internal Dictionary<int,Point> ActiveSlots {get{return RegionCluster==1?northSlots:RegionCluster==2?westSlots:(UmbrellaIslands?islandSlots:atlasSlots);}}
         internal bool InProjection(Star s){return Projecting && ActiveSlots.ContainsKey(s.Id);}
 
-        static readonly Rect IslandTribute=new Rect(-.985,-.91,.485,1.14);
-        static readonly Rect IslandLowSec=new Rect(-.985,.31,.485,.65);
-        static readonly Rect IslandVale=new Rect(-.46,-.91,1.07,1.87);
-        static readonly Rect IslandGeminate=new Rect(.65,-.91,.335,1.87);
+        // Card areas reflect system counts; each grid reserves a title strip.
+        static readonly Rect IslandVale=new Rect(-1,-.97,1.25,1.97);
+        static readonly Rect IslandTribute=new Rect(.28,-.97,.72,1.01);
+        static readonly Rect IslandLowSec=new Rect(.28,.08,.35,.92);
+        static readonly Rect IslandGeminate=new Rect(.65,.08,.35,.92);
 
-        static readonly Rect NorthBranch=new Rect(-.985,-.91,.69,1.87);
-        static readonly Rect NorthTenal=new Rect(-.265,-.91,.53,1.87);
-        static readonly Rect NorthVenal=new Rect(.295,-.91,.69,1.87);
+        static readonly Rect NorthBranch=new Rect(-1,-.97,.71,1.97);
+        static readonly Rect NorthVenal=new Rect(-.27,-.97,.72,1.97);
+        static readonly Rect NorthTenal=new Rect(.47,-.97,.53,1.97);
 
-        static readonly Rect WestDeklein=new Rect(-.985,-.91,.68,1.24);
-        static readonly Rect WestFade=new Rect(-.985,.36,.68,.60);
-        static readonly Rect WestPureBlind=new Rect(-.275,-.91,1.26,1.87);
+        static readonly Rect WestDeklein=new Rect(-1,-.97,1.02,1.31);
+        static readonly Rect WestFade=new Rect(-1,.38,1.02,.62);
+        static readonly Rect WestPureBlind=new Rect(.05,-.97,.95,1.97);
 
         static int IslandGroup(Star s)
         {
@@ -70,9 +71,10 @@ namespace LocalWatch
             }
         }
 
-        internal void FitProjection(Star center,bool useSaved=true)
+        internal void FitProjection(Star center)
         {
-            Projecting=true;RegionCluster=0;Dotlan=false;
+            Projecting=true;RegionCluster=0;Topology=false;
+            if(center!=Rally){atlasSlots.Clear();islandSlots.Clear();}
             SetReach(center,8);
             var ids=new HashSet<int>(Reach){center.Id};
             // Keep Pochven/Triglavian stars within 8 ly in the ring projection so they render with Triglavian markers (hoverable, non-clickable, unjumpable).
@@ -81,7 +83,7 @@ namespace LocalWatch
             ids.UnionWith(adjacent);
             var fullCluster=nodes.Where(s=>ids.Contains(s.Id)).ToArray();
             cluster=fullCluster;
-            if(atlasSlots.Count==0 && (!useSaved || !LoadGatesLayout())){
+            if(atlasSlots.Count==0 && !LoadGatesLayout()){
                 atlasSlots[center.Id]=new Point();
                 PlaceBand(fullCluster.Where(s=>inner.Contains(s.Id) || (s.IsTriglavian && center.LightYears(s)<=6)),0,InnerRadius);
                 PlaceBand(fullCluster.Where(s=>(Reach.Contains(s.Id)&&!inner.Contains(s.Id)) || (s.IsTriglavian && center.LightYears(s)>6 && center.LightYears(s)<=8)),InnerRadius,OuterRadius);
@@ -103,20 +105,20 @@ namespace LocalWatch
 
         internal void FitCluster(int clusterIndex)
         {
-            Projecting=true;RegionCluster=clusterIndex;Dotlan=false;
+            Projecting=true;RegionCluster=clusterIndex;Topology=false;
             Rally=null;Reach.Clear();inner.Clear();
             string[] names=clusterIndex==1?new[]{"血脉","特纳","维纳尔"}:new[]{"斐德","德克廉","黑渊"};
             var members=nodes.Where(s=>names.Contains(s.Region)).ToArray();
             var target=clusterIndex==1?northSlots:westSlots;
             if(target.Count==0){
                 if(clusterIndex==1){
-                    PlaceIsland(members.Where(s=>s.Region=="血脉"),NorthBranch,true,target,.070,.064);
-                    PlaceIsland(members.Where(s=>s.Region=="特纳"),NorthTenal,true,target,.070,.064);
-                    PlaceIsland(members.Where(s=>s.Region=="维纳尔"),NorthVenal,true,target,.070,.064);
+                    PlaceIsland(members,"血脉",NorthBranch,target);
+                    PlaceIsland(members,"特纳",NorthTenal,target);
+                    PlaceIsland(members,"维纳尔",NorthVenal,target);
                 }else{
-                    PlaceIsland(members.Where(s=>s.Region=="德克廉"),WestDeklein,true,target,.074,.068);
-                    PlaceIsland(members.Where(s=>s.Region=="斐德"),WestFade,true,target,.074,.068);
-                    PlaceIsland(members.Where(s=>s.Region=="黑渊"),WestPureBlind,true,target,.078,.072);
+                    PlaceIsland(members,"德克廉",WestDeklein,target);
+                    PlaceIsland(members,"斐德",WestFade,target);
+                    PlaceIsland(members,"黑渊",WestPureBlind,target);
                 }
             }
             cluster=members.Where(s=>target.ContainsKey(s.Id)).ToArray();
@@ -127,81 +129,56 @@ namespace LocalWatch
         {
             islandSlots.Clear();
             var tactical=fullCluster.Where(s=>IsUmbrellaTactical(s,center)).ToArray();
-            PlaceIsland(tactical.Where(s=>IslandGroup(s)==0),IslandVale,true);
-            PlaceIsland(tactical.Where(s=>IslandGroup(s)==1),IslandTribute,true);
-            PlaceIsland(tactical.Where(s=>IslandGroup(s)==2),IslandGeminate,true);
-            PlaceIsland(tactical.Where(s=>IslandGroup(s)==3),IslandLowSec,false);
+            PlaceIsland(tactical.Where(s=>IslandGroup(s)==0),"vale",IslandVale,islandSlots);
+            PlaceIsland(tactical.Where(s=>IslandGroup(s)==1),"tribute",IslandTribute,islandSlots);
+            PlaceIsland(tactical.Where(s=>IslandGroup(s)==2),"geminate",IslandGeminate,islandSlots);
+            PlaceIsland(tactical.Where(s=>IslandGroup(s)==3),"fringe",IslandLowSec,islandSlots);
         }
 
-        void PlaceIsland(IEnumerable<Star> source,Rect box,bool useDotlan,Dictionary<int,Point> target=null,double dxMin=.092,double dyMin=.082)
+        // Panel-local coordinates, produced offline by PackLayouts.py. A system
+        // may have different neighbours and seats in multiple diagrams.
+        static readonly Lazy<Dictionary<string,Dictionary<int,Point>>> panels=
+            new Lazy<Dictionary<string,Dictionary<int,Point>>>(ReadPanels);
+        static Dictionary<string,Dictionary<int,Point>> ReadPanels()
         {
-            if(target==null)target=islandSlots;
-            var group=source.OrderBy(s=>s.Id).ToArray();
-            if(group.Length==0)return;
-            var pts=new Point[group.Length];
-            for(int i=0;i<group.Length;i++){
-                var n=group[i];
-                double rx=useDotlan && n.HasDot?n.DotX:n.X;
-                double ry=useDotlan && n.HasDot?n.DotY:n.Y;
-                pts[i]=new Point(rx,ry);
-            }
-            double minX=pts.Min(p=>p.X),maxX=pts.Max(p=>p.X);
-            double minY=pts.Min(p=>p.Y),maxY=pts.Max(p=>p.Y);
-            double spanX=Math.Max(1e-4,maxX-minX),spanY=Math.Max(1e-4,maxY-minY);
-            double padX=Math.Min(.055,box.Width*.12),padTop=Math.Max(.11,.085),padBottom=.06;
-            if(box.Height<.85)padTop=Math.Max(padTop,.135);
-            double w=Math.Max(.05,box.Width-padX*2),h=Math.Max(.05,box.Height-padTop-padBottom);
-            for(int i=0;i<group.Length;i++){
-                pts[i]=new Point(box.Left+padX+(pts[i].X-minX)/spanX*w,box.Top+padTop+(pts[i].Y-minY)/spanY*h);
-            }
-            for(int pass=0;pass<90;pass++){
-                bool movedAny=false;
-                for(int i=0;i<pts.Length;i++){
-                    for(int j=0;j<i;j++){
-                        double vx=pts[i].X-pts[j].X,vy=pts[i].Y-pts[j].Y;
-                        double ax=Math.Abs(vx)/dxMin,ay=Math.Abs(vy)/dyMin;
-                        if(ax>=1 || ay>=1)continue;
-                        if(ax>ay){
-                            double push=(vx<0?-1:1)*(1-ax)*dxMin*.5;
-                            pts[i].X+=push;pts[j].X-=push;
-                        }else{
-                            double push=(vy<0?-1:1)*(1-ay)*dyMin*.5;
-                            pts[i].Y+=push;pts[j].Y-=push;
-                        }
-                        movedAny=true;
-                    }
+            var result=new Dictionary<string,Dictionary<int,Point>>();
+            using(var input=System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("TacticalMaps.tsv"))
+            using(var reader=new System.IO.StreamReader(input)){
+                string line;
+                while((line=reader.ReadLine())!=null){
+                    var f=line.Split('\t');
+                    Dictionary<int,Point> points;
+                    if(!result.TryGetValue(f[0],out points))result[f[0]]=points=new Dictionary<int,Point>();
+                    points.Add(int.Parse(f[1]),new Point(double.Parse(f[2],CultureInfo.InvariantCulture),
+                        double.Parse(f[3],CultureInfo.InvariantCulture)));
                 }
-                // A later pair can move either point. Clamp after all pair updates.
-                for(int i=0;i<pts.Length;i++){
-                    pts[i].X=Math.Max(box.Left+padX*.75,Math.Min(box.Right-padX*.75,pts[i].X));
-                    pts[i].Y=Math.Max(box.Top+padTop*.88,Math.Min(box.Bottom-padBottom*.75,pts[i].Y));
-                }
-                if(!movedAny)break;
             }
-            for(int i=0;i<group.Length;i++)target[group[i].Id]=pts[i];
+            return result;
         }
 
-        // Precomputed by check/PlanProjection.cs. Reject stale coordinates after SDE changes.
+        void PlaceIsland(IEnumerable<Star> members,string key,Rect box,Dictionary<int,Point> target)
+        {
+            var points=panels.Value[key];
+            double horizontal=Math.Min(.065,box.Width*.18),header=.135,footer=.09;
+            foreach(var star in members){
+                if(RegionCluster>0 && star.Region!=key)continue;
+                var p=points[star.Id];
+                target.Add(star.Id,new Point(box.Left+horizontal+(1+p.X)*.5*(box.Width-2*horizontal),
+                    box.Top+header+(1+p.Y)*.5*(box.Height-header-footer)));
+            }
+        }
+
+        // Reject out-of-date ring membership rather than misrepresent jump range.
         bool LoadGatesLayout()
         {
-            var points=new Dictionary<int,Point>();
-            using(var input=System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("Projection.tsv")){
-                if(input==null)return false;
-                using(var reader=new System.IO.StreamReader(input)){
-                    string line;
-                    while((line=reader.ReadLine())!=null){
-                        var f=line.Split('\t');
-                        points[int.Parse(f[0])]=new Point(double.Parse(f[1],CultureInfo.InvariantCulture),
-                            double.Parse(f[2],CultureInfo.InvariantCulture));
-                    }
-                }
-            }
+            var points=panels.Value["ring"];
             if(points.Count!=cluster.Length)return false;
             foreach(var star in cluster){
                 Point p;
                 if(!points.TryGetValue(star.Id,out p))return false;
                 double r=Math.Sqrt(p.X*p.X+p.Y*p.Y);
-                if(star==Rally?r!=0:(!star.IsTriglavian && ((r<=InnerRadius)!=inner.Contains(star.Id)||(r<=OuterRadius)!=Reach.Contains(star.Id))))return false;
+                double ly=Rally.LightYears(star);
+                if(star==Rally?r!=0:((r<=InnerRadius)!=(ly<=6)||(r<=OuterRadius)!=(ly<=8)))return false;
             }
             foreach(var entry in points)atlasSlots.Add(entry.Key,entry.Value);
             return true;
@@ -282,7 +259,8 @@ namespace LocalWatch
                 }
             }
             bool islandMode=RegionCluster>0 || UmbrellaIslands;
-            var occupied=new List<Rect>();
+            var occupied=NameObstacles();
+            occupied.AddRange(mapCaptions);
             foreach(var entry in cluster.Select(s=>new KeyValuePair<Star,int>(s,LabelRank(s))).OrderByDescending(e=>e.Value)){
                 var a=entry.Key;
                 var p=P(a);
@@ -298,15 +276,9 @@ namespace LocalWatch
                     (!islandMode && a.IsLowSec && Reach.Contains(a.Id))?(light?"#9A3412":"#FCD34D"):
                     inner.Contains(a.Id)?(light?"#0369A1":"#A1DCFB"):Reach.Contains(a.Id)?(light?"#6D28D9":"#D0B9F9"):light?"#334155":RegionCluster>0?"#C8D8EC":"#91A4BC";
                 var title=ChartText(a.DisplayName,a==Rally?14:ActualWidth*zoom>=1420?12.5:rank>=40?12:11,color);
-                double left=Math.Max(1,Math.Min(ActualWidth-title.Width-7,p.X-title.Width/2-3));
-                var box=new Rect(left,p.Y+(rank>=55||hot||trig?12:7),title.Width+6,title.Height);
-                if(box.Bottom>ActualHeight)box.Y=p.Y-12-title.Height;
-                if(occupied.Any(q=>q.IntersectsWith(box))){
-                    if(rank<40 && !islandMode && !trig)continue;
-                    box.Y=p.Y-13-title.Height;
-                    if(box.Y<0 || occupied.Any(q=>q.IntersectsWith(box)))continue;
-                }
-                occupied.Add(box);
+                double gap=a==Rally || a==Selected || a==Home?16:danger||hot||trig?12:7;
+                Rect box;
+                if(!PlaceName(p,title,gap,occupied,out box))continue;
                 if(hovered!=null&&rank<40)d.PushOpacity(.53);
                 string back=trig?(light?"#EEFFE4E6":"#EB240811"):
                     light?(a==Rally?"#E8BAE6FD":a==Home?"#E8A7F3D0":hot?"#E8FECACA":(!islandMode&&a.IsLowSec&&Reach.Contains(a.Id))?"#E4FEF3C7":inner.Contains(a.Id)?"#E0E0F2FE":Reach.Contains(a.Id)?"#E0EDE9FE":"#D9FFFFFF"):
@@ -400,6 +372,7 @@ namespace LocalWatch
             return new Rect(new Point(x1,y1),new Point(x2,y2));
         }
 
+        readonly List<Rect> mapCaptions=new List<Rect>(4);
         void DrawIslandCard(DrawingContext d,Rect norm,string title,string badgeColor)
         {
             var r=MapIslandBox(norm);
@@ -410,12 +383,14 @@ namespace LocalWatch
                 d.DrawRoundedRectangle(Ink(badgeColor),null,new Rect(r.Left+11,r.Top+10,7,7),1.8,1.8);
                 var label=ChartText(title,12,th.Light?th.Text:"#D4D4D8");
                 if(label.Width>r.Width-28)label=ChartText(title.Split(' ')[0],12,th.Light?th.Text:"#D4D4D8");
+                mapCaptions.Add(new Rect(r.Left+9,r.Top+4,label.Width+16,label.Height+2));
                 d.DrawText(label,new Point(r.Left+23,r.Top+5));
             }
         }
 
         void DrawBands(DrawingContext d)
         {
+            mapCaptions.Clear();
             if(RegionCluster==1){
                 DrawIslandCard(d,NorthBranch,"血脉 Branch","#38BDF8");
                 DrawIslandCard(d,NorthTenal,"特纳 Tenal","#C09AFF");
@@ -429,10 +404,10 @@ namespace LocalWatch
                 return;
             }
             if(UmbrellaIslands){
-                DrawIslandCard(d,IslandTribute,"特布特 DOTLAN","#38BDF8");
+                DrawIslandCard(d,IslandTribute,"特布特及周边","#38BDF8");
                 DrawIslandCard(d,IslandLowSec,"低安跳板 周边星系","#F59E0B");
                 DrawIslandCard(d,IslandVale,"静寂谷 核心伞区","#7DD3FC");
-                DrawIslandCard(d,IslandGeminate,"对舞之域 DOTLAN","#C09AFF");
+                DrawIslandCard(d,IslandGeminate,"对舞之域","#C09AFF");
                 return;
             }
             if(Rally==null)return;
@@ -458,6 +433,7 @@ namespace LocalWatch
                 if(py<6 || py>ActualHeight-24 || px<40 || px>ActualWidth-40)return;
                 var ft=ChartText(label,11,fg);
                 var rect=new Rect(px-ft.Width/2-7,py-ft.Height/2-2,ft.Width+14,ft.Height+4);
+                mapCaptions.Add(rect);
                 d.DrawRoundedRectangle(Ink(bg),PenOf(bd,1),rect,8,8);
                 d.DrawText(ft,new Point(rect.X+7,rect.Y+1.5));
             };
@@ -475,6 +451,7 @@ namespace LocalWatch
                 double totalW=texts.Sum(t=>t.Width)+12*(texts.Length-1)+18;
                 double lh=texts[0].Height+8;
                 var pill=new Rect(ActualWidth-totalW-12,ActualHeight-lh-10,totalW,lh);
+                mapCaptions.Add(pill);
                 d.DrawRoundedRectangle(Ink(light?"#E8FFFFFF":"#DC0D1420"),PenOf(Themes.Current.SubtleLine,1),pill,6,6);
                 double cx=pill.X+9;
                 for(int i=0;i<texts.Length;i++){

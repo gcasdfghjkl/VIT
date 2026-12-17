@@ -25,15 +25,18 @@ namespace LocalWatch
             if(counts.Count==Local.Count && counts.All(p=>Local.ContainsKey(p.Key)&&Local[p.Key]==p.Value))return;
             Local=counts;InvalidateVisual();
         }
+        Rect LocalBadge(Point p,double textWidth)
+        {
+            double width=Math.Max(20,textWidth+10);
+            return new Rect(p.X+12+width>ActualWidth?p.X-width-11:p.X+11,p.Y<23?p.Y:p.Y-22,width,19);
+        }
         void LocalCount(DrawingContext d,Star star,Point p)
         {
             int n;if(!Local.TryGetValue(star.Id,out n))return;
             var t=ChartText(n.ToString(),12,"#FFFAFA");
-            double width=Math.Max(20,t.Width+10);
-            double left=p.X+12+width>ActualWidth?p.X-width-11:p.X+11;
-            double top=p.Y<23?p.Y:p.Y-22;
-            d.DrawRoundedRectangle(Ink(n>=10?"#890D27":"#B53D5A"),PenOf(n>=10?"#FF556D":"#FF97A7",n>=10?2:1),new Rect(left,top,width,19),5,5);
-            d.DrawText(t,new Point(left+(width-t.Width)/2,top+(19-t.Height)/2-1));
+            var box=LocalBadge(p,t.Width);
+            d.DrawRoundedRectangle(Ink(n>=10?"#890D27":"#B53D5A"),PenOf(n>=10?"#FF556D":"#FF97A7",n>=10?2:1),box,5,5);
+            d.DrawText(t,new Point(box.X+(box.Width-t.Width)/2,box.Y+(19-t.Height)/2-1));
         }
         public Action<Star> Chosen;
         public Action<string> Hover;
@@ -189,7 +192,7 @@ namespace LocalWatch
             StopZoom();ClearHover();Projecting=false;RegionCluster=0;
             cluster=nodes.Where(n=>n.Region==s.Region).ToArray();
             if(cluster.Length==0){All();return;}
-            if(Dotlan && cluster.Count(a=>a.HasDot)<cluster.Length*.65)Dotlan=false;
+            if(Topology && cluster.Any(a=>!a.HasTopology))Topology=false;
             x=y=0;zoom=1;lastWidth=-1;InvalidateVisual();
         }
         void ArrangeRegion()
@@ -203,23 +206,16 @@ namespace LocalWatch
                 return;
             }
             double w=Math.Max(1,ActualWidth-108),h=Math.Max(1,ActualHeight-89);
+            if(Topology){
+                layout.Clear();
+                foreach(var a in cluster)layout[a.Id]=new Point(a.TopologyX*w/2,a.TopologyY*h/2-5);
+                return;
+            }
             double left=cluster.Min(a=>a.X),top=cluster.Min(a=>a.Y);
             double rangeX=cluster.Max(a=>a.X)-left,rangeY=cluster.Max(a=>a.Y)-top;
             var pts=cluster.Select(a=>new Point(rangeX==0?0:((a.X-left)/rangeX-.5)*w,rangeY==0?0:((a.Y-top)/rangeY-.5)*h-5)).ToArray();
-            if(Dotlan){
-                var anchors=cluster.Where(a=>a.HasDot).ToArray();
-                double minX=anchors.Min(a=>a.DotX),minY=anchors.Min(a=>a.DotY);
-                double spanX=Math.Max(1,anchors.Max(a=>a.DotX)-minX),spanY=Math.Max(1,anchors.Max(a=>a.DotY)-minY);
-                for(int i=0;i<cluster.Length;i++){
-                    var n=cluster[i];
-                    var local=n.HasDot?new[]{n}:anchors.Where(q=>n.Gates.Contains(q.Id)).ToArray();
-                    if(local.Length>0)pts[i]=new Point(((local.Average(q=>q.DotX)-minX)/spanX-.5)*w,
-                        ((local.Average(q=>q.DotY)-minY)/spanY-.5)*h-5);
-                }
-            }
-            // Separate adjacent labels while preserving the shape of the gate network.
+            // Only the CCP 2D view needs point separation.
             double dx=Math.Min(81,Math.Sqrt(w*h/pts.Length)*.96),dy=Math.Max(46,dx*.64);
-            if(Dotlan){dx=Math.Min(dx,65);dy=37;}
             for(int pass=0;pass<55;pass++){
                 bool movedAny=false;
                 for(int i=0;i<pts.Length;i++){
@@ -312,21 +308,66 @@ namespace LocalWatch
                         home||recent||Projecting?null:rim,p,dotSize,dotSize);
                 }
                 if(danger && !home && !hot)Warning(d,a,p);
-                if(Projecting)continue;
-                bool special=home||active||danger||origin||Local.ContainsKey(a.Id)||hovered==a;
-                if(zoom<.74 && !(special||hot))continue;
+            }
+            if(Projecting)DrawProjectionNames(d);else DrawRegionalNames(d,light);
+            foreach(var a in cluster)if(Local.ContainsKey(a.Id))LocalCount(d,a,P(a));
+        }
+        int RegionalPriority(Star a)
+        {
+            if(a==hovered)return 4;
+            if(a==Selected || a==Home)return 3;
+            int count;
+            if(Risk.Contains(a.Id) || (Hits.TryGetValue(a.Id,out count) && count>0))return 2;
+            return a==Rally || Local.ContainsKey(a.Id)?1:0;
+        }
+        List<Rect> NameObstacles()
+        {
+            var taken=new List<Rect>(cluster.Length*2);
+            foreach(var a in cluster){
+                var p=P(a);int local;
+                if(!Inside(p,32))continue;
+                double r=a==Selected || a==Home || a==Rally?14:Risk.Contains(a.Id)||Hits.ContainsKey(a.Id)?11:6;
+                taken.Add(new Rect(p.X-r,p.Y-r,r*2,r*2));
+                if(Local.TryGetValue(a.Id,out local))taken.Add(LocalBadge(p,ChartText(local.ToString(),12,"#FFFAFA").Width));
+            }
+            return taken;
+        }
+        bool PlaceName(Point p,FormattedText title,double gap,List<Rect> taken,out Rect box)
+        {
+            double w=title.Width+6,h=title.Height;
+            for(int side=0;side<4;side++){
+                double left=side<2?p.X-w/2:side==2?p.X+gap:p.X-w-gap;
+                double top=side==0?p.Y+gap:side==1?p.Y-h-gap:p.Y-h/2;
+                box=new Rect(left,top,w,h);
+                if(!Inside(box.TopLeft) || !Inside(box.BottomRight))continue;
+                bool blocked=false;
+                foreach(var other in taken)if(box.IntersectsWith(other)){blocked=true;break;}
+                if(blocked)continue;
+                taken.Add(box);
+                return true;
+            }
+            box=Rect.Empty;return false;
+        }
+        void DrawRegionalNames(DrawingContext d,bool light)
+        {
+            var taken=NameObstacles();
+            foreach(var a in cluster.OrderByDescending(RegionalPriority)){
+                var p=P(a);
+                if(!Inside(p) || (zoom<.74 && RegionalPriority(a)==0))continue;
+                int count;Hits.TryGetValue(a.Id,out count);
+                bool home=a==Home,active=a==Selected,danger=Risk.Contains(a.Id),hot=count>0,origin=a==Rally,within=Reach.Contains(a.Id);
                 string label=light?(home?"#047857":a.IsTriglavian?"#9F1239":hot?"#B91C1C":danger?"#B45309":active||origin?"#0F172A":within?"#0369A1":"#1E293B"):
                     (home?"#68F8CF":a.IsTriglavian?"#FF6B81":hot?"#FF9E91":danger?"#FFD572":active||origin?"#FFFFFF":within?RangeColor:"#C8DBF2");
                 double fontSize=home||active?14:ActualWidth<850?11.5:12.5;
                 var title=ChartText(a.DisplayName,fontSize,label);
-                var at=new Point(p.X-title.Width/2,p.Y+(hot||active||home||danger||origin?13:within?9:7));
+                double gap=active||home||origin?16:hot||danger?13:within?9:7;
+                Rect box;
+                if(!PlaceName(p,title,gap,taken,out box))continue;
                 string labelFill=light?(origin?"#E8BAE6FD":within?"#E0E0F2FE":"#DCFFFFFF"):
                     (origin?"#FA285975":within?(RangeColor==InnerColor?"#F0173956":"#F037275C"):"#DF0D1C30");
-                d.DrawRoundedRectangle(Ink(labelFill),null,new Rect(at.X-3,at.Y+1,title.Width+6,title.Height-1),2,2);
-                d.DrawText(title,at);
+                d.DrawRoundedRectangle(Ink(labelFill),null,box,2,2);
+                d.DrawText(title,new Point(box.X+3,box.Y));
             }
-            if(Projecting)DrawProjectionNames(d);
-            foreach(var a in cluster)if(Local.ContainsKey(a.Id))LocalCount(d,a,P(a));
         }
         protected override void OnRender(DrawingContext d)
         {

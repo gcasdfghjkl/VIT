@@ -185,6 +185,34 @@ namespace LocalWatch
             var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
             using(var output=File.Create("check/"+file+".png"))png.Save(output);
         }
+        // Export previews from a clean, disconnected chart, never from a user's dashboard.
+        static void DiagramChecks(Universe atlas)
+        {
+            var chart=new StarChart(atlas);
+            var hub=atlas.Find("4-HWWF");
+            var size=new System.Windows.Size(1440,870);
+            Action<string> snapshot=name=>{
+                chart.Measure(size);chart.Arrange(new Rect(size));chart.UpdateLayout();
+                var bitmap=new RenderTargetBitmap((int)size.Width,(int)size.Height,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                bitmap.Render(chart);
+                var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
+                using(var output=File.Create("check/map-"+name+".png"))png.Save(output);
+                var visible=atlas.Stars.Values.Where(s=>chart.Projecting?chart.InProjection(s):s.Plotted && s.Region==hub.Region);
+                var pts=visible.Select(chart.Project).ToArray();
+                Check(pts.Length>0 && pts.All(p=>new Rect(size).Contains(p)) &&
+                    pts.SelectMany((p,i)=>pts.Skip(i+1).Select(q=>(q-p).Length)).Min()>24,"diagram node clearance: "+name);
+            };
+            chart.Topology=true;chart.FitRegion(hub);snapshot("vale");
+            chart.FitProjection(hub);snapshot("ring");
+            Check(chart.ActiveSlots[hub.Id]==new System.Windows.Point() && chart.ActiveSlots.All(entry=>{
+                var ly=hub.LightYears(atlas.Stars[entry.Key]);
+                var radius=((System.Windows.Vector)entry.Value).Length;
+                return (ly<=6)==(radius<=.68) && (ly<=8)==(radius<=.90);
+            }),"all ring positions agree with CCP distance, including Triglavian systems");
+            chart.UmbrellaIslands=true;chart.FitProjection(hub);snapshot("islands");
+            chart.FitCluster(1);snapshot("north");
+            chart.FitCluster(2);snapshot("west");
+        }
         static void CollectText(DependencyObject node,System.Text.StringBuilder output)
         {
             var label=node as TextBlock;
@@ -225,7 +253,7 @@ namespace LocalWatch
             Check(!pending.FirstRunSeen && !blocked.Main.IsEnabled && !blocked.Tactical.ServicesRunning && captures==0,"dismissal does not accept or permit background services or capture");
             blocked.Main.Close();
             var guide=board.CreateWelcomeDialog();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.5.3" && Updater.CurrentVersion=="2.5.3","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.0-beta.1" && Updater.CurrentVersion=="2.6.0-beta.1","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -678,7 +706,13 @@ namespace LocalWatch
                     try{BridgeSource.ValidateUrl(url);Check(false,"unsafe subscription accepted");}catch(FormatException){passed++;}
                 }
                 Check(Tactical.Fresh(DateTime.UtcNow.AddMinutes(-1).Ticks,30)&&!Tactical.Fresh(DateTime.UtcNow.AddHours(-25).Ticks,1440),"bridge TTL");
-                Check(nfm.HasDot && h5.HasDot && nfm.DotX!=h5.DotX && atlas.Stars.Values.Count(a=>a.HasDot)>5000,"DOTLAN anchors");
+                var mapResources=typeof(Universe).Assembly.GetManifestResourceNames();
+                Check(mapResources.Contains("Regions.tsv") && mapResources.Contains("TacticalMaps.tsv") && !mapResources.Contains("Dotlan.tsv") && !mapResources.Contains("Projection.tsv"),"only new map resources embedded");
+                DiagramChecks(atlas);
+                var plottedSystems=atlas.Stars.Values.Where(a=>a.Plotted).ToArray();
+                Check(plottedSystems.Length>5000 && plottedSystems.All(a=>a.HasTopology && Math.Abs(a.TopologyX)<=1 && Math.Abs(a.TopologyY)<=1),"every plotted system has normalized topology coordinates");
+                foreach(var groupByRegion in plottedSystems.GroupBy(a=>a.Region))
+                    Check(groupByRegion.Select(a=>new System.Windows.Point(a.TopologyX,a.TopologyY)).Distinct().Count()==groupByRegion.Count(),"distinct regional positions: "+groupByRegion.Key);
                 Check(Math.Abs(nfm.LightYears(h5)-8.61)<.01 && h5.LightYears(nfm)==nfm.LightYears(h5),"SDE 3D light years");
                 Check(distances[atlas.Find("Perimeter").Id]==1 && distances[tama.Id]>1 && distances.Count>5000,"gate graph");
                 VerifyColor(atlas);
@@ -1025,12 +1059,15 @@ namespace LocalWatch
                 Check(tactical.NearestJumps==0,"closest report wins");
                 tactical.ShowLog(new[]{parseReport("Jita* 1 nv",2),parseReport("Jita* clr",1)}.ToList(),"Test");
                 Check(tactical.NearestJumps==-1&&settings.RangeTone(tactical.NearestJumps)==0,"clear mutes channel alarm");
-                // #4: Fit & Dotlan merged into single regional tab with icon toggle.
-                nav("Fit");Check(chart.Regional && !chart.Dotlan,"enter regional 2D via merged tab");
-                nav("Dotlan");Check(chart.Dotlan && chart.Regional,"toggle DOTLAN layout via icon button");
+                // The XAML name and preference retain their legacy keys.
+                nav("Fit");Check(chart.Regional && !chart.Topology && board.Main.Get<TextBlock>("DotlanLabel").Text=="星门拓扑","enter regional 2D via merged tab");
+                nav("Dotlan");Check(chart.Topology && chart.Regional && settings.Dotlan && board.Main.Get<TextBlock>("DotlanLabel").Text=="2D 布局","toggle regional topology via icon button");
                 tactical.Select(nfm,true);nav("SetRally");
                 Check(chart.Rally==nfm && !chart.Reach.Contains(h5.Id) && chart.Reach.Count>10 && chart.Reach.All(id=>atlas.Stars[id].LightYears(nfm)<=6),"3D range overlay");
                 Render(board.Main,"range");
+                Check(plottedSystems.Where(a=>a.Region==nfm.Region).All(a=>
+                    Math.Abs(chart.Project(a).X-(chart.ActualWidth/2+a.TopologyX*(chart.ActualWidth-108)/2))<.001 &&
+                    Math.Abs(chart.Project(a).Y-(chart.ActualHeight/2-5+a.TopologyY*(chart.ActualHeight-89)/2))<.001),"regional topology maps directly to the viewport without relaxation");
                 int shortRange=chart.Reach.Count;
                 nav("BlopsRange");
                 Check(chart.Reach.Count>shortRange&&chart.Reach.SetEquals(atlas.Stars.Values.Where(a=>a.Plotted&&a!=nfm&&!a.IsTriglavian&&a.LightYears(nfm)<=8).Select(a=>a.Id)),"8 ly 3D membership excludes Triglavian");
@@ -1070,7 +1107,7 @@ namespace LocalWatch
                 nav("UmbrellaIslands");Render(board.Main,"umbrella-islands");
                 var islandProjected=atlas.Stars.Values.Where(chart.InProjection).ToArray();
                 Check(chart.Projecting && chart.UmbrellaIslands && settings.UmbrellaIslands && islandProjected.Length==152 &&
-                    islandProjected.All(a=>a.Region!="波赫文" && a.Region!="J7HZ-F" && a.Security<0.45),"Scheme B DOTLAN islands filters high-sec and Pochven clutter");
+                    islandProjected.All(a=>a.Region!="波赫文" && a.Region!="J7HZ-F" && a.Security<0.45),"gate islands filter high-sec and Pochven clutter");
                 var positions=islandProjected.Select(chart.Project).ToArray();
                 Check(positions.Distinct().Count()==152 && positions.All(p=>p.X>0 && p.X<chart.ActualWidth && p.Y>0 && p.Y<chart.ActualHeight),"island nodes are distinct and on canvas");
                 Check(board.Main.Get<Button>("ScreenLogButton").ActualWidth==34 && board.Main.Get<TextBlock>("ScreenStatus").Visibility==Visibility.Collapsed,"rail and opt-in log status");
@@ -1088,17 +1125,19 @@ namespace LocalWatch
                 nav("MapNorth");Render(board.Main,"cluster-north");
                 var northProjected=atlas.Stars.Values.Where(chart.InProjection).ToArray();
                 Check(chart.InClusterView && chart.RegionCluster==1 && northProjected.Length==257 &&
-                    northProjected.All(a=>new[]{"血脉","特纳","维纳尔"}.Contains(a.Region)),"MapNorth renders Branch+Tenal+Venal 257-system DOTLAN islands");
+                    northProjected.All(a=>new[]{"血脉","特纳","维纳尔"}.Contains(a.Region)),"MapNorth renders Branch+Tenal+Venal 257-system gate islands");
+                Check(northProjected.Select(chart.Project).Distinct().Count()==257,"unique northern gate-island positions");
                 Check(tactical.IsFastKbGroup(0) && tactical.IsFastKbGroup(1) && !tactical.IsFastKbGroup(2),"zKB North selected: core & North fast, West slow");
                 nav("MapWest");Render(board.Main,"cluster-west");
                 var westProjected=atlas.Stars.Values.Where(chart.InProjection).ToArray();
                 Check(chart.InClusterView && chart.RegionCluster==2 && westProjected.Length==180 &&
-                    westProjected.All(a=>new[]{"斐德","德克廉","黑渊"}.Contains(a.Region)),"MapWest renders Fade+Deklein+Pure Blind 180-system DOTLAN islands");
+                    westProjected.All(a=>new[]{"斐德","德克廉","黑渊"}.Contains(a.Region)),"MapWest renders Fade+Deklein+Pure Blind 180-system gate islands");
+                Check(westProjected.Select(chart.Project).Distinct().Count()==180,"unique western gate-island positions");
                 Check(tactical.IsFastKbGroup(0) && !tactical.IsFastKbGroup(1) && tactical.IsFastKbGroup(2),"zKB West selected: core & West fast, North slow");
                 board.Main.Get<Button>("KbTabCore").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 nav("Projection");
                 nav("Projection");
-                Check(!chart.Projecting&&chart.Dotlan&&chart.Rally==nfm && chart.Reach.Count==shortRange,"toggle back to previous regional layout");
+                Check(!chart.Projecting&&chart.Topology&&chart.Rally==nfm && chart.Reach.Count==shortRange,"toggle back to previous regional layout");
                 // 2.4.3: Set-location defaults to last focused star and ESI login tracking is temporarily disabled.
                 Check(EsiLocation.EsiTrackingDisabled,"ESI login tracking temporarily disabled");
                 tactical.Select(tama,false);
@@ -1118,9 +1157,9 @@ namespace LocalWatch
                 ChannelIntel.Analyze(atlas,horkOut,false,null,new[]{"unrelated"});
                 Check(horkOut.SpecialWatch && horkOut.At.Id==ChannelIntel.HorkkisenId && horkOut.SpecialTag.Contains("出发"),"Horkkisen departure with destination still tracked as Horkkisen departing");
                 tactical.Select(atlas.Stars.Values.First(a=>a.Region=="波赫文" && a.Plotted),true);
-                Check(!chart.Dotlan && chart.Regional,"missing layout uses 2D fallback");
+                Check(chart.Topology && chart.Regional,"Pochven has a complete regional topology");
                 tactical.Select(nfm,true);
-                nav("Dotlan");Check(!settings.Dotlan && !chart.Dotlan && chart.Regional,"toggle back to 2D via icon button");
+                nav("Dotlan");Check(!settings.Dotlan && !chart.Topology && chart.Regional,"toggle back to 2D via icon button");
                 var showRange=board.Main.Get<CheckBox>("Range");showRange.IsChecked=false;
                 showRange.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
                 Check(chart.Reach.Count==0 && chart.Rally==null,"turn range off");
@@ -1181,7 +1220,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.5.3" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.0-beta.1" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");
@@ -1289,6 +1328,8 @@ namespace LocalWatch
                 Check(Updater.CompareVersions("2.4.5","2.4.4")>0 && Updater.CompareVersions("2.4.4","2.4.4-beta.1")>0 && Updater.CompareVersions("2.4.4","2.4.3-beta.2")>0 && Updater.CompareVersions("2.4.4","2.4.4")==0,"GitHub semantic version comparison");
                 var parsedRel=Updater.ParseLatest("[{\"tag_name\":\"v2.5.0\",\"html_url\":\"https://github.com/gcasdfghjkl/VIT/releases/tag/v2.5.0\",\"draft\":false,\"prerelease\":false}]","2.4.4");
                 Check(parsedRel!=null && parsedRel.IsNewer && parsedRel.Tag=="v2.5.0","GitHub release JSON parser detects newer release");
+                string previews="[{\"tag_name\":\"v2.6.0-beta.2\",\"prerelease\":true},{\"tag_name\":\"v2.5.9-beta.1\"},{\"tag_name\":\"v2.5.4\"}]";
+                Check(Updater.ParseLatest(previews,"2.5.3").Tag=="v2.5.4" && Updater.ParseLatest(previews,"2.6.0-beta.1").Tag=="v2.6.0-beta.2","stable and beta update channels");
                 board.ApplyUpdateInfo(parsedRel);
                 Check(board.Main.Get<Button>("UpdateBadge").Visibility==Visibility.Visible && ((string)board.Main.Get<Button>("UpdateBadge").Content).Contains("v2.5.0"),"top titlebar update badge shown when newer release found");
                 var aboutUp=board.CreateAboutDialog();

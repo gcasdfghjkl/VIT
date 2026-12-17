@@ -142,7 +142,7 @@ namespace LocalWatch
             var target=Chart.Selected!=null && Chart.InProjection(Chart.Selected)?Chart.Selected:
                 Map.Stars.Values.FirstOrDefault(Chart.InProjection);
             if(target!=null)Select(target,false);
-            Write("Hover",clusterIndex==1?"血脉 特纳 维纳尔联合星图（DOTLAN 分岛）":"斐德 德克廉 黑渊联合星图（DOTLAN 分岛）");
+            Write("Hover",clusterIndex==1?"血脉 特纳 维纳尔联合星图（星门分岛）":"斐德 德克廉 黑渊联合星图（星门分岛）");
         }
         void ToggleUmbrellaIslands()
         {
@@ -153,7 +153,7 @@ namespace LocalWatch
                 var target=Chart.Selected!=null && Chart.InProjection(Chart.Selected)?Chart.Selected:center;
                 MapMode("Projection");
                 Select(target,false);
-                Write("Hover",Chart.UmbrellaIslands?"DOTLAN 四星域分岛布局 已剥离纯高安与波赫文噪点":"以 4-HWWF 为中心距离分层 悬停查看三维距离");
+                Write("Hover",Chart.UmbrellaIslands?"星门分岛 已排除高安与波赫文星系":"以 4-HWWF 为中心距离分层 悬停查看三维距离");
             }else UpdateUmbrellaButton();
             board.Save();
         }
@@ -161,21 +161,22 @@ namespace LocalWatch
         {
             var btn=Get<Button>("UmbrellaIslands");
             bool on=Chart.UmbrellaIslands;
-            Get<TextBlock>("UmbrellaLabel").Text=on?"环形分层":"DOTLAN 分岛";
+            Get<TextBlock>("UmbrellaLabel").Text=on?"环形分层":"星门分岛";
             btn.Background=UI.Ink(on?Themes.Current.Active:Themes.Current.Raised);
             btn.BorderBrush=UI.Ink(on?Themes.Current.Accent:Themes.Current.Line);
             btn.Foreground=UI.Ink(on?Themes.Current.AccentSoft:Themes.Current.Text);
         }
-        void UpdateDotlanButton()
+        void UpdateTopologyButton()
         {
             var btn=Get<Button>("Dotlan");
-            bool on=Chart.Regional && Chart.Dotlan;
-            btn.Visibility=Chart.Regional?Visibility.Visible:Visibility.Collapsed;
-            Get<TextBlock>("DotlanLabel").Text=on?"2D 布局":"DOTLAN";
+            bool regional=Chart.Regional && !Chart.Projecting;
+            bool on=regional && Chart.Topology;
+            btn.Visibility=regional?Visibility.Visible:Visibility.Collapsed;
+            Get<TextBlock>("DotlanLabel").Text=on?"2D 布局":"星门拓扑";
             btn.Background=UI.Ink(on?Themes.Current.Active:Themes.Current.Raised);
             btn.BorderBrush=UI.Ink(on?Themes.Current.Accent:Themes.Current.Line);
             btn.Foreground=UI.Ink(on?Themes.Current.AccentSoft:Themes.Current.Text);
-            btn.ToolTip=on?"当前为 DOTLAN 布局，点击切换 2D 星域布局":"当前为 2D 星域布局，点击切换 DOTLAN 布局";
+            btn.ToolTip=on?"当前为星门拓扑，点击切换 CCP 2D 布局":"当前为 CCP 2D 布局，点击切换星门拓扑";
         }
         void PickReach(int radius)
         {
@@ -204,17 +205,16 @@ namespace LocalWatch
             if(on && !config.RangeEnabled)Write("Hover","请先选择集结星系");
             ShowRoute(pointer);Chart.InvalidateVisual();if(persist)board.Save();
         }
-        void RegionMode(bool dot)
+        void RegionMode(bool topology)
         {
             if(Chart.Selected==null){Write("Hover","请先选择星域");return;}
             follow=false;
-            config.Dotlan=dot;board.Save();FitMap(Chart.Selected);
+            config.Dotlan=topology;board.Save();FitMap(Chart.Selected);
         }
         void FitMap(Star s)
         {
-            Chart.Dotlan=config.Dotlan;
+            Chart.Topology=config.Dotlan;
             Chart.FitRegion(s);MapMode(!Chart.Regional?"All":"Fit");
-            UpdateDotlanButton();
         }
         void MapMode(string key)
         {
@@ -239,14 +239,15 @@ namespace LocalWatch
                     UpdateUmbrellaButton();
                 }
                 var legend=Get<TextBlock>("RangeLegend");
-                legend.Text=clusterView?"三星域分岛":Chart.UmbrellaIslands?"DOTLAN 分岛":"分层示意";
+                legend.Text=clusterView || Chart.UmbrellaIslands?"星门分岛":"分层示意";
                 legend.Foreground=UI.Ink(Themes.Current.Sub);legend.ToolTip=tools.ToolTip;
-            }else UpdateDotlanButton();
+            }
+            UpdateTopologyButton();
             if(leaving){
                 SetRange(config.RangeEnabled,false);
                 Write("SystemCount",Map.Stars.Values.Count(n=>n.Region==region && n.Plotted)+" 个星系");
             }
-            string activeKey=key=="Dotlan"?"Fit":key;
+            string activeKey=key;
             currentMode=activeKey;
             foreach(var k in new[]{"All","Nearby","Fit","Projection","MapNorth","MapWest"}){
                 var b=Get<Button>(k);
@@ -260,7 +261,7 @@ namespace LocalWatch
         {
             UpdateKbTabs();
             UpdateUmbrellaButton();
-            UpdateDotlanButton();
+            UpdateTopologyButton();
             foreach(var k in new[]{"All","Nearby","Fit","Projection","MapNorth","MapWest"}){
                 var b=Get<Button>(k);
                 b.Background=UI.Ink(k==currentMode?Themes.Current.Active:"Transparent");
@@ -344,7 +345,7 @@ namespace LocalWatch
 
     partial class StarChart
     {
-        public bool Dotlan;
+        public bool Topology;
         public bool Regional {get{return cluster!=null;}}
         public Star Rally;
         public HashSet<int> Reach=new HashSet<int>();

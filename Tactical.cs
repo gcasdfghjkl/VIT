@@ -151,7 +151,7 @@ namespace LocalWatch
                 else StartFeed();
             };
             Get<Button>("Fit").Click+=delegate{RegionMode(config.Dotlan);};
-            Get<Button>("Dotlan").Click+=delegate{RegionMode(!Chart.Regional?true:!config.Dotlan);};
+            Get<Button>("Dotlan").Click+=delegate{RegionMode(!Chart.Regional || !Chart.Topology);};
             Get<Button>("KbTabCore").Click+=delegate{SelectKbTab(0);};
             Get<Button>("KbTabNorth").Click+=delegate{SelectKbTab(1);};
             Get<Button>("KbTabWest").Click+=delegate{SelectKbTab(2);};
@@ -563,7 +563,9 @@ namespace LocalWatch
             ShowRoute(null);
             Describe(s);
             if(!s.Plotted)Write("Hover","此星系没有公开二维坐标");
-            else Write("Hover",Chart.InClusterView?KbGroupTitles[Chart.RegionCluster]+" 联合星图分岛":Chart.Projecting?"以 4-HWWF 为中心分层 悬停查看三维距离":config.Dotlan && Chart.Regional && !Chart.Dotlan?"此星域缺少 DOTLAN 数据，已使用 2D":"滚轮缩放    拖动平移    点击星系查看");
+            else Write("Hover",Chart.InClusterView?KbGroupTitles[Chart.RegionCluster]+" 联合星图（星门分岛）":
+                Chart.Projecting?(Chart.UmbrellaIslands?"4-HWWF 星门分岛 悬停查看三维距离":"以 4-HWWF 为中心分层 悬停查看三维距离"):
+                config.Dotlan && Chart.Regional && !Chart.Topology?"此星域缺少拓扑数据，已使用 2D":"滚轮缩放    拖动平移    点击星系查看");
             Chart.InvalidateVisual();if(changed)PaintFeed(true);
         }
         int KbGroupOf(Battle b)

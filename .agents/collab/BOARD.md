@@ -3,7 +3,11 @@
 > Updated by DSH Coordinator / `fast-worker`. Shared-file locks (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) must be recorded here before editing.
 
 ## Active Locks
-- All shared-file locks released. Per user instruction, no further Claude Opus subagent dispatch; UI integration stays with lead.
+- All locks released. Per user instruction, no Claude Opus subagent dispatch; UI integration stays with lead.
+
+## Task Queue (v2.6.0-beta.1)
+- Completed: intel-researcher audited static map paths. feature-dev integrated regional topology, navigation and regression checks, then handed Chart.cs back. fast-worker refreshed docs. Lead generated all maps, integrated label placement, beta filtering, UI, previews, tests and packaging. No changes to XAML names or legacy preference keys.
+- Both compilers passed 719 checks + XAML render. Verified 70 regions / 5,485 systems, 788 tactical positions, reproducible layouts, five independent previews, ZIP contents and SHA-256. Publish as prerelease only; retain the current stable Latest.
 
 ## Task Queue (v2.5.3)
 - Lead: ChannelIntel.cs headcount syntax, UI version strings, release. feature-dev: Tests.cs only. fast-worker: README/BETA/FEEDBACK/ReleaseNotes and dist notes. No shared locks or XAML contract changes. Done: 638 checks + XAML render with both compilers, ZIP verified.
