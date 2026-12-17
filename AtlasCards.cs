@@ -73,23 +73,22 @@ namespace LocalWatch
             else if(atlasW==ActualWidth && atlasH==ActualHeight && atlasZoom==zoom && atlasX==x && atlasY==y && atlasTopology==Topology)return;
             atlasW=ActualWidth;atlasH=ActualHeight;atlasZoom=zoom;atlasX=x;atlasY=y;atlasTopology=Topology;
             atlasCards.Clear();
-            bool ring=Projecting && RegionCluster==0;
-            bool grid=Projecting && !ring && (Topology || RegionCluster==3);
-            double w=ring?HalfW*zoom*.060:grid?GridStepX*(RegionCluster==2?.73:.75):
+            bool grid=GridTopology;
+            double w=grid?GridStepX*(RegionCluster==2?.73:.75):
                 Projecting?HalfW*zoom*.059:Math.Max(1,ActualWidth-108)*zoom*.033;
-            double h=ring?HalfH*zoom*.043:grid?GridStepY*(RegionCluster==2?.35:.365):
+            double h=grid?GridStepY*(RegionCluster==2?.35:.365):
                 Projecting?HalfH*zoom*.043:Math.Max(1,ActualHeight-89)*zoom*.024;
             w=Math.Min(100,w);h=Math.Min(40,h);
             var occupied=new List<Rect>();
             if(Projecting)occupied.AddRange(mapCaptions);
             int pointIndex=occupied.Count;
-            if(!grid && !ring)foreach(var a in cluster){
+            if(!grid)foreach(var a in cluster){
                 var p=P(a);occupied.Add(new Rect(p.X-3,p.Y-3,6,6));
             }
             var moved=new List<Star>();
             foreach(var a in cluster){
                 var p=P(a);var box=new Rect(p.X-w/2,p.Y-h/2,w,h);
-                if(!grid && !ring){
+                if(!grid){
                     int own=pointIndex++;
                     if(!Inside(p,Math.Max(w,h)))continue;
                     if(!AtlasFree(box,occupied,own)){moved.Add(a);continue;}
@@ -132,9 +131,7 @@ namespace LocalWatch
             if(AtlasHub(a))return "#FFDE69";
             if(!Projecting)return AtlasConstellationInk(a);
             if(a.IsTriglavian || RegionCluster==3 && a.IsLowSec)return light?"#BE123C":"#FF8E99";
-            if(RegionCluster!=0)return PanelInk(PanelRegion(a));
-            if(!Reach.Contains(a.Id))return light?"#475569":"#A2B5D0";
-            return (light?atlasDeep:atlasBright)[inner.Contains(a.Id)?0:2];
+            return PanelInk(PanelRegion(a));
         }
         bool HasAtlasEvent(Star a)
         {
@@ -206,16 +203,9 @@ namespace LocalWatch
         {
             if(box.Width<=1 || box.Height<=1 || title.Width<=0)return;
             var center=AtlasCenter(box);
-            double sx=Math.Min(1,(box.Width-1)/title.Width);
-            double sy=Math.Min(Math.Min(1,sx*1.32),(box.Height-1)/title.Height);
-            sx=Math.Min(sx,sy);
-            d.PushTransform(new MatrixTransform(sx,0,0,sy,center.X-title.Width*sx/2,center.Y-title.Height*sy/2));
+            double scale=Math.Min(1,Math.Min((box.Width-1)/title.Width,(box.Height-1)/title.Height));
+            d.PushTransform(new MatrixTransform(scale,0,0,scale,center.X-title.Width*scale/2,center.Y-title.Height*scale/2));
             d.DrawText(title,new Point());d.Pop();
-        }
-        void DrawWorldCard(DrawingContext d,Star a,Rect box,bool named,string tint,bool port)
-        {
-            bool light=Themes.Current.Light;
-            DrawAtlasPlate(d,a,box,light,tint,port,false,false,a==Selected || a==hovered,named,true);
         }
         void DrawAtlasCards(DrawingContext d,bool light)
         {
@@ -239,25 +229,24 @@ namespace LocalWatch
             var view=new Rect(RenderSize);
             foreach(var a in cluster){
                 Rect box=AtlasCard(a);if(box.IsEmpty || !view.IntersectsWith(box))continue;
-                DrawAtlasPlate(d,a,box,light,AtlasInk(a,light),atlasPorts.Contains(a.Id),AtlasHub(a),
-                    Projecting && RegionCluster==0 && a.IsLowSec,marked.Contains(a.Id),true,false);
+                DrawAtlasPlate(d,a,box,light,AtlasInk(a,light),atlasPorts.Contains(a.Id),AtlasHub(a),marked.Contains(a.Id));
             }
             if(!Projecting && atlasExits.Count>0)DrawAtlasExits(d,light);
         }
-        void DrawAtlasPlate(DrawingContext d,Star a,Rect box,bool light,string accent,bool port,bool hub,bool low,bool highlight,bool named,bool world)
+        void DrawAtlasPlate(DrawingContext d,Star a,Rect box,bool light,string accent,bool port,bool hub,bool highlight)
         {
             bool selected=a==Selected || a==hovered,home=a==Home;
-            bool solid=hub || home || (port && !world);
+            bool solid=hub || home || port;
             string color=solid?(hub || home || !light?"#030B16":"#FFFFFF"):light?"#050E1C":"#FFFFFF";
             double radius=Math.Min(5,box.Height*.2);
-            if(hub || port || low){
-                string edge=hub?light?"#926000":"#FFDE69":low?light?"#C2410C":"#FFBC77":light?"#334155":"#E5F0FF";
-                d.DrawRoundedRectangle(null,PenOf(edge,low?1.5:1),AtlasRim(box,2),radius+1,radius+1);
+            if(hub || port){
+                string edge=hub?light?"#926000":"#FFDE69":light?"#334155":"#E5F0FF";
+                d.DrawRoundedRectangle(null,PenOf(edge,1),AtlasRim(box,2),radius+1,radius+1);
                 if(hub)d.DrawRoundedRectangle(null,PenOf(edge,1),AtlasRim(box,4),radius+2,radius+2);
             }
             if(home || highlight || selected || FocusLabels && Local.ContainsKey(a.Id)){
                 string edge=selected?light?"#0369A1":"#FFFFFF":light?"#047857":"#6EE7B7";
-                d.DrawRoundedRectangle(null,PenOf(edge,selected?2:1.5),AtlasRim(box,hub?6:port || low?4:2),radius+2,radius+2);
+                d.DrawRoundedRectangle(null,PenOf(edge,selected?2:1.5),AtlasRim(box,hub?6:port?4:2),radius+2,radius+2);
             }
             string fill=home && !hub?"#6EE7B7":accent;
             if(!solid){
@@ -268,23 +257,21 @@ namespace LocalWatch
             var textBox=box;
             var colors=AtlasEvents(a,light);
             if(colors.Length>0){
-                double top=world?box.Top-10:AtlasRailTop(box);
+                double top=AtlasRailTop(box);
                 double inset=Math.Min(box.Height*.32,Math.Max(0,top+8-box.Top));
                 DrawAtlasEvents(d,a,new Rect(box.Left,top,box.Width,box.Top-top+inset),colors,light);
                 textBox.Y+=inset;textBox.Height-=inset;
             }
-            if((named || world && colors.Length>0) && box.Width>5 && box.Height>3){
-                double offset=a.IsTriglavian?Math.Min(12,box.Width*.17):0;
+            if(box.Width>5 && box.Height>3){
+                double offset=a.IsTriglavian?box.Width*.096:0;
                 if(offset>0){
-                    double k=Math.Min(offset*.44,textBox.Height*.26);
+                    double k=Math.Min(offset*.85,textBox.Height*.26);
                     d.PushTransform(new MatrixTransform(k,0,0,k,box.Left+offset/2+1,AtlasCenter(textBox).Y));
-                    d.DrawGeometry(Ink(light && port && !world && !home && !hub?"#FFFFFF":light || solid?"#9F1239":"#FF7087"),null,atlasTriangle);d.Pop();
+                    d.DrawGeometry(Ink(light && port && !home && !hub?"#FFFFFF":light || solid?"#9F1239":"#FF7087"),null,atlasTriangle);d.Pop();
                 }
-                double size=world && named?NameSize(14,zoom/60):Math.Max(7,Math.Min(16,Math.Round(box.Height*.78)));
-                textBox.X+=offset+1;textBox.Width-=offset+2;
-                int kills;
-                string label=world && named && Hits.TryGetValue(a.Id,out kills) && kills>0?a.DisplayName+" ×"+kills:a.DisplayName;
-                AtlasText(d,ChartText(label,size,color),textBox);
+                double size=Math.Max(6,Math.Min(20,Math.Round(box.Width*.26)));
+                textBox.X+=2*offset+1.5;textBox.Width-=2*offset+3;
+                AtlasText(d,ChartText(a.DisplayName,size,color),textBox);
                 if(NameDrawn!=null)NameDrawn(a,box);
             }
         }

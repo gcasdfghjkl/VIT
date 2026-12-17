@@ -330,7 +330,7 @@ namespace LocalWatch
                 var location=new Locator();
                 bool esiDisabled=EsiLocation.EsiTrackingDisabled;
                 if(esiDisabled){
-                    client.IsEnabled=false;connect.IsEnabled=false;connect.Content="暂已停用";
+                    client.IsEnabled=false;connect.IsEnabled=false;connect.Content="已停用";
                     d.Get<Button>("Portal").IsEnabled=false;
                 }
                 string error=area.Locator.ScreenError;
@@ -339,7 +339,7 @@ namespace LocalWatch
                 else if(defaultSystem!="" && !String.Equals(defaultSystem,draft.Manual,StringComparison.OrdinalIgnoreCase))
                     note.Text=(String.IsNullOrWhiteSpace(draft.Manual)?"":"原设定 "+draft.Manual+"  ")+"已默认选用上一个焦点星系："+defaultSystem;
                 Action update=()=>{
-                    d.Get<TextBlock>("Pilot").Text=esiDisabled?(draft.HasEsi()?"ESI 登录追踪已停用（旧绑定："+draft.Pilot+"）":"ESI 登录追踪功能暂已停用，请使用读屏或手填星系"):
+                    d.Get<TextBlock>("Pilot").Text=esiDisabled?(draft.HasEsi()?"旧绑定："+draft.Pilot:"没有已绑定的角色"):
                         (draft.HasEsi()?"已绑定 "+draft.Pilot:"尚未授权，可直接框选或手填");
                     d.Get<Button>("Forget").IsEnabled=draft.HasEsi();
                     d.Get<TextBlock>("Box").Text=draft.Box==null?"尚未框选":draft.Box.Width+" × "+draft.Box.Height+" px";

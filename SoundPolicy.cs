@@ -11,7 +11,7 @@ namespace LocalWatch
     {
         public readonly string Place;
         public int Hops,Count,LocalCount;
-        public Signal Report;
+        public Signal Report,EssAlert;
         public readonly List<string> Evidence=new List<string>();
         public bool LowPriority;
         public bool Local {get{return LocalCount>0;}}
@@ -144,6 +144,8 @@ namespace LocalWatch
                 var site=new SoundSite(Map.Stars[id].Name,hops){LowPriority=frame.LowPriority.Contains(id)};
                 Signal e;
                 if(frame.ActiveReports.TryGetValue(id,out e))site.AddReport(e);
+                // ESS may outlive the ordinary report. Keep it out of audio facts.
+                frame.EssAlerts.TryGetValue(id,out site.EssAlert);
                 foreach(var w in frame.Watches.Where(w=>w.Latest.At.Id==id))site.AddWatch(w);
                 yield return site;
             }
@@ -175,6 +177,9 @@ namespace LocalWatch
                 channelSeen[key]=now.AddMinutes(3);
                 string title=e.At==null?e.Pilot:e.Place+"  /  "+e.Pilot;
                 ShowEdge(cue,cue==Cue.OwnLoss?2:1,title,e.Text);
+                string cause=cue==Cue.Wormhole?"虫洞活动":cue==Cue.OwnLoss?"队友自损":"频道击毁";
+                Tactical.StampJump(e);
+                RecordSound(cue==Cue.OwnLoss?2:1,e.Jumps,false,cause,new SoundSite(e.At==null?e.Channel:e.Place,e.Jumps),e.Channel+"  ·  "+e.Detail);
                 if(!muted && config.ChannelSound)channelPending[cue]=key;
             }
             if(muted || !config.ChannelSound){channelPending.Clear();return;}
@@ -190,27 +195,21 @@ namespace LocalWatch
                 int level=cue==Cue.OwnLoss?2:1;
                 if(interactive && !Play(level,cue))return;
                 soundPolicy.RecordCue(cue,level,ms);
-                string cause=cue==Cue.Wormhole?"虫洞活动":cue==Cue.OwnLoss?"队友自损":"频道击毁";
-                Tactical.StampJump(e);
-                RecordSound(level,e.Jumps,false,cause,new SoundSite(e.At==null?e.Channel:e.Place,e.Jumps));
-                History[0].Note=e.Channel+"  ·  "+e.Detail;
                 break;
             }
         }
         internal int ClearCuesPlayed,BurstCuesPlayed,SpikeCuesPlayed,HorkCuesPlayed;
-        internal bool NotifyHorkkisen(string title,string detail,long? nowMs=null)
+        internal bool NotifyHorkkisen(string title,string detail,long? nowMs=null,bool record=true,string source="本地")
         {
             long now=nowMs??watch.ElapsedMilliseconds;
             ShowEdge(Cue.Horkkisen,3,title,detail,"h/"+detail);
+            if(record)RecordSound(3,source=="本地"?0:-1,source=="本地",title,new SoundSite("霍尔吉森",-1),"霍尔吉森特别报告 "+detail,source);
             if(!soundPolicy.CanPlayCue(Cue.Horkkisen,now))return false;
             if(!muted && interactive && !exiting && !editing){
                 if(!Play(3,Cue.Horkkisen))return false;
             }else if(muted)return false;
             soundPolicy.RecordCue(Cue.Horkkisen,3,now);
             HorkCuesPlayed++;
-            var site=new SoundSite("Horkkisen",-1);
-            RecordSound(3,-1,false,title,site);
-            if(History.Count>0)History[0].Note="霍尔吉森特别报告 "+detail;
             Feedback("霍尔吉森 "+title);
             Log("[霍尔吉森特别报告] "+detail,true);
             return true;
@@ -231,24 +230,25 @@ namespace LocalWatch
         {
             long now=nowMs??watch.ElapsedMilliseconds;
             ShowEdge(Cue.MassEntry,3,systemName+"   +"+delta,"短时间大量进人  ·  当前 "+totalPop+" 人");
+            string notice="人数大量增长，请注意观察。";
+            var site=new SoundSite(systemName,0){LocalCount=totalPop,Count=totalPop};
+            RecordSound(3,0,true,excludedSystem?"人数大量增长":"大量进人 +"+delta,site,
+                systemName+" "+notice+"（短时 +"+delta+" 人，当前 "+totalPop+" 人）");
             if(!soundPolicy.CanPlayCue(Cue.MassEntry,now))return false;
             if(!muted && interactive && !exiting && !editing){
                 if(!Play(3,Cue.MassEntry))return false;
             }else if(muted)return false;
             soundPolicy.RecordCue(Cue.MassEntry,3,now);
             SpikeCuesPlayed++;
-            string notice="人数大量增长，请注意观察。";
-            var site=new SoundSite(systemName,0){LocalCount=totalPop,Count=totalPop};
-            RecordSound(3,0,true,excludedSystem?"人数大量增长":"大量进人 +"+delta,site);
-            if(History.Count>0)History[0].Note=systemName+" "+notice+"（短时 +"+delta+" 人，当前 "+totalPop+" 人）";
             Feedback(notice+" "+systemName+" (+"+delta+")");
             Log((excludedSystem?"[不预警星系] ":"")+systemName+" "+notice+"（短时 +"+delta+" 人，当前 "+totalPop+" 人）",true);
             return true;
         }
-        internal bool NotifyAllClear(string systemName,int hops,long? nowMs=null)
+        internal bool NotifyAllClear(string systemName,int hops,long? nowMs=null,bool record=true)
         {
             long now=nowMs??watch.ElapsedMilliseconds;
             ShowEdge(Cue.Clear,1,systemName+"   /   "+hops+" 跳","星系安全  ·  已连续 3 分钟无新威胁","c/"+systemName);
+            if(record)RecordSound(1,hops,false,"解除警报",new SoundSite(systemName,hops));
             if(!config.ChannelSound)return true;
             if(!soundPolicy.CanPlayCue(Cue.Clear,now))return false;
             if(!muted && interactive && !exiting && !editing){
@@ -256,22 +256,19 @@ namespace LocalWatch
             }else if(muted)return false;
             soundPolicy.RecordCue(Cue.Clear,1,now);
             ClearCuesPlayed++;
-            var site=new SoundSite(systemName,hops);
-            RecordSound(1,hops,false,"解除警报",site);
             return true;
         }
         internal bool NotifyKillBurst(string groupTitle,int count,long? nowMs=null)
         {
             long now=nowMs??watch.ElapsedMilliseconds;
             ShowEdge(Cue.KillBurst,2,groupTitle,"2 分钟内出现 "+count+" 条战报");
+            RecordSound(2,-1,false,"战报激增 "+count+" 条",new SoundSite(groupTitle,-1),groupTitle+"  ·  2 分钟内出现 "+count+" 条战报");
             if(!soundPolicy.CanPlayCue(Cue.KillBurst,now))return false;
             if(!muted && interactive && !exiting && !editing){
                 if(!Play(2,Cue.KillBurst))return false;
             }else if(muted)return false;
             soundPolicy.RecordCue(Cue.KillBurst,2,now);
             BurstCuesPlayed++;
-            var site=new SoundSite(groupTitle,-1);
-            RecordSound(2,-1,false,"战报激增 "+count+" 条",site);
             Log("zKB 外围战报激增 "+groupTitle+"（2 分钟内 "+count+" 条）",true);
             return true;
         }

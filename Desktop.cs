@@ -33,7 +33,7 @@ namespace LocalWatch
             get{
                 var attr=Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(AssemblyInformationalVersionAttribute),false)
                     .OfType<AssemblyInformationalVersionAttribute>().FirstOrDefault();
-                return attr!=null && !String.IsNullOrWhiteSpace(attr.InformationalVersion)?attr.InformationalVersion.Trim():"2.6.1-beta.8";
+                return attr!=null && !String.IsNullOrWhiteSpace(attr.InformationalVersion)?attr.InformationalVersion.Trim():"2.7.0-beta.1";
             }
         }
         static int[] ParseParts(string ver,out bool isBeta,out int betaNum)
@@ -102,7 +102,7 @@ namespace LocalWatch
     static class Brand
     {
         public const string Title="Vale Intel Tool";
-        public const string Agent="ValeIntelTool/2.6.1-beta.8";
+        public const string Agent="ValeIntelTool/2.7.0-beta.1";
         public static readonly DrawingImage Mark=Load("VIT.xaml"),Wordmark=Load("Wordmark.xaml");
         static DrawingImage Load(string resource)
         {
@@ -141,12 +141,12 @@ namespace LocalWatch
                 trayMenu=new Forms.ContextMenuStrip();
                 trayMenu.Items.Add("打开 Vale Intel Tool",null,delegate{RestoreMain();});
                 var mute=trayMenu.Items.Add("静音",null,delegate{Mute();});
-                var history=trayMenu.Items.Add("响铃记录",null,delegate{SetHistory(!config.ShowHistory);});
+                var history=trayMenu.Items.Add("事件记录",null,delegate{SetHistory(!config.ShowHistory);});
                 trayMenu.Items.Add(new Forms.ToolStripSeparator());
                 var quit=trayMenu.Items.Add("退出 VIT",null,delegate{if(!editing&&Main.IsEnabled)Main.Close();});
                 trayMenu.Opening+=delegate{
                     mute.Text=muted?"恢复声音":"静音";
-                    history.Text=config.ShowHistory?"收起响铃记录":"显示响铃记录";
+                    history.Text=config.ShowHistory?"收起事件记录":"显示事件记录";
                     history.Enabled=quit.Enabled=!editing&&Main.IsEnabled;
                 };
                 tray=new Forms.NotifyIcon{Icon=trayIcon,Text="VIT Vale Intel Tool",ContextMenuStrip=trayMenu};

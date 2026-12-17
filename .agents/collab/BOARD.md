@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No XAML ID changes or Claude Opus.
 
+## Task Queue (v2.7.0-beta.1)
+- Done: maps270 restored world and ring renderers; events270 separated history from sound playback; docs270 synced docs. audit270 ended with EMPTY_RESPONSE; lead reviewed UI, corrected layout and theme issues, restored proportional label sizing, integrated and verified. All 10 XAML contracts intact, 993 checks + XAML render. Four 1440×870 renders match beta.6 byte for byte (ring, world, nearby, world-events). Clean build matches packaged executable.
+
 ## Task Queue (v2.6.1-beta.8)
 - Done: scan68 dual site, cards68 event diamonds, world68 card layout, ring68 single bends, docs68 release text. Lead integrated, fixed repeated hull, verified 48 ships live and 990 checks + XAML.
 

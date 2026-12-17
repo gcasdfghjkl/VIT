@@ -38,6 +38,14 @@ namespace LocalWatch
         readonly HashSet<long> seen=new HashSet<long>();
         readonly HashSet<string> announcedSafe=new HashSet<string>();
         readonly HashSet<string> announcedHork=new HashSet<string>();
+        // A muted or busy cue may be retried over many frames. Its event is final
+        // on first observation, even if the user clears history before playback.
+        readonly Dictionary<string,DateTime> recordedNotices=new Dictionary<string,DateTime>();
+        bool FirstNotice(string key,DateTime expires)
+        {
+            if(recordedNotices.ContainsKey(key))return false;
+            recordedNotices[key]=expires;return true;
+        }
         string dismissedHorkKey="";
         static readonly string[][] KbGroups={
             new[]{"静寂谷","特布特","对舞之域"},
@@ -457,6 +465,7 @@ namespace LocalWatch
             foreach(var s in frame.MissingReports.Values)StampJump(s);
             foreach(var s in frame.SafeConfirmed.Values)StampJump(s);
             Chart.SetIntel(frame,config.BubbleSeconds);
+            foreach(var key in recordedNotices.Where(p=>p.Value<now).Select(p=>p.Key).ToArray())recordedNotices.Remove(key);
             // #12: Play all-clear sound once when a system transitions from a pending clear to "星系安全" after 3 minutes quiet.
             foreach(var kv in frame.SafeConfirmed){
                 var safe=kv.Value;
@@ -465,8 +474,8 @@ namespace LocalWatch
                 double sinceSafe=(now-safe.SafeAt).TotalSeconds;
                 if(sinceSafe>15){announcedSafe.Add(key);continue;}
                 int h;
-                if((config.ChannelSound || config.EdgeAlerts) && jumps.TryGetValue(kv.Key,out h) && config.RangeTone(h)>0){
-                    if(board.NotifyAllClear(safe.At.Name,h,soundNowMs))announcedSafe.Add(key);
+                if(jumps.TryGetValue(kv.Key,out h) && config.RangeTone(h)>0){
+                    if(board.NotifyAllClear(safe.At.Name,h,soundNowMs,FirstNotice("clear/"+key,safe.SafeAt.AddSeconds(15))))announcedSafe.Add(key);
                 }else announcedSafe.Add(key);
             }
             if(announcedSafe.Count>200)announcedSafe.Clear();
@@ -486,7 +495,7 @@ namespace LocalWatch
                 }
                 if(!announcedHork.Contains(hKey)){
                     if((now-latestHork.Time).TotalSeconds<=180){
-                        if(board.NotifyHorkkisen(hTitle,hDetail,soundNowMs))announcedHork.Add(hKey);
+                        if(board.NotifyHorkkisen(hTitle,hDetail,soundNowMs,FirstNotice("hork/"+hKey,latestHork.Time.AddSeconds(180)),"频道"))announcedHork.Add(hKey);
                     }else announcedHork.Add(hKey);
                 }
             }else{
@@ -652,7 +661,7 @@ namespace LocalWatch
                     Get<TextBlock>("HorkText").Text=hDetail;
                     banner.Visibility=Visibility.Visible;
                 }
-                if(announcedHork.Add(hKey))board.NotifyHorkkisen(hTitle,hDetail);
+                if(announcedHork.Add(hKey))board.NotifyHorkkisen(hTitle,hDetail,source:"zKB");
             }
             if(grp>0){
                 if(!IsFastKbGroup(grp)){

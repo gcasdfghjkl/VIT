@@ -184,23 +184,23 @@ namespace LocalWatch
             Check(book.Intel.Count==3 && book.Intel.All(s=>s.Channel=="Fleet"),"channel filter, keyword exceptions and deduplication");
             var settings=new Settings();var board=new Dashboard(settings,false,atlas);
             board.Tactical.ShowLog(book.Events,"test",book.Intel);
-            Check(board.Tactical.Chart.Risk.Count==0 && board.History.Count==1 && board.History[0].Cause=="队友自损" && board.History[0].Level=="中档","own KM first without map risk");
+            Check(board.Tactical.Chart.Risk.Count==0 && board.History.Count==3 && board.History.Any(e=>e.Cause=="队友自损" && e.Level=="中档"),"all unique events recorded before sound queue drains, without map risk");
             board.NotifyChannelReports(book.Intel.Select(s=>s.Clone()),now.AddSeconds(2),3000);board.Tactical.UpdateOverlay(now.AddSeconds(3),5000);
-            Check(board.History.Count==3 && board.History[0].Cause=="频道击毁" && board.History[1].Cause=="虫洞活动" && board.History[0].Level=="轻提示","queued KM and wormhole both reach history");
+            Check(board.History.Count==3 && board.History.Any(e=>e.Cause=="频道击毁" && e.Level=="轻提示") && board.History.Any(e=>e.Cause=="虫洞活动"),"queued sounds do not duplicate events");
             board.NotifyChannelReports(book.Intel.Select(s=>s.Clone()),now.AddSeconds(10),12000);
             board.NotifyChannelReports(new[]{link},now.AddMinutes(2),13000);
             Check(board.History.Count==3,"reparse and old reports stay silent");
             settings.ChannelSound=false;board.NotifyChannelReports(new[]{link},now,14000);
             settings.ChannelSound=true;board.NotifyChannelReports(new[]{link},now,15000);
-            Check(board.History.Count==3,"channel mute consumes event without late playback");
+            Check(board.History.Count==4,"channel mute keeps one event without late playback");
             var forwarded=parse("zkillboard.com/kill/123456/");
             board.NotifyChannelReports(new[]{forwarded},now.AddSeconds(1),21000);
-            Check(board.History.Count==3,"KM ID deduplicates different link forms");
+            Check(board.History.Count==4,"KM ID deduplicates different link forms");
             settings.ExcludedMuteAll=true;board.NotifyChannelReports(new[]{parse("4-HWWF WH")},now.AddSeconds(1),22000);
-            Check(board.History.Count==3,"excluded systems suppress special channel notifications");
+            Check(board.History.Count==4,"excluded systems suppress special channel notifications");
             board.Main.Get<Button>("Mute").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             board.NotifyChannelReports(new[]{parse("Wormhole")},now.AddSeconds(2),23000);
-            Check(board.History.Count==3,"global mute covers wormhole sounds");
+            Check(board.History.Count==5 && board.History[0].Cause=="虫洞活动","global mute keeps wormhole events");
             board.Main.Close();
         }
         static void VerifyColor(Universe atlas)
@@ -358,11 +358,28 @@ namespace LocalWatch
             }
             return bmp;
         }
+        // Opt-in diagnostics for localized labels; do not report intentionally
+        // ellipsized rows, scroll viewports or the mock game roster as errors.
+        static readonly System.Collections.Generic.HashSet<string> uiWarnings=new System.Collections.Generic.HashSet<string>();
+        static void InspectUi(DependencyObject node,string file)
+        {
+            var element=node as UIElement;
+            if(element!=null && (element.Visibility!=Visibility.Visible || element is StackPanel && ((StackPanel)element).Name=="WithHeader"))return;
+            var t=node as TextBlock;
+            if(t!=null && t.ActualWidth>0 && t.TextTrimming==TextTrimming.None && t.TextWrapping==TextWrapping.NoWrap && !String.IsNullOrEmpty(t.Text)){
+                var clip=System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(t);
+                if(clip!=null && (clip.Bounds.Width+2<t.ActualWidth || clip.Bounds.Height+2<t.ActualHeight) && uiWarnings.Add(t.Text))
+                    Console.WriteLine("UI clip {0} {1:F0}x{2:F0}/{3:F0}x{4:F0}: {5}",file,t.ActualWidth,t.ActualHeight,clip.Bounds.Width,clip.Bounds.Height,t.Text.Substring(0,Math.Min(45,t.Text.Length)));
+            }
+            var visual=System.Windows.Media.VisualTreeHelper.GetChildrenCount(node);
+            for(int i=0;i<visual;i++)InspectUi(System.Windows.Media.VisualTreeHelper.GetChild(node,i),file);
+        }
         static void Render(Window w,string file)
         {
             var content=(FrameworkElement)w.Content;
             var size=new System.Windows.Size(w.Width-18,w.Height-40);
             content.Measure(size);content.Arrange(new Rect(size));content.UpdateLayout();
+            if(Environment.GetEnvironmentVariable("VIT_UI_AUDIT")=="1")InspectUi(content,file);
             var bitmap=new RenderTargetBitmap((int)size.Width,(int)size.Height,96,96,System.Windows.Media.PixelFormats.Pbgra32);
             bitmap.Render(content);
             var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
@@ -394,8 +411,10 @@ namespace LocalWatch
                     }
                     Console.WriteLine(name+" names: "+names.Count+"/"+pts.Length+" gates: "+chart.DrawnGateCount+" missing: "+string.Join(",",visible.Except(names.Keys).Select(a=>a.Region+a.Name)));
                 }
-                Check(names.Count==pts.Length && names.Values.All(r=>new Rect(size).Contains(r)) && !names.Values.Where((r,i)=>names.Values.Skip(i+1).Any(q=>q.IntersectsWith(r))).Any(),"all cards visible and separate: "+name);
-                Check(names.All(k=>chart.Closest(new System.Windows.Point(k.Value.Left+2,k.Value.Top+k.Value.Height/2))==k.Key),"card hit targets: "+name);
+                Check(names.Count==pts.Length && names.Values.All(r=>new Rect(size).Contains(r)) && !names.Values.Where((r,i)=>names.Values.Skip(i+1).Any(q=>q.IntersectsWith(r))).Any(),"all labels visible and separate: "+name);
+                if(chart.Projecting && chart.RegionCluster==0)
+                    Check(names.All(k=>!k.Value.Contains(chart.Project(k.Key)) && chart.Closest(chart.Project(k.Key))==k.Key),"ring uses separate labels and point hit targets");
+                else Check(names.All(k=>chart.Closest(new System.Windows.Point(k.Value.Left+2,k.Value.Top+k.Value.Height/2))==k.Key),"card hit targets: "+name);
                 Check(pts.Length>0 && pts.All(p=>new Rect(size).Contains(p)) && pts.Distinct().Count()==pts.Length,"distinct in-bounds points: "+name);
                 if(chart.Topology)Check(
                     pts.SelectMany((p,i)=>pts.Skip(i+1).Select(q=>(q-p).Length)).Min()>24,"diagram node clearance: "+name);
@@ -403,9 +422,7 @@ namespace LocalWatch
             chart.Topology=true;chart.FitRegion(hub);snapshot("vale");
             chart.FitProjection(hub);snapshot("ring");
             var ringStars=atlas.Stars.Values.Where(chart.InProjection).ToArray();
-            Console.WriteLine("Straight gates: "+chart.StraightRingGateCount+"/"+chart.RoutedRingGateCount);
-            Console.WriteLine("Bends: {0}, max per gate: {1}, max turn: {2:F1}°",chart.RingGateBendCount,chart.MaxRingGateBends,chart.MaxRingGateTurnDegrees);
-            Check(chart.RoutedRingGateCount==237 && chart.StraightRingGateCount>=225 && chart.MaxRingGateBends<=1 && chart.MaxRingGateTurnDegrees<=45,"direct or shallow single bend");
+            Check(ringStars.Length==199 && chart.DrawnGateCount==237,"classic ring projection and gates");
             Check(chart.DrawnGateCount>4 && chart.DrawnGateCount==ringStars.Sum(a=>a.Gates.Count(id=>id>a.Id && chart.ActiveSlots.ContainsKey(id))),"ring draws every internal gate without hover");
             Check(hub.Gates.Length==4 && hub.Gates.All(id=>(chart.Project(atlas.Stars[id])-chart.Project(hub)).Length>110),"four 4-H gates have room around the hub");
             Check(chart.ActiveSlots[hub.Id]==new System.Windows.Point() && chart.ActiveSlots.All(entry=>{
@@ -442,16 +459,9 @@ namespace LocalWatch
             Check(names.Count==180,"all western 2D names including Fade");
             Check(atlas.Stars.Values.All(a=>a.ConstellationId>0 && !String.IsNullOrWhiteSpace(a.Constellation)),"SDE constellation coverage");
             chart.FocusStar(hub);Check(chart.Zoom<=226.21 && chart.Zoom>12,"nearby zoom reduced");
-            snapshot("nearby");Check(chart.WorldCard(hub).Width>=60,"nearby selection uses a readable card");
+            snapshot("nearby");Check(chart.Closest(chart.Project(hub))==hub,"nearby selection uses real star position");
             chart.All();snapshot("world");
-            var cards=atlas.Stars.Values.Where(a=>a.Plotted).OrderBy(a=>chart.WorldCard(a).Left).ToArray();
-            bool separate=true;
-            for(int i=0;i<cards.Length;i++){
-                var box=chart.WorldCard(cards[i]);
-                for(int j=i+1;j<cards.Length && chart.WorldCard(cards[j]).Left<=box.Right;j++)
-                    if(box.IntersectsWith(chart.WorldCard(cards[j])))separate=false;
-            }
-            Check(separate && cards.All(a=>!chart.WorldCard(a).IsEmpty && chart.Closest(chart.WorldCard(a).TopLeft+new Vector(chart.WorldCard(a).Width/2,chart.WorldCard(a).Height/2))==a),"world cards separate and hittable");
+            Check(chart.Closest(chart.Project(hub))==hub && chart.Closest(chart.Project(atlas.Find("Jita")))==atlas.Find("Jita"),"world overview hits stars at projected positions");
             chart.Risk.Add(hub.Id);chart.Intel.Crowds.Add(hub.Id);chart.Intel.Valuable.Add(hub.Id);chart.Hits[hub.Id]=1;
             Check(chart.AtlasEvents(hub,false).Distinct().Count()==3 && chart.AtlasEvents(hub,true).Distinct().Count()==3,"simultaneous event diamonds in both themes");
             chart.InvalidateVisual();snapshot("world-events");
@@ -510,7 +520,7 @@ namespace LocalWatch
                 warning.Close();
             }
             var guide=board.CreateWelcomeDialog();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.1-beta.8" && Updater.CurrentVersion=="2.6.1-beta.8","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.7.0-beta.1" && Updater.CurrentVersion=="2.7.0-beta.1","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -1394,8 +1404,22 @@ namespace LocalWatch
                 tactical.ShowLog(new[]{firstReport}.ToList(),"Test");
                 Check(ring(13000)==null,"rapid return does not reset quota");
                 var history=board.PrepareHistory();
+                Check(history.Title=="VIT 事件记录" && history.Get<TextBlock>("HistoryEmpty").Text=="暂无事件" && board.Main.Get<Button>("HistoryToggle").ToolTip.ToString()=="事件记录","event window and sidebar naming");
                 Check(board.History.Count==2,"history recorded burst and all-clear cues");
+                settings.ChannelSound=false;
+                board.RecordSiteEvents(board.ActiveSounds(true));
+                board.RecordSiteEvents(board.ActiveSounds(true));
+                Check(board.History.Count==3 && board.History[0].Place=="Tama" && history.Get<TextBlock>("Count").Text=="3 条","one event for repeated muted frames");
+                Render(history,"events");
+                string darkTint=board.History[0].Tint;
+                var previousTheme=settings.Theme;
+                board.ApplyTheme("mist",false);history.Width=history.MinWidth;
+                Render(history,"events-light");
+                Check(darkTint!=board.History[0].Tint && history.Get<Button>("HistoryTime").ActualWidth>0,"event window switches palette at minimum width");
+                board.ApplyTheme(previousTheme,false);
                 history.Get<Button>("ClearHistory").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                board.RecordSiteEvents(board.ActiveSounds(true));
+                settings.ChannelSound=true;
                 Check(board.History.Count==0,"history starts empty after clear");
                 board.RecordSound(3,1,false,"首次");
                 var stamp=new DateTime(2026,12,15,21,44,38,DateTimeKind.Utc);
@@ -1610,7 +1634,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.1-beta.8" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.7.0-beta.1" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");

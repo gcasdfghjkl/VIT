@@ -292,12 +292,11 @@ namespace LocalWatch
             string amount=hit.Amount+" ISK";
             ShowEdge(Cue.BigLoss,1,ship+"  /  "+amount,place+"  ·  "+hit.Attackers+" 名攻击者",killId:hit.Id);
             Log("[乐子提醒] "+place+"  "+ship+"  损失 "+amount+"  "+hit.Link,false);
+            RecordSound(1,-1,false,"乐子提醒 "+amount,new SoundSite(place,-1),place+"  "+ship+"  "+amount+"\n"+hit.Link);
             long ms=watch.ElapsedMilliseconds;
             if(muted || !soundPolicy.CanPlayCue(Cue.BigLoss,ms))return;
             if(interactive && !Play(1,Cue.BigLoss))return;
             soundPolicy.RecordCue(Cue.BigLoss,1,ms);
-            RecordSound(1,-1,false,"乐子提醒 "+amount,new SoundSite(place,-1));
-            History[0].Note=place+"  "+ship+"  "+amount+"\n"+hit.Link;
         }
     }
 }

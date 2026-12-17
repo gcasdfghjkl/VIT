@@ -18,6 +18,7 @@ namespace LocalWatch
         readonly HashSet<int> inner=new HashSet<int>();
         internal bool FocusLabels,ShowBubbles=true;
         internal int RegionCluster;
+        readonly HashSet<int> emphasized=new HashSet<int>();
         internal bool Projecting {get;private set;}
         internal bool InClusterView {get{return Projecting && RegionCluster>0;}}
         internal int InnerCount {get{return Projecting && RegionCluster==0?inner.Count:0;}}
@@ -248,7 +249,64 @@ namespace LocalWatch
         double HalfW {get{return Math.Max(1,Math.Min(ActualWidth/2-(GridTopology?12:39),RegionCluster==1 && !GridTopology?HalfH*1.7:double.MaxValue));}}
         double HalfH {get{return Math.Max(1,ActualHeight/2-(GridTopology?10:31));}}
 
+        int LabelRank(Star a)
+        {
+            return a==hovered?100:hovered!=null&&hovered.Gates.Contains(a.Id)?95:a==Rally?90:a==Home?80:a==Selected?70:Risk.Contains(a.Id)?60:
+                   Local.ContainsKey(a.Id)?55:emphasized.Contains(a.Id)?50:Hits.ContainsKey(a.Id)?40:
+                   a.IsTriglavian?34:(a.IsLowSec && Reach.Contains(a.Id))?30:a.Gates.Length;
+        }
+
+        readonly HashSet<int> routeIds=new HashSet<int>();
         internal Action<Star,Rect> NameDrawn {get;set;}
+        void DrawProjectionNames(DrawingContext d)
+        {
+            emphasized.Clear();
+            routeIds.Clear();
+            foreach(var stop in Route){emphasized.Add(stop.Id);routeIds.Add(stop.Id);}
+            var focus=hovered??Selected;
+            if(focus!=null){
+                emphasized.UnionWith(focus.Gates);
+                foreach(var pair in Links){
+                    if(pair.Item1==focus)emphasized.Add(pair.Item2.Id);
+                    if(pair.Item2==focus)emphasized.Add(pair.Item1.Id);
+                }
+            }
+            bool islandMode=RegionCluster>0;
+            var occupied=NameObstacles();
+            occupied.AddRange(mapCaptions);
+            foreach(var entry in cluster.Select(s=>new KeyValuePair<Star,int>(s,LabelRank(s))).OrderByDescending(e=>e.Value)){
+                var a=entry.Key;
+                var p=P(a);
+                if(!Inside(p,8))continue;
+                int rank=entry.Value;
+                if(rank<40 && (zoom<.74 || (!islandMode && HalfH*zoom<228 && rank<4)))continue;
+                bool hot=Hits.ContainsKey(a.Id),danger=Risk.Contains(a.Id),trig=a.IsTriglavian;
+                bool light=Themes.Current.Light;
+                var color=trig?(light?"#9F1239":(a==hovered?"#FF8FA3":"#FF5C77")):
+                    hovered!=null&&hovered.Gates.Contains(a.Id)?(light?"#0F766E":"#65F6CE"):a==Home?(light?"#047857":"#68F8CF"):a==Rally||a==hovered?(light?"#0F172A":"#FFFFFF"):hot?(light?"#B91C1C":"#FF9E91"):danger?(light?"#B45309":"#FFD572"):
+                    a==Selected?(light?"#0F172A":"#FFFFFF"):routeIds.Contains(a.Id)?(light?"#B45309":"#FFD78A"):
+                    (!islandMode && a.IsHighSec)?(light?"#64748B":"#7C9694"):
+                    inner.Contains(a.Id)?(light?"#0369A1":"#A1DCFB"):Reach.Contains(a.Id)?(light?"#6D28D9":"#D0B9F9"):light?"#334155":RegionCluster>0?"#C8D8EC":"#91A4BC";
+                var title=ChartText(a.DisplayName,NameSize(a==Rally?14:RegionCluster==3 && a.Region=="对舞之域"?11:ActualWidth>=1420?12.5:rank>=40?12:11,zoom),color);
+                double gap=a==Rally || a==Selected || a==Home?16:danger||hot||trig?12:7;
+                Rect box;
+                if(!PlaceName(d,p,title,gap,occupied,out box)){
+                    if(!islandMode || zoom>1.2 || ActualWidth<900)continue;
+                    title=ChartText(a.DisplayName,10.5,color);
+                    if(!PlaceName(d,p,title,gap,occupied,out box))continue;
+                }
+                if(hovered!=null&&rank<40)d.PushOpacity(.53);
+                string back=trig?(light?"#EEFFE4E6":"#EB240811"):
+                    light?(a==Rally?"#E8BAE6FD":a==Home?"#E8A7F3D0":hot?"#E8FECACA":inner.Contains(a.Id)?"#E0E0F2FE":Reach.Contains(a.Id)?"#E0EDE9FE":"#D9FFFFFF"):
+                    (a==Rally?"#FF29597D":a==Home?"#F0164C48":hot?"#F02B202A":inner.Contains(a.Id)?"#DF0E2235":Reach.Contains(a.Id)?"#DF1B1E38":"#CC0C1420");
+                Pen plateBorder=trig?PenOf(light?"#BE123C":"#AAEF233C",a==hovered?1.4:.9):
+                    FocusLabels && rank>=40?PenOf(light?"#0369A1":"#7DD3FC",1.2):null;
+                d.DrawRoundedRectangle(Ink(back),plateBorder,box,2.5,2.5);
+                d.DrawText(title,new Point(box.X+3,box.Y-1));
+                if(NameDrawn!=null)NameDrawn(a,box);
+                if(hovered!=null&&rank<40)d.Pop();
+            }
+        }
 
         // Cache offsets in unzoomed coordinates. A reversed route uses the same arc.
         readonly Dictionary<long,Vector> bends=new Dictionary<long,Vector>();
@@ -305,7 +363,6 @@ namespace LocalWatch
         // Share the detour around F-NMX6 with route overlays in either direction.
         void DrawGateLine(DrawingContext d,Pen pen,Star a,Star b)
         {
-            if(Projecting && RegionCluster==0){DrawRingGate(d,pen,a,b);return;}
             if(WestTopology && Math.Min(a.Id,b.Id)==30001978 && Math.Max(a.Id,b.Id)==30001989){
                 var bend=GridPoint(10.99,10.5);
                 d.DrawLine(pen,P(a),bend);d.DrawLine(pen,bend,P(b));
@@ -428,14 +485,6 @@ namespace LocalWatch
             d.DrawText(title,t);d.DrawText(detail,c);
         }
 
-        bool RingCaptionFits(Rect box)
-        {
-            if(!new Rect(RenderSize).Contains(box) || mapCaptions.Any(r=>r.IntersectsWith(box)))return false;
-            box.Inflate(Math.Min(50,HalfW*zoom*.030)+5,Math.Min(20,HalfH*zoom*.0215)+5);
-            foreach(var star in cluster)if(box.Contains(P(star)))return false;
-            return true;
-        }
-
         void DrawBands(DrawingContext d)
         {
             mapCaptions.Clear();
@@ -486,32 +535,29 @@ namespace LocalWatch
             d.DrawEllipse(Ink(light?"#160284C7":"#DF0B141E"),PenOf(light?"#B80284C7":"#C054CDFE",1.6),center,rxInner,ryInner);
             // Inline ring badge pills placed along clean upper-right arcs to avoid star overlap
             Action<string,double,double,double,string,string,string> ringTag=(label,deg,rx,ry,fg,bg,bd)=>{
+                double ang=deg*Math.PI/180.0;
+                double px=center.X+rx*Math.Cos(ang),py=center.Y+ry*Math.Sin(ang);
+                if(py<6 || py>ActualHeight-24 || px<40 || px>ActualWidth-40)return;
                 var ft=ChartText(label,11,fg);
-                for(int i=0;i<90;i++){
-                    double ang=(deg+4*((i%2==0)?i/2:-(i+1)/2))*Math.PI/180.0;
-                    double px=center.X+rx*Math.Cos(ang),py=center.Y+ry*Math.Sin(ang);
-                    var rect=new Rect(px-ft.Width/2-7,py-ft.Height/2-2,ft.Width+14,ft.Height+4);
-                    if(!RingCaptionFits(rect))continue;
-                    mapCaptions.Add(rect);
-                    d.DrawRoundedRectangle(Ink(bg),PenOf(bd,1),rect,8,8);
-                    d.DrawText(ft,new Point(rect.X+7,rect.Y+1.5));
-                    break;
-                }
+                var rect=new Rect(px-ft.Width/2-7,py-ft.Height/2-2,ft.Width+14,ft.Height+4);
+                mapCaptions.Add(rect);
+                d.DrawRoundedRectangle(Ink(bg),PenOf(bd,1),rect,8,8);
+                d.DrawText(ft,new Point(rect.X+7,rect.Y+1.5));
             };
             ringTag("≤ 6 ly 旗舰伞",-68,rxInner,ryInner,light?"#0369A1":"#7DD3FC",light?"#EBF0F9FF":"#EA0D2234",light?"#7DD3FC":"#6654CDFE");
             ringTag("6–8 ly 黑隐伞",-48,rxOuter,ryOuter,light?"#6D28D9":"#D8B4FE",light?"#EBF5F3FF":"#EA1C1633",light?"#C4B5FD":"#77AA88EF");
             // Compact bottom-right mini-legend inside the ring chart
             if(ActualWidth>460 && ActualHeight>240){
                 var items=new[]{
-                    Tuple.Create("■ 跨域实心",light?"#0369A1":"#7DD3FC"),
-                    Tuple.Create("▣ 低安橙框",light?"#92400E":"#FFBC77"),
+                    Tuple.Create("● 00 伞内",light?"#0369A1":"#7DD3FC"),
+                    Tuple.Create("◎ 低安随圈色",light?"#0369A1":"#C4B5FD"),
+                    Tuple.Create("○ 高安",light?"#475569":"#7C9694"),
                     Tuple.Create("▲ 三神裔(不可跳入)",light?"#BE123C":"#FF5C77")
                 };
                 var texts=items.Select(it=>ChartText(it.Item1,11,it.Item2)).ToArray();
                 double totalW=texts.Sum(t=>t.Width)+12*(texts.Length-1)+18;
                 double lh=texts[0].Height+8;
                 var pill=new Rect(ActualWidth-totalW-12,ActualHeight-lh-10,totalW,lh);
-                if(!RingCaptionFits(pill))return;
                 mapCaptions.Add(pill);
                 d.DrawRoundedRectangle(Ink(light?"#E8FFFFFF":"#DC0D1420"),PenOf(Themes.Current.SubtleLine,1),pill,6,6);
                 double cx=pill.X+9;
@@ -529,17 +575,40 @@ namespace LocalWatch
 
         void DrawReach(DrawingContext d)
         {
-            if(Projecting)return; // ring cards already encode reach and rally
-            bool far=cluster==null && zoom<=12;
-            foreach(var id in Reach){
+            if(!PointMap){
+                if(Projecting)return;
+                foreach(var id in Reach){
+                    var star=map.Stars[id];
+                    if(!OnMap(star))continue;
+                    var box=AtlasCard(star);
+                    if(!box.IsEmpty)d.DrawRoundedRectangle(null,PenOf(ReachColor(star),2),AtlasRim(box,3),4,4);
+                }
+                if(!OnMap(Rally))return;
+                var rally=AtlasCard(Rally);
+                if(!rally.IsEmpty)d.DrawRoundedRectangle(null,PenOf("#FFDE69",2),AtlasRim(rally,5),4,4);
+                return;
+            }
+            bool far=cluster==null && zoom<12;
+            double radius=far?2.6:9;
+            var blue=PenOf(InnerColor,far?1:2.2);
+            var purple=PenOf(OuterColor,blue.Thickness);
+            if(!Projecting)foreach(var id in Reach){
                 var star=map.Stars[id];
                 if(!OnMap(star))continue;
-                var box=cluster==null?WorldCard(star):AtlasCard(star);
-                if(!box.IsEmpty)d.DrawRoundedRectangle(null,PenOf(ReachColor(star),far?1:2),AtlasRim(box,far?1:3),far?0:4,far?0:4);
+                var point=P(star);
+                bool cyan=ReachColor(star)==InnerColor;
+                if(!far)d.DrawEllipse(Ink(cyan?"#3657D7FF":"#3CC09AFF"),null,point,13,13);
+                d.DrawEllipse(Ink(cyan?"#852186B4":"#85583C9C"),cyan?blue:purple,point,radius,radius);
             }
             if(!OnMap(Rally))return;
-            var rally=cluster==null?WorldCard(Rally):AtlasCard(Rally);
-            if(!rally.IsEmpty)d.DrawRoundedRectangle(null,PenOf("#FFDE69",2),AtlasRim(rally,far?2:5),4,4);
+            var p=P(Rally);
+            d.DrawEllipse(Ink("#544ADAEF"),null,p,17,17);
+            var bracket=PenOf("#E8FAFF",2.4);
+            for(int i=-1;i<=1;i+=2)for(int j=-1;j<=1;j+=2){
+                var corner=new Point(p.X+i*13,p.Y+j*13);
+                d.DrawLine(bracket,corner,new Point(corner.X-i*7,corner.Y));
+                d.DrawLine(bracket,corner,new Point(corner.X,corner.Y-j*7));
+            }
         }
     }
 }

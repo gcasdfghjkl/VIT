@@ -1,15 +1,12 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Title="模拟本地名单" Width="404" Height="456" Background="#09090B" Foreground="#FAFAFA" FontFamily="Microsoft YaHei UI" FontSize="14"
  ResizeMode="CanMinimize" WindowStartupLocation="Manual">
- <Grid>
-  <Grid.Background>
-   <SolidColorBrush Color="#111114"/>
-  </Grid.Background>
+ <Grid Background="{DynamicResource CardBg}">
   <StackPanel Margin="18,15">
    <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
-    <TextBlock Text="模拟本地名单" FontWeight="Bold" FontSize="18" Foreground="#FAFAFA"/>
+    <TextBlock Text="模拟本地名单" FontWeight="Bold" FontSize="18" Foreground="{DynamicResource TextBrush}"/>
    </StackPanel>
-   <TextBlock Text="将此窗口移到空白位置，沿青绿色边线框住人数和四行名单。" Margin="0,0,0,12" FontSize="13" Foreground="#A1A1AA"/>
+   <TextBlock Text="沿青绿色边线框住人数和四行名单。" Margin="0,0,0,12" FontSize="13" Foreground="{DynamicResource SubText}"/>
 
    <!-- Exact EVE Online Local Roster Capture Target (DO NOT modify inner layout/colors — used by OCR & pixel standing calibration tests) -->
    <Border Background="#141B27" BorderThickness="1" BorderBrush="#428574" Padding="3,4" HorizontalAlignment="Left" Margin="0,0,0,12">
@@ -35,10 +32,10 @@
     </StackPanel>
    </Border>
 
-   <TextBlock Text="切换最后一行「Test Capsuleer」的声望色标：" FontSize="13" Foreground="#C8D8EA" Margin="0,2,0,8"/>
+   <TextBlock Text="切换最后一行「Test Capsuleer」的声望色标：" FontSize="13" Foreground="{DynamicResource SubText}" Margin="0,2,0,8"/>
    <UniformGrid Columns="6" Rows="1">
     <Button Name="Good" Content="友方" Height="30" FontSize="12.5" Margin="0,0,4,0" Padding="0" Foreground="#6AF0CF" Background="#112E29" BorderBrush="#23544B"/>
-    <Button Name="White" Content="白色" Height="30" FontSize="12.5" Margin="0,0,4,0" Padding="0" Foreground="#EEF4FC"/>
+    <Button Name="White" Content="白色" Height="30" FontSize="12.5" Margin="0,0,4,0" Padding="0" Foreground="#EEF4FC" Background="#232933" BorderBrush="#4C5667"/>
     <Button Name="Missing" Content="本人" Height="30" FontSize="12.5" Margin="0,0,4,0" Padding="0" Foreground="#C8B6FF" Background="#1D1A33" BorderBrush="#3C3463"/>
     <Button Name="Yellow" Content="黄色" Height="30" FontSize="12.5" Margin="0,0,4,0" Padding="0" Foreground="#FFE55C" Background="#2D2812" BorderBrush="#574D22"/>
     <Button Name="Orange" Content="橙色" Height="30" FontSize="12.5" Margin="0,0,4,0" Padding="0" Foreground="#FFAD58" Background="#332114" BorderBrush="#5E3D24"/>
@@ -46,7 +43,7 @@
    </UniformGrid>
 
    <Border Style="{DynamicResource Well}" Padding="11,9" Margin="0,13,0,0">
-    <TextBlock Text="在主窗口开始监控后，依次点击白、黄、橙、红（每次间隔约 2 秒）。点击「本人」移除色标确认归零。测试完毕后请重新框选游戏实际区域。" TextWrapping="Wrap" Foreground="#98B2CC" LineHeight="20" FontSize="12.5"/>
+    <TextBlock Text="开始监控后，依次点击白、黄、橙、红，每次间隔至少 3 秒。点击「本人」移除色标，确认人数归零。测试完毕后请重新框选游戏实际区域。" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" LineHeight="20" FontSize="12.5"/>
    </Border>
   </StackPanel>
  </Grid>

@@ -20,7 +20,7 @@
    <UniformGrid Grid.Column="1" Columns="4">
     <Button Name="Select" Content="重选" ToolTip="重新框选此区域" Height="24" Margin="2,0" Padding="2,0" FontSize="12"/>
     <Button Name="Tune" Content="校准" Height="24" Margin="2,0" Padding="2,0" FontSize="12"/>
-    <Button Name="Place" Content="设星系" ToolTip="设置此选区对应的星系定位（ESI / 框选 / 手填）" Height="24" Margin="2,0" Padding="2,0" FontSize="12"/>
+    <Button Name="Place" Content="设星系" ToolTip="为此选区框选英文星系名或手填星系" Height="24" Margin="2,0" Padding="2,0" FontSize="12"/>
     <Button Name="Remove" Content="删除" ToolTip="删除该选区及其校准和定位设置" Background="{DynamicResource DangerBg}" BorderBrush="{DynamicResource DangerLine}" Foreground="{DynamicResource DangerFg}" Height="24" Margin="2,0,0,0" Padding="1,0" FontSize="12"/>
    </UniformGrid>
   </Grid>

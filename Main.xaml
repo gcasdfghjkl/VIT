@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Vale Intel Tool  VIT  2.6.1-beta.8  EVE 本地预警" Width="1618" Height="960" MinWidth="1000" MinHeight="640" WindowStartupLocation="CenterScreen"
+ Title="Vale Intel Tool  VIT  2.7.0-beta.1  EVE 本地预警" Width="1618" Height="960" MinWidth="1000" MinHeight="640" WindowStartupLocation="CenterScreen"
  WindowStyle="None" ResizeMode="CanResize"
  Background="{DynamicResource CanvasBg}" Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}" FontSize="14" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
  <WindowChrome.WindowChrome>
@@ -328,7 +328,7 @@
       <Image Name="TitleLogo" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
       <TextBlock Text="Vale Intel Tool" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
       <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="3" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-       <TextBlock Name="TitleVersion" Text="2.6.1-beta.8" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource AccentSoft}"/>
+       <TextBlock Name="TitleVersion" Text="2.7.0-beta.1" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource AccentSoft}"/>
       </Border>
       <TextBlock Text="EVE Online 本地预警 星图战术情报" FontSize="11.5" Foreground="{DynamicResource Dim}" Margin="10,0,0,0" VerticalAlignment="Center"/>
      </StackPanel>
@@ -355,7 +355,7 @@
         <Button Name="LookupTab" Style="{StaticResource Rail}" Content="&#xE716;" ToolTip="角色查询" AutomationProperties.Name="角色查询"/>
         <Button Name="Bridges" Style="{StaticResource Rail}" Content="&#xE71B;" ToolTip="跳桥数据源" AutomationProperties.Name="跳桥数据源"/>
         <Border Height="1" Background="{DynamicResource SubtleLine}" Margin="8,10"/>
-        <Button Name="HistoryToggle" Style="{StaticResource Rail}" Content="&#xE81C;" ToolTip="响铃记录" AutomationProperties.Name="响铃记录"/>
+        <Button Name="HistoryToggle" Style="{StaticResource Rail}" Content="&#xE81C;" ToolTip="事件记录" AutomationProperties.Name="事件记录"/>
         <Button Name="Mute" Style="{StaticResource Rail}" Content="&#xE767;" ToolTip="静音 (Ctrl+Alt+M)" AutomationProperties.Name="切换静音"/>
        </StackPanel>
        <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,8">
@@ -479,7 +479,7 @@
         <DockPanel DockPanel.Dock="Top" Height="24" Margin="0,0,0,2">
          <TextBlock Text="英文预警" FontSize="12" Foreground="{DynamicResource Dim}"/>
          <TextBlock Name="SystemName" FontFamily="Consolas" FontWeight="Bold" Foreground="{DynamicResource InkInfo}" Margin="7,0,6,0" MaxWidth="92" TextTrimming="CharacterEllipsis"/>
-         <Button Name="SetPlace" Content="设置星系" Height="21" Padding="7,0" Margin="0,0,6,0" FontSize="11.5" ToolTip="配置当前监控选区的星系定位（ESI / 框选 / 手填）"/>
+         <Button Name="SetPlace" Content="设置星系" Height="21" Padding="7,0" Margin="0,0,6,0" FontSize="11.5" ToolTip="为当前选区框选英文星系名或手填星系"/>
          <TextBlock Name="Feedback" FontSize="12" TextAlignment="Right" TextTrimming="CharacterEllipsis" Style="{StaticResource Hint}"/>
         </DockPanel>
         <Button Name="CopyAlert" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="复制预警" Height="30" FontSize="13" Padding="10,0"/>
@@ -610,18 +610,18 @@
      <Grid Grid.Column="2" Grid.RowSpan="5" Background="{DynamicResource CanvasBg}" ClipToBounds="True">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="39"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="46"/><RowDefinition Height="32"/></Grid.RowDefinitions>
       <!-- Horkkisen special activity alert banner -->
-      <Border Grid.Row="2" Name="HorkBanner" Visibility="Collapsed" Margin="10,0,10,4" Padding="10,6" CornerRadius="6" Background="#260D2B" BorderBrush="#C026D3" BorderThickness="1">
+      <Border Grid.Row="2" Name="HorkBanner" Visibility="Collapsed" Margin="10,0,10,4" Padding="10,6" CornerRadius="6" Background="{DynamicResource WatchBg}" BorderBrush="{DynamicResource WatchLine}" BorderThickness="1">
        <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-         <Button Name="HorkLocate" Content="定位霍尔吉森" Height="23" Padding="9,0" FontSize="11.5" Margin="8,0,4,0" Foreground="#F5D0FE" Background="#4A1259" BorderBrush="#A21CAF"/>
-         <Button Name="HorkDismiss" Content="×" Height="23" Width="24" Padding="0" FontSize="13" Foreground="#F5D0FE" Background="Transparent" BorderBrush="Transparent" ToolTip="收起横幅"/>
+         <Button Name="HorkLocate" Content="定位霍尔吉森" Height="23" Padding="9,0" FontSize="11.5" Margin="8,0,4,0" Foreground="{DynamicResource WatchFg}" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource WatchLine}"/>
+         <Button Name="HorkDismiss" Content="×" Height="23" Width="24" Padding="0" FontSize="13" Foreground="{DynamicResource WatchFg}" Background="Transparent" BorderBrush="Transparent" ToolTip="收起横幅"/>
         </StackPanel>
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <DockPanel VerticalAlignment="Center">
          <Border Background="#A21CAF" CornerRadius="3" Padding="6,1" Margin="0,0,9,0" VerticalAlignment="Center">
           <TextBlock Text="霍尔吉森特别报告" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF"/>
          </Border>
-         <TextBlock Name="HorkText" Foreground="#FAE8FF" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-        </StackPanel>
+         <TextBlock Name="HorkText" Foreground="{DynamicResource WatchFg}" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" VerticalAlignment="Center"/>
+        </DockPanel>
        </DockPanel>
       </Border>
       <Border Grid.Row="3" Name="Plot" Background="{DynamicResource CanvasBg}" ClipToBounds="True"/>
@@ -697,7 +697,7 @@
             </Button>
            <StackPanel Name="RangeTools" Orientation="Horizontal">
            <Button Name="Nearby" Content="周边" Height="25" Padding="9,0" FontSize="12" Margin="0,0,3,0" Visibility="Collapsed" ToolTip="放大选中星系周边"/>
-           <Button Name="UniverseFit" Content="全览" Height="25" Padding="9,0" FontSize="12" Margin="0,0,9,0" Visibility="Collapsed" ToolTip="按二维坐标显示全宇宙星点，按安全等级分色，保留当前选中星系"/>
+           <Button Name="UniverseFit" Content="全览" Height="25" Padding="9,0" FontSize="12" Margin="0,0,9,0" Visibility="Collapsed" ToolTip="按二维坐标显示全宇宙星点，按势力或星域分色，保留当前选中星系"/>
            <Button Name="SetRally" Content="设为集结点" Height="25" Padding="9,0" FontSize="12" Margin="0,0,9,0" ToolTip="将当前选中星系设为集结点"/>
            <Button Name="TitanRange" Content="泰坦 6 ly" Height="25" Padding="9,0" FontSize="12" ToolTip="标出距集结点 6 光年以内的星系"/>
            <Button Name="BlopsRange" Content="黑隐 8 ly" Height="25" Padding="9,0" FontSize="12" Margin="3,0,10,0" ToolTip="标出距集结点 8 光年以内的星系"/>
@@ -721,7 +721,7 @@
        <Border Grid.Row="4" Margin="10,0,10,1" Background="{DynamicResource CardBg}" CornerRadius="6">
         <DockPanel Margin="10,4,9,4">
          <Button Name="CopyRoute" DockPanel.Dock="Right" Content="复制路线" Height="26" FontSize="12" Padding="10,0"/>
-        <Grid Style="{StaticResource OnWideMap}"><TextBlock Name="SystemCount" Margin="10,0,0,0" Style="{StaticResource Hint}"/></Grid>
+        <Grid Style="{StaticResource OnWideMap}"><TextBlock Name="SystemCount" Margin="1,0,0,0" Style="{StaticResource Hint}" TextTrimming="CharacterEllipsis" ToolTip="{Binding RelativeSource={RelativeSource Self},Path=Text}"/></Grid>
         <Grid Style="{StaticResource OnWideMap}"><Button Name="SystemKB" Content="星系 zKB ↗" Style="{StaticResource Ghost}" Foreground="{DynamicResource SubText}" FontSize="13" Height="28" Padding="9,0"/></Grid>
           <TextBlock Name="Selected" MaxWidth="185" ToolTip="{Binding RelativeSource={RelativeSource Self},Path=Text}" FontWeight="SemiBold" Margin="8,0" TextTrimming="CharacterEllipsis"/>
          <Path DockPanel.Dock="Left" Data="M2,12 C6,12 6,3 10,3 S14,12 18,12 M2,12 m-2,0 a2,2 0 1 0 4,0 a2,2 0 1 0 -4,0 M18,12 m-2,0 a2,2 0 1 0 4,0 a2,2 0 1 0 -4,0" Stroke="{DynamicResource Accent}" StrokeThickness="1.4" VerticalAlignment="Center" Margin="0,0,9,0" Opacity="0.85"/>
