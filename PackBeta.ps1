@@ -1,7 +1,14 @@
 param([switch]$Staged)
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
+& "$PSScriptRoot\PackBridges.ps1"
 $binary=if ($Staged) {'dist\beta\VIT.exe'} else {'VIT.exe'}
+$assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Resolve-Path $binary).Path))
+$embedded=$assembly.GetManifestResourceStream('JumpBridges.json')
+if (!$embedded) {throw 'Missing embedded jump bridge manifest; rebuild first'}
+try {
+    if ((Get-FileHash -InputStream $embedded).Hash -ne (Get-FileHash -LiteralPath 'JumpBridges.json').Hash) {throw 'Jump bridges changed; rebuild first'}
+} finally {$embedded.Dispose()}
 $version=(Get-Item -LiteralPath $binary).VersionInfo.ProductVersion
 if ($version -notmatch '^\d+\.\d+\.\d+(?:-beta\.\d+)?$') {throw 'Build a valid release version first'}
 $files=@($binary,'JumpBridges.txt','BETA.txt','FEEDBACK.txt','README.md')

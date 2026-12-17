@@ -27,7 +27,7 @@ namespace LocalWatch
         static readonly Regex nvWord=new Regex(@"(?<![a-z0-9])nv(?![a-z0-9])",Flags);
         const string departure=@"(?<![a-z0-9])(?:clr|clear(?:ed)?)(?![a-z0-9])|已清|清空|已走";
         static readonly Regex clearReply=new Regex(@"^\s*(?:"+departure+@"|safe|安全)\s*[!！.。]*$",Flags);
-        internal static bool IsReportCue(string word){return IsHedgeWord(word) || IsWormholeText(word) || clearReply.IsMatch(word) || nvWord.IsMatch(word) || word.Equals("K162",StringComparison.OrdinalIgnoreCase);}
+        internal static bool IsReportCue(string word){return IsHedgeWord(word) || IsWormholeText(word) || clearReply.IsMatch(word) || nvWord.IsMatch(word) || inquiry.IsMatch(word) || word.Equals("K162",StringComparison.OrdinalIgnoreCase);}
         static readonly Regex localClear=new Regex(departure,Flags);
         public static string ClearState(Signal e){return localClear.IsMatch(e.Text??"")?"离开本地":"去向不明";}
         static readonly Regex hullRemainder=new Regex(@"^[|\s*，,。!！]*$",RegexOptions.Compiled);
@@ -42,7 +42,9 @@ namespace LocalWatch
         static readonly Regex killEnvelope=new Regex(killLabel+@"\s*(?<victim>[^()（）|:：<>]{1,80})[（(][^()（）|]+[)）]\*?",Flags);
         static readonly Regex killUrl=new Regex(@"(?<![a-z0-9._/@-])(?:https?://)?(?:www\.)?zkillboard\.com/kill/(?<id>[1-9][0-9]{0,18})(?![a-z0-9_-])/?(?:[?#][^\s<>""']*)?",Flags);
         static readonly Regex linkMarkup=new Regex(@"</?(?:url|a|color|font|b|u)(?:[ =][^>]*)?>",Flags);
-        static readonly Regex statusQuestion=new Regex(@"是否|情况如何|安全[吗么]|求问|\bstatus\b",Flags);
+        static readonly Regex statusQuestion=new Regex(@"是否|情况如何|安全[吗么]|求问|有情报[吗么]|谁有情报|求情报|求位置|求状态|现在什么情况",Flags);
+        static readonly Regex inquiry=new Regex(@"(?<![a-z0-9'_-])(?:loc(?:ation)?|status|stat|intel|(?:any|request(?:ing)?|need)\s+(?:intel|update|eyes)|(?:local|system)\s+check|where\s+(?:is|are))(?![a-z0-9'_-])",Flags);
+        static readonly Regex requestOnly=new Regex(@"^[\s|*.,:!，。！：/]*(?:(?:pls|plz|please|any|on|for|in|of|at|local|intel|update|check|eyes|report|now|thx|thanks|anyone|have|can|give|me|current|request|need|what|is|the|whats|how|about)\b[\s|*.,:!，。！：/]*)*$",Flags);
         // Keep the same syntax for identifying a report, extracting its count and removing it from pilot names.
         const string countDigits=@"[1-9][0-9]{0,3}";
         const string countUnit=@"\s*(?:人|名|个|艘)";
@@ -353,10 +355,38 @@ namespace LocalWatch
         {
             string known=String.Join("/",e.Targets.Take(2));
             string essPart=FormatEssPart(e);
-            string hullPart=e.Hull!=""?(e.Likely?"疑似"+e.Hull:e.Hull):(!e.EssTheft && nvWord.IsMatch(e.Text??"")?"船型不明":(e.Likely?"疑似":""));
+            string hullPart=e.Hull!=""?(e.Likely?"疑似"+e.Hull:e.Hull)+(e.HullMemoryAt!=DateTime.MinValue?"（记忆）":""):(!e.EssTheft && nvWord.IsMatch(e.Text??"")?"船型不明":(e.Likely?"疑似":""));
             var parts=new[]{e.SpecialTag,essPart,e.Quantity==""?"":e.Quantity+"人",known,hullPart,e.WatchReason==""?e.Tags:"疑隐投 "+e.WatchReason};
             string summary=String.Join(" ",parts.Where(p=>!String.IsNullOrEmpty(p)));
             return summary!=""?summary:fallback;
+        }
+        internal static void RefreshSummary(Signal e){e.Summary=BuildSummary(e,e.Text);}
+        // Short-range continuity is distinct from long-range ID memory. In
+        // particular an unrelated pilot or a subset of a fleet cannot inherit
+        // the previous aggregate, even from the same reporter in the same system.
+        static bool CanCarry(Signal prev,Signal next)
+        {
+            if(prev.KillReport || prev.Wormhole || prev.ScanId!=null || prev.Scan!=null || prev.HullMemoryAt!=DateTime.MinValue ||
+                next.KillReport || next.Wormhole || next.ScanId!=null || next.Scan!=null)return false;
+            if(prev.Observation==null || prev.Observation.Hull=="" || prev.Observation.Hull!=prev.Hull)return false;
+            if(next.Observation==null || next.Observation.Names.Length==0)return next.Targets.Length==0 || next.Inferred;
+            if(prev.Observation.Names.Length==0 || prev.Inferred || prev.Likely)return false;
+            return prev.Observation.Names.Length==next.Observation.Names.Length &&
+                prev.Observation.Names.All(p=>next.Observation.Names.Contains(p,StringComparer.OrdinalIgnoreCase));
+        }
+        static void CarryHull(Signal previous,Signal message)
+        {
+            message.Hull=previous.Hull;
+            message.HighValue=message.HighValue || previous.HighValue;
+            message.IsShuttle=previous.IsShuttle && message.WatchReason=="" && !message.HighValue;
+            message.HullMemoryAt=previous.Time;
+        }
+        static bool AdditionalPilot(Signal previous,Signal message)
+        {
+            return previous.Hull!="" && previous.HullMemoryAt==DateTime.MinValue && !previous.KillReport && !previous.Wormhole && previous.ScanId==null &&
+                previous.Targets.Length>0 && message.Observation!=null && message.Observation.Names.Length>0 &&
+                message.Observation.Names.All(n=>message.Targets.Contains(n,StringComparer.OrdinalIgnoreCase)) &&
+                !previous.Targets.Intersect(message.Observation.Names,StringComparer.OrdinalIgnoreCase).Any();
         }
         public static void Context(Signal message,List<Signal> earlier,Universe map=null)
         {
@@ -374,8 +404,10 @@ namespace LocalWatch
                     message.At=dest;message.Kind="危险";
                     if(prevJump!=null){
                         if(message.Targets.Length==0 && prevJump.Targets.Length>0){message.Targets=(string[])prevJump.Targets.Clone();message.Inferred=true;}
-                        if(message.Hull=="" && prevJump.Hull!=""){message.Hull=prevJump.Hull;message.HighValue=prevJump.HighValue;message.IsShuttle=prevJump.IsShuttle;message.Inferred=true;}
-                        if(message.WatchReason=="" && prevJump.WatchReason!="")message.WatchReason=prevJump.WatchReason;
+                        if(CanCarry(prevJump,message)){
+                            if(message.Hull=="" && prevJump.Hull!=""){CarryHull(prevJump,message);message.Inferred=true;}
+                            if(message.WatchReason=="" && prevJump.WatchReason!="")message.WatchReason=prevJump.WatchReason;
+                        }
                     }
                     message.Tags=String.Join(" ",new[]{"跳入",message.Tags}.Where(x=>!String.IsNullOrEmpty(x)).Distinct());
                     message.Summary=BuildSummary(message,"跳入 "+dest.Name);
@@ -449,12 +481,15 @@ namespace LocalWatch
                 message.Targets=(fromSameSender?previous.Targets.Concat(normalized):normalized)
                     .Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
             }
-            if(message.WatchReason=="")message.WatchReason=previous.WatchReason;
+            bool carry=CanCarry(previous,message);
+            if(message.WatchReason=="" && (carry || fromSameSender))message.WatchReason=previous.WatchReason;
             if(message.Hull==""){
-                message.Hull=previous.Hull;message.HighValue=previous.HighValue;message.IsShuttle=previous.IsShuttle;
+                if(carry)CarryHull(previous,message);
             }else{
-                if(fromSameSender && previous.Hull!="")message.Hull=MergeHulls(previous.Hull,message.Hull);
-                message.HighValue=message.HighValue||previous.HighValue;
+                if(fromSameSender && AdditionalPilot(previous,message)){
+                    message.Hull=MergeHulls(previous.Hull,message.Hull);
+                    message.HighValue=message.HighValue||previous.HighValue;
+                }
                 // New explicit hull decides shuttle status (#14): non-shuttle returns to normal priority.
                 message.IsShuttle=message.IsShuttle && message.WatchReason=="" && !message.HighValue;
             }
@@ -477,6 +512,14 @@ namespace LocalWatch
             message.Summary=BuildSummary(message,message.Text);
         }
         public static void ReconcileWithHistory(Signal entry,List<Signal> earlier)
+        {
+            ReconcileLocal(entry,earlier);
+            if(entry==null || earlier==null || entry.Kind!="危险")return;
+            var memory=new HullMemory(entry.Time);
+            foreach(var e in earlier)memory.Remember(e);
+            memory.Fill(entry,false);
+        }
+        internal static void ReconcileLocal(Signal entry,List<Signal> earlier)
         {
             if(entry==null || entry.At==null || entry.Kind!="危险" || earlier==null || earlier.Count==0)return;
             // Special Horkkisen headcount delta tracking across up to 15 minutes.
@@ -508,7 +551,7 @@ namespace LocalWatch
                     if(cand.Channel!=entry.Channel || cand.At!=null || cand.Kind!="危险")continue;
                     if(entry.Time<cand.Time || (entry.Time-cand.Time).TotalSeconds>180)break;
                     if(cand.Targets.Length==1 && String.Equals(cand.Targets[0],targetName,StringComparison.OrdinalIgnoreCase)){
-                        if(entry.Hull=="" && cand.Hull!=""){entry.Hull=cand.Hull;entry.HighValue=entry.HighValue||cand.HighValue;}
+                        if(entry.Hull=="" && cand.Hull!="" && CanCarry(cand,entry))CarryHull(cand,entry);
                         if(entry.WatchReason=="" && cand.WatchReason!="")entry.WatchReason=cand.WatchReason;
                         if(entry.WatchReason!="" || entry.HighValue)entry.IsShuttle=false;
                         entry.Summary=BuildSummary(entry,entry.Summary);
@@ -556,10 +599,9 @@ namespace LocalWatch
                 if(sameSenderExplicit && prev.Targets.Length>0){
                     entry.Targets=prev.Targets.Concat(entry.Targets).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
                 }
-                if(entry.Hull=="" && prev.Hull!=""){
-                    entry.Hull=prev.Hull;entry.HighValue=entry.HighValue||prev.HighValue;
-                    entry.IsShuttle=prev.IsShuttle && entry.WatchReason=="" && !entry.HighValue;
-                }else if(sameSenderExplicit && entry.Hull!="" && prev.Hull!=""){
+                if(entry.Hull=="" && prev.Hull!="" && CanCarry(prev,entry)){
+                    CarryHull(prev,entry);
+                }else if(sameSenderExplicit && entry.Hull!="" && entry.HullMemoryAt==DateTime.MinValue && AdditionalPilot(prev,entry)){
                     entry.Hull=MergeHulls(prev.Hull,entry.Hull);
                     entry.HighValue=entry.HighValue||prev.HighValue;
                 }
@@ -581,7 +623,7 @@ namespace LocalWatch
         }
         // History is chronological. Reconciliation consults at most three relevant predecessors:
         // the last local report (including a clear), a pilot clue, and the last absolute Horkkisen count.
-        internal static void ReconcileFrame(List<Signal> history)
+        internal static void ReconcileFrame(List<Signal> history,DateTime? now=null)
         {
             var danger=new Dictionary<Tuple<Star,string>,int>();
             var latest=new Dictionary<Tuple<Star,string>,int>();
@@ -613,13 +655,14 @@ namespace LocalWatch
                         Signal clue;
                         if(item.Targets.Length==1 && clues.TryGetValue(item.Targets[0],out channels) &&
                             channels.TryGetValue(item.Channel??"",out clue))earlier.Add(clue);
-                        ReconcileWithHistory(item,earlier);
+                        ReconcileLocal(item,earlier);
                     }
                     danger[key]=i;
                     if(item.SpecialWatch && item.At.Id==HorkkisenId && ParseCount(item.Quantity)>0 && !item.Quantity.StartsWith("+"))absolute=i;
                 }
                 latest[key]=i;
             }
+            if(history.Count>0)HullMemory.Apply(history,now??history[history.Count-1].Time);
         }
         static string MaskMatches(Regex pattern,string body,ref string masked)
         {
@@ -744,6 +787,11 @@ namespace LocalWatch
             }else{
                 e.At=places.Count==1?places[0]:places.Count==0&&local&&!e.Wormhole&&!e.KillReport?current:null;
             }
+            if(!query && !essDetected && inquiry.IsMatch(t) && (linkedPilots==null || linkedPilots.Length==0)){
+                string rest=inquiry.Replace(t," ");
+                query=requestOnly.IsMatch(rest);
+                if(!query && (risk.IsMatch(rest) || safe.IsMatch(rest) || headcount.IsMatch(rest)))t=inquiry.Replace(t,"|");
+            }
             if(query || (!hork && places.Count>1)){e.Kind=query?"询问":"多星系";return;}
             bool negative=unsafeText.IsMatch(t);
             string text=Ships.Read(t,e);
@@ -772,11 +820,13 @@ namespace LocalWatch
                 excludedIdWords=new HashSet<string>(e.PlainWords,StringComparer.OrdinalIgnoreCase);
             string[] candidates=new string[0];
             string rawAmbiguous="";
+            string[] roster=null;
             bool hasUnparsedText=false;
             if(skipTextPilots){
                 // Color-verified line: ONLY amber entity links become pilot IDs; white words are strictly excluded.
                 if(linkedPilots!=null && linkedPilots.Length>0){
-                    e.Targets=linkedPilots.Select(CleanLinkedPilot).Where(p=>p.Length>=3 && !IsExcludedWhiteId(p,excludedIdWords)).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
+                    roster=linkedPilots.Select(CleanLinkedPilot).Where(p=>p.Length>=3 && !IsExcludedWhiteId(p,excludedIdWords)).Distinct(StringComparer.OrdinalIgnoreCase).Take(17).ToArray();
+                    e.Targets=roster.Take(4).ToArray();
                     candidates=e.Targets;
                 }else{
                     e.Targets=new string[0];
@@ -811,7 +861,8 @@ namespace LocalWatch
                         if(rawAmbiguous=="")rawAmbiguous=seg;
                     }
                 }
-                candidates=foundPilots.Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
+                roster=foundPilots.Distinct(StringComparer.OrdinalIgnoreCase).Take(17).ToArray();
+                candidates=roster.Length<=4?roster:roster.Take(4).ToArray();
                 // Multi-pilot count (e.g. "2 Alpha Bravo") with a single unseparated spaced candidate is ambiguous
                 // unless that exact spaced name is already known.
                 bool ambiguous=multiQty && candidates.Length==1 && candidates[0].Contains(" ") &&
@@ -823,10 +874,12 @@ namespace LocalWatch
                     e.Targets=candidates;
                 }
                 if(linkedPilots!=null && linkedPilots.Length>0){
-                    e.Targets=linkedPilots.Select(CleanLinkedPilot).Where(p=>p.Length>=3 && !IsExcludedWhiteId(p,excludedIdWords)).Concat(e.Targets).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
+                    roster=linkedPilots.Select(CleanLinkedPilot).Where(p=>p.Length>=3 && !IsExcludedWhiteId(p,excludedIdWords)).Concat(ambiguous?e.Targets:roster).Distinct(StringComparer.OrdinalIgnoreCase).Take(17).ToArray();
+                    e.Targets=roster.Take(4).ToArray();
                     candidates=e.Targets;
                 }
             }
+            if(!local && (e.Targets.Length>0 || e.Hull!=""))e.Observation=new HullObservation(e,t,roster??e.Targets,rawAmbiguous!="");
             string known=String.Join("/",e.Targets.Take(2));
             if(known=="" && !skipTextPilots && rawAmbiguous!="")known=rawAmbiguous;
             bool report=risky || custom || (!local && places.Count==1 && (known!=""||e.Quantity!=""||e.Hull!=""||hasUnparsedText));
@@ -887,7 +940,7 @@ namespace LocalWatch
             var history=source.Where(e=>(e.Kind=="危险" || e.Kind=="安全") &&
                 e.Time<=now && e.Time>now.AddSeconds(-lookback)).OrderBy(e=>e.Time).ToList();
             // Reconcile older inaccurate IDs and protect already-identified spaced IDs (#11) without breaking untouched object identity.
-            ChannelIntel.ReconcileFrame(history);
+            ChannelIntel.ReconcileFrame(history,now);
             var pending=new Dictionary<string,Signal>(StringComparer.OrdinalIgnoreCase);
             var watches=new Dictionary<string,PilotWatch>(StringComparer.OrdinalIgnoreCase);
             var current=new Dictionary<int,Signal>();

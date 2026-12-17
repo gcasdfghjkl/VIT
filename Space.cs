@@ -170,13 +170,16 @@ namespace LocalWatch
         const int Capacity=4096;
         readonly HashSet<long> seen=new HashSet<long>();
         readonly Queue<long> order=new Queue<long>();
-        public bool Accept(Battle hit,DateTime utcNow)
+        internal static bool Eligible(Battle hit,DateTime utcNow)
         {
             if(hit==null || hit.Id<=0 || !(hit.Value>=1e10) || Double.IsInfinity(hit.Value))return false;
             // zKB publication can lag combat by several minutes; exclude stale replays.
             var age=utcNow-hit.Time;
-            if(age>TimeSpan.FromMinutes(30) || age<TimeSpan.FromMinutes(-1))return false;
-            if(!seen.Add(hit.Id))return false;
+            return age<=TimeSpan.FromMinutes(30) && age>=TimeSpan.FromMinutes(-1);
+        }
+        public bool Accept(Battle hit,DateTime utcNow)
+        {
+            if(!Eligible(hit,utcNow) || !seen.Add(hit.Id))return false;
             order.Enqueue(hit.Id);
             if(order.Count>Capacity)seen.Remove(order.Dequeue());
             return true;

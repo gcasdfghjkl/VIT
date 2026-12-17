@@ -90,7 +90,7 @@ namespace LocalWatch
         DateTime nextResolve;
         T Get<T>(string name) where T:FrameworkElement{return Window.Get<T>(name);}
         void Write(string name,string text){Get<TextBlock>(name).Text=text;}
-        static void Open(string url)
+        internal static void Open(string url)
         {
             try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}
             catch{MessageBox.Show("无法打开浏览器。");}
@@ -98,6 +98,7 @@ namespace LocalWatch
         public Tactical(Dashboard parent,Settings options,bool interactive,Universe atlas=null)
         {
             board=parent;config=options;Window=parent.Main;Map=atlas??new Universe();
+            IndexKbSystems();
             Chart=new StarChart(Map);Get<Border>("Plot").Child=Chart;
             Chart.Chosen=s=>Select(s,false);
             Chart.PilotChosen=OpenPilot;
@@ -116,16 +117,13 @@ namespace LocalWatch
             folder=String.IsNullOrEmpty(config.LogPath)?LogBook.DefaultPath:config.LogPath;
             Get<Button>("Plus").Click+=delegate{follow=false;Chart.Scale(1.25);};
             Get<Button>("Minus").Click+=delegate{follow=false;Chart.Scale(1/1.25);};
-            Get<Button>("All").Click+=delegate{follow=false;Chart.All();MapMode("All");};
+            Get<Button>("All").Click+=delegate{OpenNearby();};
+            Get<Button>("UniverseFit").Click+=delegate{follow=false;Chart.All();MapMode("All");};
             Get<Button>("Locate").Click+=delegate{
                 if(Chart.Home!=null){Select(Chart.Home,true,true);}
                 else Write("Hover","暂无位置，请设置日志目录或开启星系监控");
             };
-            Get<Button>("Nearby").Click+=delegate{
-                if(currentMode!="All")return;
-                if(Chart.Selected==null || !Chart.Selected.Plotted){Write("Hover","请先选中有坐标的星系");return;}
-                follow=false;Chart.FocusStar(Chart.Selected);MapMode("All");
-            };
+            Get<Button>("Nearby").Click+=delegate{OpenNearby();};
             Get<Button>("Find").Click+=delegate{Search();};
             Get<TextBox>("SystemSearch").KeyDown+=(s,e)=>{if(e.Key==Key.Enter)Search();};
             Get<Button>("Origin").Click+=delegate{
@@ -240,12 +238,20 @@ namespace LocalWatch
             if(closed || !config.FirstRunSeen || ServicesRunning)return;
             verifyWatches=true;
             LoadPersonal(PersonalPath);RebuildRoutes();
-            if(Chart.Selected==null)Chart.All();
+            if(Chart.Selected==null)OpenNearby();
             timer.Start();logTimer.Start();Reload();StartFeed();SyncBridges();
+        }
+        void OpenNearby()
+        {
+            follow=false;
+            var at=new[]{Chart.Selected,Chart.Home,Map.Find("4-HWWF")}.FirstOrDefault(s=>s!=null && s.Plotted);
+            if(at==null)Chart.All();else Chart.FocusStar(at);
+            MapMode("All");
+            if(at!=null && region!=at.Region)Select(at,false);
         }
         void ChooseChannel()
         {
-            var prompt=new Window{Title="频道预警规则",Width=560,Height=550,Owner=Window,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+            var prompt=new Window{Title="频道预警规则",Width=560,Height=Math.Min(620,SystemParameters.WorkArea.Height),Owner=Window,WindowStartupLocation=WindowStartupLocation.CenterOwner,
                 ResizeMode=ResizeMode.NoResize,Resources=Window.Resources,Background=UI.Ink("#18181C"),Foreground=UI.Ink("#E1EAF8"),FontFamily=Window.FontFamily};
             var panel=new StackPanel{Margin=new Thickness(22,16,22,12)};
             Func<string,string,string,TextBox> field=(caption,value,hint)=>{
@@ -256,7 +262,8 @@ namespace LocalWatch
                 panel.Children.Add(new TextBlock{Text=hint,Foreground=UI.Ink("#9BB5CD"),FontSize=12,Margin=new Thickness(0,0,0,15)});
                 return input;
             };
-            var channels=field("频道名包含",config.EffectiveChannels(),"例如 wc.Vale，Intel，预警。匹配任一片段，留空仅分析本地频道。");
+            var channels=field("频道名包含 · 每行一个",config.EffectiveChannels(),"回车新增频道，亦可用逗号分隔。匹配任一片段，留空仅分析本地频道。");
+            channels.AcceptsReturn=true;channels.Height=76;channels.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
             var words=field("正文关键词（可选）",config.IntelWords??"","逗号分隔，留空自动识别报点。明确的安全报告始终可解除警报。");
             panel.Children.Add(new TextBlock{Text="刷新与过期",FontSize=15,FontWeight=FontWeights.SemiBold});
             var timings=new System.Windows.Controls.Primitives.UniformGrid{Columns=4,Margin=new Thickness(0,9,0,8)};
@@ -284,7 +291,7 @@ namespace LocalWatch
             var cancel=new Button{Content="取消",IsCancel=true,Margin=new Thickness(0,0,10,0)};
             DockPanel.SetDock(cancel,Dock.Right);row.Children.Add(cancel);
             var warning=new TextBlock{Foreground=UI.Ink("#FF9D79")};row.Children.Add(warning);
-            panel.Children.Add(row);prompt.Content=panel;
+            panel.Children.Add(row);prompt.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
             save.Click+=delegate{
                 int length,period,hold,watch;
                 if(!int.TryParse(poll.Text,out period)||period<250||period>3000||
@@ -569,13 +576,24 @@ namespace LocalWatch
                 config.Dotlan && Chart.Regional && !Chart.Topology?"此星域缺少拓扑数据，已使用 2D":"滚轮缩放    拖动平移    点击星系查看");
             Chart.InvalidateVisual();if(changed)PaintFeed(true);
         }
-        int KbGroupOf(Battle b)
+        readonly Dictionary<int,int> kbSystems=new Dictionary<int,int>();
+        void IndexKbSystems()
         {
-            Star s;
-            if(!Map.Stars.TryGetValue(b.SystemId,out s))return -1;
-            for(int g=0;g<KbGroups.Length;g++)
-                if(KbGroups[g].Contains(s.Region))return g;
-            return -1;
+            // The core diagram also includes low-sec approaches beyond the entry gate.
+            foreach(int id in StarChart.CorePanelIds(true))if(Map.Stars[id].IsLowSec)kbSystems[id]=0;
+            for(int g=0;g<KbGroups.Length;g++){
+                foreach(var s in Map.Stars.Values.Where(star=>KbGroups[g].Contains(star.Region))){
+                    kbSystems[s.Id]=g;
+                    foreach(int id in s.Gates){
+                        Star adjacent;
+                        if(Map.Stars.TryGetValue(id,out adjacent) && adjacent.IsLowSec && !kbSystems.ContainsKey(id))kbSystems.Add(id,g);
+                    }
+                }
+            }
+        }
+        internal int KbGroupOf(Battle b)
+        {
+            int group;return kbSystems.TryGetValue(b.SystemId,out group)?group:-1;
         }
         internal void FlushSlowKbTabs(DateTime? clockOverride=null)
         {
@@ -609,7 +627,8 @@ namespace LocalWatch
                 bool active=i==kbTab;
                 btn.Background=UI.Ink(active?Themes.Current.Active:"Transparent");
                 btn.Foreground=UI.Ink(active?Themes.Current.Text:Themes.Current.Dim);
-                btn.ToolTip=KbGroupTitles[i]+(i==0?"（始终实时刷新）":active?"（当前选中 实时刷新）":"（后台慢速刷新 30s 仅大量 KM 提示音）");
+                btn.ToolTip=KbGroupTitles[i]+(i==0?"（始终实时刷新）":active?"（当前选中 实时刷新）":"（后台慢速刷新 30s 仅大量 KM 提示音）")+
+                    (i==0?"\n含静特对和 4-H 伞环图中的低安星系。":"\n包含星门直连的低安星系。");
             }
             Get<System.Windows.Shapes.Ellipse>("KbDotNorth").Visibility=kbUnread[1]?Visibility.Visible:Visibility.Collapsed;
             Get<System.Windows.Shapes.Ellipse>("KbDotWest").Visibility=kbUnread[2]?Visibility.Visible:Visibility.Collapsed;
@@ -653,8 +672,27 @@ namespace LocalWatch
                     }
                 }
             }
-            board.NotifyLoss(battle,now);
+            if(config.BigLossAlerts && BigLossFilter.Eligible(battle,now))NotifyLoss(battle);
             if(IsFastKbGroup(grp) || InRegion(battle))dirty=true;
+        }
+        async void NotifyLoss(Battle battle)
+        {
+            // Structures and newly introduced types may not be in the bundled ship table.
+            if(String.IsNullOrWhiteSpace(battle.Ship) && battle.ShipId>0 && feed!=null){
+                string name;
+                if(!ships.TryGetValue(battle.ShipId,out name)){
+                    using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token)){
+                        timeout.CancelAfter(3500);
+                        try{
+                            var result=await Feed.ShipNames(new[]{battle.ShipId},timeout.Token);
+                            if(result.TryGetValue(battle.ShipId,out name))ships[battle.ShipId]=name=Ships.Translate(name);
+                        }catch(Exception){ /* Still show the KM if the public name service is offline. */ }
+                    }
+                }
+                if(closed || feed==null)return;
+                if(!String.IsNullOrEmpty(name))battle.Ship=name;
+            }
+            board.NotifyLoss(battle,DateTime.UtcNow);
         }
         void SetStatus(string message)
         {

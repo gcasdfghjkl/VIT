@@ -1,6 +1,9 @@
 * text=auto
 *.cs text eol=crlf
 *.ps1 text eol=crlf
-*.xaml text eol=crlf
+# WPF embeds the raw XAML bytes. Keep fresh Windows checkouts byte-identical.
+*.xaml text eol=lf
 *.tsv text eol=lf
+JumpBridges.json text eol=lf
+JumpBridges.md text eol=lf
 *.png binary

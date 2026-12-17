@@ -373,8 +373,49 @@ def fade(stars):
     return np.array([seats[s.name] for s in stars])
 
 
+# Approved A layout. Keep names rather than Universe.tsv row numbers so the
+# same diagram can be packed after an SDE reorder. Columns/rows are zero-based.
+WEST_A = '''
+. FO8M-2 4U90-Z AD-CBT . 33RB-O . . S-DN5M . ZZZR-5 . 85-B52 . . . . N2IS-B 5S-KXA . . .
+QPO-WI R8S-1K T-945F N-TFXK 3OAT-Q X-Z4DA . NC-N3F JU-OWQ . MXX5-9 E-FIC0 YZ-UKA . O-2RNZ 3JN9-Q . . 43B-O1 VPLL-N GY5-26 .
+. 94-H3F CU9-T0 DKUK-G . C7Y-7Z II-5O9 2O9G-D . RO0-AF ZOYW-O 3QE-9Q . . AGG-NR OWXT-5 . 3T7-M8 WUZ-WM 4N-BUI . XCBK-X
+. XCF-8N FMB-JP . . VFK-IV I30-3A . . 5W3-DG . . . . LEK-N5 0V0R-R . MZ1E-P J1AU-9 UEJX-G . .
+. K5F-Z2 0P-F3K TXME-A 2-KF56 2R-CRW . . LT-DRO 7T6P-C . E3UY-6 . . . . . . X3-PBC A4L-A2 CZDJ-1 9CK-KZ
+. . . . YA0-XJ . CCP-US . 8S28-3 . . . . . . . . . U-TJ7Y . UJY-HE RG9-7U
+. . . . CR-IFM HHK-VL DO6H-Q . A8I-C5 C-H9X7 ION-FG BDV3-T 12YA-2 5-9WNU EL8-4Q JC-YX8 . . . . . .
+. 8QMO-E X5-UME . E-9ORY P-33KR K4YZ-Y U-INPD DK-FXK M-76XI O-BY0Y 2D-0SO D7T-C0 . KI-TL0 N-H32Y . . M-YCD4 . . .
+I-UUI5 MPPA-A GME-PQ C4C-Z4 L-C3O7 . . . ZJET-E R-LW2I KQK1-2 X47L-Q UR-E6D 8S-0E1 XI-VUF WW-KGD . XQ-PXU Q-5211 R-2R0G . .
+. . . X36Y-G O1Y-ED DW-T2I C8-CHY . . 4-ABS8 . DP-1YE 2-6TGQ 5ZXX-K PFU-LH . . CR-AQH 93PI-4 G-M4I8 . .
+E9KD-N FIO1-8 YKSC-A . . L-SCBU O-CNPR ROIR-Y . J-CIJV B8EN-S 3V8-LJ R6XN-9 JE-D5U OE-9UF . . . EWOK-K EC-P8R . .
+WQY-IQ 8W-OSE C-OK0R . . VRH-H7 . . 7X-VKB G95-VZ X-7OMU F-NMX6 . L-TS8S . . O-N8XZ MI6O-6 . TFA0-U DT-TCD .
+. . 0-ARFO . . . . E-Z2ZX P-2TTL B-9C24 CXN1-Z KLY-C0 . 7RM-N0 GA-P6C . ZKYV-W FWA-4V RZC-16 MQ-NPY Y2-6EA .
+. . . . . . . RORZ-H O-A6YN OGV-AS UI-8ZE CL6-ZG RD-G2R UC3H-Y KDV-DE S-MDYI . . . RQH-MY D2-HOS .
+. . . . . . . KU5R-W H1-J33 Y-C3EQ 7D-0SQ . . MT9Q-S 6GWE-A J-OK0C . . . . HPS5-C .
+'''
+
+
+def pack_west(stars):
+    west = {s.name: s for s in stars if s.region in ('黑渊', '德克廉', '斐德')}
+    grid = [row.split() for row in WEST_A.strip().splitlines()]
+    if len(grid) != 15 or any(len(row) != 22 for row in grid):
+        raise ValueError('expected a 22 x 15 west diagram')
+    rows = []
+    for y, row in enumerate(grid):
+        for x, name in enumerate(row):
+            if name == '.':
+                continue
+            star = west.pop(name)
+            if star.region != ('德克廉' if y < 6 else '斐德' if x < 7 else '黑渊'):
+                raise ValueError('wrong panel for ' + name)
+            rows.append(f'{star.id}\t{x}\t{y}\n')
+    if west:
+        raise ValueError('unplaced western systems: ' + ', '.join(west))
+    (ROOT / 'WestA.tsv').write_text(''.join(sorted(rows)), encoding='utf-8', newline='\n')
+
+
 def main():
     stars = sorted(universe(), key=lambda s: s.id)
+    pack_west(stars)
     regions = defaultdict(list)
     for s in stars:
         regions[s.region].append(s)

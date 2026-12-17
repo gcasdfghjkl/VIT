@@ -38,6 +38,36 @@ namespace LocalWatch
         static readonly Rect WestDeklein=new Rect(-.62,-.97,1.62,.88);
         static readonly Rect WestPureBlind=new Rect(-.62,-.05,1.62,1.05);
 
+        // West A is one shared grid, not three independently fitted CCP maps.
+        // Crop just the drawing area of the reference (33,127)..(2407,1501).
+        bool WestTopology {get{return Projecting && RegionCluster==2 && Topology;}}
+        double WestStepX {get{return 105.15*HalfW*zoom/1187;}}
+        double WestStepY {get{return 89.68*HalfH*zoom/687;}}
+        static Point WestSlot(double col,double row)
+        {
+            return new Point((116+col*105.15-1220)/1187,(193+row*89.68-814)/687);
+        }
+        Point WestPoint(double col,double row)
+        {
+            var p=WestSlot(col,row);
+            return new Point((p.X*HalfW-x)*zoom+ActualWidth/2,(p.Y*HalfH-5-y)*zoom+ActualHeight/2);
+        }
+        static readonly Lazy<Dictionary<int,Point>> westGrid=new Lazy<Dictionary<int,Point>>(ReadWestGrid);
+        static readonly Lazy<HashSet<Point>> westSeats=new Lazy<HashSet<Point>>(()=>new HashSet<Point>(westGrid.Value.Values));
+        static Dictionary<int,Point> ReadWestGrid()
+        {
+            var grid=new Dictionary<int,Point>();
+            using(var input=System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("WestA.tsv"))
+            using(var reader=new System.IO.StreamReader(input)){
+                string line;
+                while((line=reader.ReadLine())!=null){
+                    var f=line.Split('\t');
+                    grid.Add(int.Parse(f[0]),WestSlot(int.Parse(f[1]),int.Parse(f[2])));
+                }
+            }
+            return grid;
+        }
+
         internal void SetReach(Star center,int radius)
         {
             Rally=center;
@@ -76,7 +106,8 @@ namespace LocalWatch
         internal void FitCluster(int clusterIndex)
         {
             Projecting=true;RegionCluster=clusterIndex;
-            Rally=null;Reach.Clear();inner.Clear();
+            Rally=clusterIndex==1?map.Find("G06-8Y"):clusterIndex==2?map.Find("X47L-Q"):null;
+            Reach.Clear();inner.Clear();
             if(clusterIndex==3){BuildIslandSlots();ResetProjection();return;}
             string[] names=clusterIndex==1?new[]{"血脉","特纳","维纳尔"}:new[]{"斐德","德克廉","黑渊"};
             var members=nodes.Where(s=>names.Contains(s.Region)).ToArray();
@@ -86,6 +117,9 @@ namespace LocalWatch
                 PlaceIsland(members,"血脉",NorthBranch,target);
                 PlaceIsland(members,"特纳",NorthTenal,target);
                 PlaceIsland(members,"维纳尔",NorthVenal,target);
+            }else if(WestTopology){
+                var grid=westGrid.Value;
+                foreach(var star in members)target.Add(star.Id,grid[star.Id]);
             }else{
                 PlaceIsland(members,"德克廉",WestDeklein,target);
                 PlaceIsland(members,"斐德",WestFade,target);
@@ -109,6 +143,11 @@ namespace LocalWatch
         // may have different neighbours and seats in multiple diagrams.
         static readonly Lazy<Dictionary<string,Dictionary<int,Point>>> panels=
             new Lazy<Dictionary<string,Dictionary<int,Point>>>(ReadPanels);
+        internal static IEnumerable<int> CorePanelIds(bool includeRing=false)
+        {
+            var core=new[]{"静寂谷","特布特","对舞之域"}.SelectMany(key=>panels.Value[key].Keys);
+            return includeRing?core.Union(panels.Value["ring"].Keys):core;
+        }
         static Dictionary<string,Dictionary<int,Point>> ReadPanels()
         {
             var result=new Dictionary<string,Dictionary<int,Point>>();
@@ -210,8 +249,8 @@ namespace LocalWatch
         }
 
         // Avoid flattening the northern regions on ultrawide windows.
-        double HalfW {get{return Math.Max(1,Math.Min(ActualWidth/2-39,RegionCluster==1?HalfH*1.7:double.MaxValue));}}
-        double HalfH {get{return Math.Max(1,ActualHeight/2-31);}}
+        double HalfW {get{return Math.Max(1,Math.Min(ActualWidth/2-(WestTopology?12:39),RegionCluster==1?HalfH*1.7:double.MaxValue));}}
+        double HalfH {get{return Math.Max(1,ActualHeight/2-(WestTopology?10:31));}}
 
         int LabelRank(Star a)
         {
@@ -324,9 +363,51 @@ namespace LocalWatch
         }
 
         internal int DrawnGateCount {get;private set;}
+        // Share the detour around F-NMX6 with route overlays in either direction.
+        void DrawGateLine(DrawingContext d,Pen pen,Star a,Star b)
+        {
+            if(WestTopology && Math.Min(a.Id,b.Id)==30001978 && Math.Max(a.Id,b.Id)==30001989){
+                var bend=WestPoint(10.99,10.5);
+                d.DrawLine(pen,P(a),bend);d.DrawLine(pen,bend,P(b));
+            }else d.DrawLine(pen,P(a),P(b));
+        }
+        static string WestColor(string region)
+        {
+            return region=="德克廉"?"#FFBD72":region=="斐德"?"#B7A3FF":"#65CBFF";
+        }
+        static string WestInk(string region)
+        {
+            if(!Themes.Current.Light)return WestColor(region);
+            return region=="德克廉"?"#92400E":region=="斐德"?"#6D28D9":"#0369A1";
+        }
+        void WestGates(DrawingContext d)
+        {
+            var focus=hovered??Selected;
+            var light=Themes.Current.Light;
+            var outline=PenOf(light?Themes.Current.ChartSky:"#0A1220",4.5);
+            var border=PenOf(light?"#1E293B":"#F6FAFF",2.2);
+            var next=PenOf(light?"#047857":"#65F6CE",2.5);
+            // Draw inter-region links above local gates, then the focused fan.
+            for(int pass=0;pass<3;pass++){
+                if(hovered!=null && pass<2)d.PushOpacity(.4);
+                foreach(var a in cluster)foreach(var id in a.Gates){
+                    if(a.Id>=id || !layout.ContainsKey(id))continue;
+                    var b=map.Stars[id];
+                    int layer=a==focus||b==focus?2:a.Region!=b.Region?1:0;
+                    if(layer!=pass)continue;
+                    DrawGateLine(d,outline,a,b);
+                    if(pass==0)d.PushOpacity(.71);
+                    DrawGateLine(d,pass==2?next:pass==1?border:PenOf(WestInk(a.Region),1.35),a,b);
+                    if(pass==0)d.Pop();
+                    DrawnGateCount++;
+                }
+                if(hovered!=null && pass<2)d.Pop();
+            }
+        }
         void ProjectionGates(DrawingContext d)
         {
             DrawnGateCount=0;
+            if(WestTopology){WestGates(d);return;}
             bool light=Themes.Current.Light,ringMode=RegionCluster==0;
             var focus=hovered??Selected;
             var background=PenOf(light?Themes.Current.ChartSky:"#08121F",ringMode?3.0:4.0);
@@ -395,9 +476,39 @@ namespace LocalWatch
             }
         }
 
+        void WestPanel(DrawingContext d,string region,string caption,int left,int top,int right,int bottom,double col,int row)
+        {
+            var a=WestPoint(left,top);var b=WestPoint(right,bottom);
+            double sx=WestStepX/105.15,sy=WestStepY/89.68;
+            var box=new Rect(new Point(a.X-(left==0?83:46)*sx,a.Y-(top==0?66:39)*sy),
+                new Point(b.X+(right==21?82.85:46)*sx,b.Y+(bottom==14?52.48:39)*sy));
+            if(!box.IntersectsWith(new Rect(RenderSize)))return;
+            var color=WestInk(region);
+            var tint=color.Substring(1);
+            d.DrawRoundedRectangle(Ink("#11"+tint),PenOf("#52"+tint,1),box,10,10);
+            double scale=Math.Min(1,Math.Min(sx,sy));
+            var dot=Ink("#38"+tint);
+            for(int i=left;i<=right;i++)for(int j=top;j<=bottom;j++){
+                if(!westSeats.Value.Contains(WestSlot(i,j)))
+                    d.DrawEllipse(dot,null,WestPoint(i,j),1.8*scale,1.8*scale);
+            }
+            // These gaps in the mesh fit both lines without covering a gate.
+            var p=WestPoint(col,row);
+            var title=ChartText(region,30*scale,color);
+            var detail=ChartText(caption,15*scale,color);
+            d.DrawText(title,new Point(p.X-title.Width/2,p.Y-12*scale-title.Height/2));
+            d.DrawText(detail,new Point(p.X-detail.Width/2,p.Y+20*scale-detail.Height/2));
+        }
+
         void DrawBands(DrawingContext d)
         {
             mapCaptions.Clear();
+            if(WestTopology){
+                WestPanel(d,"德克廉","DEKLEIN   /   68",0,0,21,5,16.5,5);
+                WestPanel(d,"斐德","FADE   /   27",0,6,6,14,4.5,14);
+                WestPanel(d,"黑渊","PURE BLIND   /   85",7,6,21,14,20.5,7);
+                return;
+            }
             if(RegionCluster==1){
                 DrawIslandCard(d,NorthBranch,"血脉 Branch","#38BDF8");
                 DrawIslandCard(d,NorthTenal,"特纳 Tenal","#C09AFF");

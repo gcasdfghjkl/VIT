@@ -1,5 +1,7 @@
 # VIT UI ↔ Code-Behind Interface Contracts
 
+2.6.1-beta.6: lead owns new Main.xaml ComboBox EdgeScreen and Button UniverseFit, retains Nearby, all existing names and keys. KM actions and bridge checks in code. No UI-agent model substitution.
+
 2.6.1-beta.5: lead keeps TestLocal, TestSpike and all existing keys. Add CheckBox DScanEnabled in Main.xaml for selected-channel dscan.info reads. Lead binds it and verifies. West previews do not change shipped map data.
 
 2.6.1-beta.4: Main.xaml adds CheckBox EdgeLeft and Button TestWormhole; lead owns controls, bindings, code-built risk prompts and tests. Preserve existing keys and names.

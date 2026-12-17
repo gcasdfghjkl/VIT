@@ -12,7 +12,7 @@ using System.Windows.Media;
 
 namespace LocalWatch
 {
-    static class BridgeSource
+    static partial class BridgeSource
     {
         static readonly Regex exportHeader=new Regex(@"(?i)^from[,\t]to\r?(\n|$)",RegexOptions.Compiled);
         static readonly Regex exportLine=new Regex(@"(?m)^[ \t]*(?:\d+[ \t]+)?([^\r\n»]+?)[ \t]*»[ \t]*([^\r\n»]+?)(?:[ \t]+-[ \t]+[^\r\n]*)?\r?$",RegexOptions.Compiled);
@@ -181,8 +181,10 @@ namespace LocalWatch
             bridgeStatus=text;
             var p=config.BridgePilot;
             string detail=(p.HasEsi()?p.Pilot+"  ":"")+text;
-            Get<Button>("Bridges").ToolTip=detail+"\n在线线路表 "+subStatus+"\n"+personalStatus+"\n点击管理跳桥数据源";
+            Get<Button>("Bridges").ToolTip=detail+"\n在线线路表 "+subStatus+"\n"+personalStatus+"\n作者版："+authorStatus+"\n点击管理跳桥数据源";
             if(syncLine==null)return;
+            authorLine.Text=authorStatus;personalLine.Text=personalStatus;
+            chooseAuthor.IsEnabled=!authorBusy;
             syncLine.Text=detail;
             subLine.Text=subStatus;
             subscribe.IsEnabled=!fetching;
@@ -217,6 +219,7 @@ namespace LocalWatch
         }
         async void SyncBridges(bool force=false)
         {
+            SyncAuthor(false,force);
             if(closed||syncing)return;
             SyncSubscription(config.BridgeUrl,force);
             syncing=true;
@@ -296,12 +299,14 @@ namespace LocalWatch
                 subStatus="已取消订阅";board.Save();RebuildRoutes();SyncStatus(bridgeStatus);
             };
             subLine=label("");subLine.Foreground=UI.Ink("#7DD3FC");subLine.FontSize=12;head.Children.Add(subLine);
+            head.Children.Add(label("JumpBridges.txt  /  作者个人维护，可自行修改。请在游戏内核实通行权限。"));
             var personalBar=new DockPanel{Margin=new Thickness(0,2,0,4)};
             var reload=new Button{Content="重读清单",Height=25,ToolTip="从程序目录读取 JumpBridges.txt，每行两个以空格分开的星系"};
-            var state=label(personalStatus);state.ToolTip=PersonalPath;
-            DockPanel.SetDock(reload,Dock.Right);personalBar.Children.Add(reload);personalBar.Children.Add(state);
+            personalLine=label(personalStatus);personalLine.ToolTip=PersonalPath;
+            DockPanel.SetDock(reload,Dock.Right);personalBar.Children.Add(reload);personalBar.Children.Add(personalLine);
             head.Children.Add(personalBar);
-            reload.Click+=delegate{state.Text=LoadPersonal(PersonalPath);RebuildRoutes();SyncStatus(bridgeStatus);};
+            reload.Click+=delegate{LoadPersonal(PersonalPath);RebuildRoutes();SyncStatus(bridgeStatus);};
+            AddAuthorControls(head,label);
             head.Children.Add(label("已同步线路   /   含个人清单，相同端点自动合并"));
             autoRows=field("");autoRows.Height=76;autoRows.IsReadOnly=true;head.Children.Add(autoRows);
             head.Children.Add(label("添加跳桥    /    输入中文或英文星系名，按双向线路计算"));
@@ -366,6 +371,7 @@ namespace LocalWatch
             SyncStatus(bridgeStatus);
             dialog.Closed+=delegate{
                 syncLine=subLine=null;autoRows=null;
+                authorLine=personalLine=null;chooseAuthor=null;
                 subscribe=unsubscribe=connectButton=fetchButton=forgetButton=null;
                 cancelLogin.Cancel();cancelLogin.Dispose();
             };

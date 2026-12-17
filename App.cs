@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.6.1.5")]
-[assembly: AssemblyFileVersion("2.6.1.5")]
-[assembly: AssemblyInformationalVersion("2.6.1-beta.5")]
+[assembly: AssemblyVersion("2.6.1.6")]
+[assembly: AssemblyFileVersion("2.6.1.6")]
+[assembly: AssemblyInformationalVersion("2.6.1-beta.6")]
 
 namespace LocalWatch
 {
@@ -106,7 +106,7 @@ namespace LocalWatch
                 {
                     Reader.Annotate(canvas,reading,z,redOnly);image.Source=UI.Source(canvas,false);
                 }
-                Dialog.Get<TextBlock>("Summary").Text=reading.Description();
+                Dialog.Get<TextBlock>("Summary").Text=reading.Description()+"  ·  背景 "+reading.BackgroundLight+(reading.BrightBackground?"（偏亮）":"");
                 reset.IsEnabled=!String.IsNullOrEmpty(z.SelfHash);
                 note.Text=reading.Rows.Count>0?"当前规则会提醒 "+reading.Count(redOnly)+" 人。此处显示框选时的静态画面。":"未找到名单，请调整蓝线、亮度或重新框选。";
             };
@@ -381,6 +381,7 @@ namespace LocalWatch
             Main.Get<Button>("Mute").Click+=delegate{Mute();};
             Main.Get<Button>("ClearLog").Click+=delegate{Main.Get<StackPanel>("Log").Children.Clear();};
             SetupRange();
+            SetupEdgeScreens();
             var edgeToggle=Main.Get<CheckBox>("EdgeAlerts");
             edgeToggle.IsChecked=config.EdgeAlerts;
             edgeToggle.Click+=delegate{config.EdgeAlerts=edgeToggle.IsChecked==true;if(!config.EdgeAlerts)CloseEdges();Save();};
@@ -395,7 +396,7 @@ namespace LocalWatch
             lossToggle.IsChecked=config.BigLossAlerts;
             lossToggle.Click+=delegate{config.BigLossAlerts=lossToggle.IsChecked==true;Save();};
             Main.Get<Button>("TestLocal").Click+=delegate{Play(3,Cue.Local);ShowEdge(Cue.Local,3,"4-HWWF  /  试听","本地名单  ·  预警目标 1 人");};
-            Main.Get<Button>("TestLoss").Click+=delegate{Play(1,Cue.BigLoss);ShowEdge(Cue.BigLoss,1,"13.70 B ISK  /  试听","吉他  ·  战报示例");};
+            Main.Get<Button>("TestLoss").Click+=delegate{Play(1,Cue.BigLoss);ShowEdge(Cue.BigLoss,1,"夜神级  /  13.70 B ISK","吉他  ·  试听示例，非真实 KM");};
             Main.Get<Button>("HistoryToggle").Click+=delegate{SetHistory(!config.ShowHistory);};
             Main.Get<Button>("TestDetails").Click+=delegate{Play(2,Cue.Details);};
             Main.Get<Button>("TestSuspect").Click+=delegate{Play(2,Cue.Suspected);};
@@ -1110,6 +1111,7 @@ namespace LocalWatch
             var own=reading.Rows.Where(r=>r.Kind==Relation.Self).ToArray();
             string self=own.Length==0?"":own.Length==1?"  本人 "+(names.Name(own[0].Signature)??""):"  无图标 "+own.Length;
             var info=reading.Rows.Count==0?"未识别，请校准":(live?"":"预览 ")+(reading.Population.HasValue?"本地 "+reading.Population+"  ":"")+"可见 "+reading.Rows.Count+"  预警 "+n+self;
+            if(reading.BrightBackground)info+="  ·  亮背景补偿 "+reading.BackgroundLight;
             area.Info(info,n>0 || reading.Rows.Count==0 || own.Length>1);
             if(own.Length>1)area.Card.Get<TextBlock>("Info").ToolTip=info+"\n多个名字缺少图标，请确认图标列未被截掉。";
         }

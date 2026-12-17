@@ -14,6 +14,8 @@ namespace LocalWatch
         public DateTime Time;
         public string Pilot,Text;
         public string Channel="",Tags="",Summary="",Hull="",Quantity="",WatchReason="";
+        internal HullObservation Observation;
+        internal DateTime HullMemoryAt;
         public string[] Targets=new string[0];
         public string[] PlainWords=new string[0];
         public bool Local,Inferred,HighValue,Colored,IsShuttle,SpecialWatch,EssTheft,Likely;
@@ -33,6 +35,7 @@ namespace LocalWatch
         public string JumpBadge {get{return Jumps<0?"":Jumps==0?"本地":Jumps+"跳";}}
         public string JumpTint {get{bool l=Themes.Current.Light;return Jumps<0?(l?"#475569":"#71717A"):Jumps<=2?(l?"#B91C1C":"#FF8793"):Jumps<=4?(l?"#B45309":"#FFB460"):(l?"#475569":"#A1A1AA");}}
         public string Explanation {get{return Channel+"  "+DisplayTime.Both(Time)+(Jumps>=0?"  "+(Jumps==0?"当前星系":Jumps+" 跳"):"")+"\n"+(Summary==""?Kind:Summary)+(Inferred?"  星系根据上下文推断":"")+"\n"+Detail+
+            (HullMemoryAt==DateTime.MinValue?"":"\n舰型记忆 · 同频道原报 "+DisplayTime.Both(HullMemoryAt))+
             (Scan==null?"":"\nDScan  "+Scan.Summary+"\n"+Scan.Detail+"\n扫描艘数不等于敌对人数");}}
         public string Brief {get{return (Colored?"[增] ":"")+(Scan==null?"":"DScan "+Scan.Summary+" · ")+(Summary==""?Detail:Summary);}}
         public string Kind {get;set;}
@@ -80,6 +83,13 @@ namespace LocalWatch
             public Encoding Encoding;
             public Signal Position;
             public List<Signal> Entries=new List<Signal>();
+            public List<Signal> RecentHulls=new List<Signal>();
+            public void Trim(int count)
+            {
+                var now=DateTime.UtcNow;
+                RecentHulls.AddRange(Entries.Take(count).Where(e=>e.Observation!=null && e.Observation.Hull!="" && HullMemory.Live(e.Time,now)));
+                Entries.RemoveRange(0,count);
+            }
         }
         public LogBook(Universe u){map=u;}
         internal Signal Parse(string line,string actor,Star current,bool local,bool skipTextPilots=false,HashSet<string> knownPilots=null)
@@ -145,13 +155,13 @@ namespace LocalWatch
                     entry.Channel=channel;
                     if(!local && ChannelIntel.Accepts(entry,keywords)){
                         ChannelIntel.Context(entry,s.Entries,map);
-                        ChannelIntel.ReconcileWithHistory(entry,s.Entries);
+                        ChannelIntel.ReconcileLocal(entry,s.Entries);
                     }
                     if(knownPilots!=null && entry.Targets.Length>0)foreach(var tgt in entry.Targets)knownPilots.Add(tgt);
                     if(entry.Kind=="移动")s.Position=entry;
-                    s.Entries.Add(entry);if(s.Entries.Count>800)s.Entries.RemoveRange(0,400);
+                    s.Entries.Add(entry);if(s.Entries.Count>800)s.Trim(400);
                 }
-                if(s.Entries.Count>400)s.Entries.RemoveRange(0,s.Entries.Count-400);
+                if(s.Entries.Count>400)s.Trim(s.Entries.Count-400);
             }
         }
         static bool SameSize(string path,long offset)
@@ -219,7 +229,7 @@ namespace LocalWatch
                         }
                         if(ChannelIntel.Accepts(next,keywords)){
                             ChannelIntel.Context(next,history,map);
-                            ChannelIntel.ReconcileWithHistory(next,history);
+                            ChannelIntel.ReconcileLocal(next,history);
                         }
                         history.Add(next);
                     }
@@ -228,8 +238,20 @@ namespace LocalWatch
             }
             Positions=sessions.Values.Where(s=>s.Position!=null).Select(s=>s.Position).OrderByDescending(e=>e.Time)
                 .GroupBy(e=>e.Pilot).Select(g=>g.First()).Take(12).ToList();
+            var now=DateTime.UtcNow;
+            foreach(var session in sessions.Values)session.RecentHulls.RemoveAll(e=>!HullMemory.Live(e.Time,now));
             var events=sessions.Values.SelectMany(s=>s.Entries).OrderByDescending(e=>e.Time)
-                .GroupBy(e=>e.Channel+"|"+e.Time.Ticks+"|"+e.Pilot+"|"+e.Text+"|"+e.Place).Select(g=>g.First()).ToList();
+                .GroupBy(e=>e.Channel+"|"+e.Time.Ticks+"|"+e.Pilot+"|"+e.Text+"|"+e.Place).Select(g=>g.FirstOrDefault(e=>e.Colored)??g.First()).ToList();
+            var memory=new HullMemory(now);
+            using(var older=sessions.Values.SelectMany(s=>s.RecentHulls).OrderBy(e=>e.Time).GetEnumerator()){
+                bool more=older.MoveNext();
+                for(int i=events.Count-1;i>=0;i--){
+                    var e=events[i];
+                    while(more && older.Current.Time<=e.Time){memory.Remember(older.Current);more=older.MoveNext();}
+                    memory.Remember(e);
+                    events[i]=memory.Fill(e,true);
+                }
+            }
             Events=events.Take(150).ToList();
             ScanRows=events.Where(e=>!e.Local && (e.Kind=="危险" || e.Kind=="安全" || e.ScanId!=null) && ChannelIntel.MatchAny(e.Channel,keys)).Take(800).ToList();
             Intel=events.Where(e=>(keys.Length==0?e.Local:ChannelIntel.MatchAny(e.Channel,keys)) &&

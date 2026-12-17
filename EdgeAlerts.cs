@@ -4,11 +4,14 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Rectangle=System.Drawing.Rectangle;
+using Screen=System.Windows.Forms.Screen;
 
 namespace LocalWatch
 {
@@ -18,11 +21,13 @@ namespace LocalWatch
         public readonly string Title,Detail,Label,Color;
         public readonly long Until;
         public readonly bool Urgent,Flash;
-        public EdgeItem(long now,Cue cue,int level,string title,string detail)
+        public readonly string Link;
+        public EdgeItem(long now,Cue cue,int level,string title,string detail,long killId=0)
         {
             Title=title;Detail=(detail??"").Replace('\r',' ').Replace('\n',' ');
             Flash=cue==Cue.Local || cue==Cue.MassEntry;
-            Until=now+(Flash?6000:3000);
+            if(cue==Cue.BigLoss && killId>0)Link=new Battle{Id=killId}.Link;
+            Until=now+(Flash?6000:cue==Cue.BigLoss?10000:3000);
             Urgent=Flash || cue==Cue.Confirmed || cue==Cue.Suspected || cue==Cue.Horkkisen || level==3;
             switch(cue){
                 case Cue.Local:Label="本地进人";Color="#FF637C";break;
@@ -74,6 +79,7 @@ namespace LocalWatch
         readonly Canvas panel=new Canvas{ClipToBounds=true};
         readonly EdgeQueue queue=new EdgeQueue();
         readonly Dictionary<EdgeItem,Border> views=new Dictionary<EdgeItem,Border>();
+        readonly Dictionary<EdgeItem,Popup> links=new Dictionary<EdgeItem,Popup>();
         readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(50)};
         readonly TextBlock fold=Text("",12,"#C6D4E7");
         readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
@@ -91,10 +97,11 @@ namespace LocalWatch
                 SetWindowLong(hwnd,ExStyle,GetWindowLong(hwnd,ExStyle)|TransparentStyle|ToolWindow|NoActivate);
             };
             timer.Tick+=delegate{
+                UpdateLinks();
                 if(!queue.Expire(clock.ElapsedMilliseconds))return;
                 LayoutCards();if(queue.Items.Count==0){timer.Stop();Hide();}
             };
-            Closed+=delegate{timer.Stop();};
+            Closed+=delegate{timer.Stop();CloseLinks();};
         }
         static TextBlock Text(string value,double size,string color)
         {
@@ -105,12 +112,47 @@ namespace LocalWatch
         {
             var body=new StackPanel{Margin=new Thickness(10,0,10,0),VerticalAlignment=VerticalAlignment.Center};
             var heading=new DockPanel();
-            var badge=Text(item.Label,12,item.Color);badge.FontWeight=FontWeights.Bold;badge.Margin=new Thickness(0,0,13,0);
-            var name=Text(item.Title,14,"#F4F8FF");name.FontWeight=FontWeights.SemiBold;
+            var badge=Text(item.Label,12,item.Color);badge.FontWeight=FontWeights.Bold;badge.Margin=new Thickness(0,0,10,0);
+            var name=Text(item.Title,14,"#F4F4F5");name.FontWeight=FontWeights.SemiBold;
             heading.Children.Add(badge);heading.Children.Add(name);body.Children.Add(heading);
-            var detail=Text(item.Detail,12,"#C8D7E9");detail.Margin=new Thickness(0,2,0,0);body.Children.Add(detail);
-            return new Border{Width=CardWidth,Height=54,Background=UI.Ink("#F5111E30"),CornerRadius=left?new CornerRadius(0,6,6,0):new CornerRadius(6,0,0,6),
+            var row=new DockPanel{Margin=new Thickness(0,2,0,0)};
+            if(item.Link!=null){
+                var link=Text("打开 zKB ↗",12,"#7DD3FC");link.TextDecorations=TextDecorations.Underline;
+                link.Height=20;link.Padding=new Thickness(5,0,0,0);DockPanel.SetDock(link,Dock.Right);row.Children.Add(link);
+                body.Tag=link;
+            }
+            row.Children.Add(Text(item.Detail,12,"#D4D4D8"));body.Children.Add(row);
+            return new Border{Width=CardWidth,Height=54,Background=UI.Ink("#FB18181C"),CornerRadius=new CornerRadius(1),
                 BorderThickness=left?new Thickness(0,0,4,0):new Thickness(4,0,0,0),BorderBrush=UI.Ink(item.Color),Child=body};
+        }
+        // The stack stays WS_EX_TRANSPARENT. Only the settled zKB text gets its own
+        // tiny non-activating popup; never intercept a game click during animation.
+        void CloseLinks()
+        {
+            foreach(var link in links.Values)link.IsOpen=false;
+            links.Clear();
+        }
+        void UpdateLinks()
+        {
+            if(!IsVisible)return;
+            foreach(var item in queue.Items){
+                if(item.Link==null)continue;
+                Popup old;
+                if(item.Until<=clock.ElapsedMilliseconds){
+                    if(links.TryGetValue(item,out old)){old.IsOpen=false;links.Remove(item);}continue;
+                }
+                if(links.ContainsKey(item))continue;
+                var card=views[item];var shift=(TranslateTransform)card.RenderTransform;
+                if(shift.X!=0 || shift.Y!=queue.Items.IndexOf(item)*Stride)continue;
+                var anchor=(TextBlock)((StackPanel)card.Child).Tag;
+                if(anchor.ActualWidth<1)continue;
+                var hit=new Border{Width=anchor.ActualWidth,Height=anchor.ActualHeight,Background=UI.Ink("#01000000"),
+                    ToolTip=item.Link,Cursor=Cursors.Hand};
+                hit.MouseLeftButtonUp+=(s,e)=>{e.Handled=true;Tactical.Open(item.Link);};
+                var popup=new Popup{PlacementTarget=anchor,Placement=PlacementMode.Relative,Child=hit,
+                    AllowsTransparency=true,StaysOpen=true,Focusable=false};
+                links[item]=popup;popup.IsOpen=true;
+            }
         }
         static DoubleAnimation Slide(double to,int ms)
         {
@@ -118,6 +160,7 @@ namespace LocalWatch
         }
         void LayoutCards()
         {
+            CloseLinks();
             foreach(var key in views.Keys.Except(queue.Items).ToList()){panel.Children.Remove(views[key]);views.Remove(key);}
             fold.Visibility=queue.Folded>0?Visibility.Visible:Visibility.Collapsed;
             fold.Text="已折叠  "+queue.Folded+"  条较早提醒";
@@ -145,11 +188,18 @@ namespace LocalWatch
                 }
             }
         }
-        public void Push(Window main,Settings settings,Cue cue,int level,string title,string detail)
+        internal static Screen Destination(string device,IntPtr main)
+        {
+            return Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==device)??Screen.FromHandle(main);
+        }
+        public void Push(Window main,Settings settings,Cue cue,int level,string title,string detail,long killId)
         {
             if(!IsVisible){
-                var work=System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(main).Handle).WorkingArea;
-                var dpi=VisualTreeHelper.GetDpi(main);
+                var work=Destination(settings.EdgeScreen,new WindowInteropHelper(main).Handle).WorkingArea;
+                // Let Windows send WM_DPICHANGED on the target monitor while hidden.
+                var hwnd=new WindowInteropHelper(this).EnsureHandle();
+                if(!SetWindowPos(hwnd,IntPtr.Zero,work.Left,work.Top,0,0,0x0015))return;
+                var dpi=VisualTreeHelper.GetDpi(this);
                 int w=(int)Math.Ceiling(Width*dpi.DpiScaleX),h=(int)Math.Ceiling(Height*dpi.DpiScaleY);
                 var desired=new Rectangle(fromLeft?work.Left:work.Right-w,work.Top+12,w,h);
                 var zones=settings.Zones.Where(z=>z.Enabled).SelectMany(z=>new[]{z,z.Location==null?null:z.Location.Box})
@@ -159,18 +209,41 @@ namespace LocalWatch
                 Show();
                 if(!SetWindowPos(new WindowInteropHelper(this).Handle,new IntPtr(-1),target.X,target.Y,w,h,0x0010)){Hide();return;}
             }
-            Enqueue(cue,level,title,detail);
+            Enqueue(cue,level,title,detail,killId);
         }
-        internal void Enqueue(Cue cue,int level,string title,string detail)
+        internal void Enqueue(Cue cue,int level,string title,string detail,long killId=0)
         {
             long now=clock.ElapsedMilliseconds;
-            queue.Add(new EdgeItem(now,cue,level,title,detail),now);LayoutCards();timer.Start();
+            queue.Add(new EdgeItem(now,cue,level,title,detail,killId),now);LayoutCards();timer.Start();
         }
     }
 
     partial class Dashboard
     {
         EdgeWindow edge;
+        void SetupEdgeScreens()
+        {
+            var picker=Main.Get<ComboBox>("EdgeScreen");
+            bool loading=false;
+            Action refresh=()=>{
+                loading=true;
+                var items=new Dictionary<string,string>{{"","屏幕 · 跟随主窗口"}};
+                foreach(var screen in Screen.AllScreens){
+                    string number=screen.DeviceName.Replace(@"\\.\DISPLAY","");
+                    items[screen.DeviceName]="屏幕 "+number+(screen.Primary?" 主屏":"")+"  ·  "+screen.Bounds.Width+"×"+screen.Bounds.Height;
+                }
+                string id=config.EdgeScreen??"";
+                if(!items.ContainsKey(id))items[id]="离线 · 暂跟随主窗口";
+                picker.ItemsSource=items;picker.SelectedValue=id;loading=false;
+            };
+            picker.DisplayMemberPath="Value";picker.SelectedValuePath="Key";
+            refresh();picker.DropDownOpened+=delegate{refresh();};
+            picker.SelectionChanged+=delegate{
+                if(loading || picker.SelectedValue==null)return;
+                config.EdgeScreen=(string)picker.SelectedValue;
+                if(edge!=null){edge.Close();edge=null;}Save();
+            };
+        }
         readonly BigLossFilter losses=new BigLossFilter();
         readonly Dictionary<string,long> specialEdges=new Dictionary<string,long>();
         Dictionary<string,SoundSite> previousSites=new Dictionary<string,SoundSite>();
@@ -179,7 +252,7 @@ namespace LocalWatch
             if(edge!=null){edge.Close();edge=null;}
             previousSites.Clear();specialEdges.Clear();
         }
-        void ShowEdge(Cue cue,int tone,string title,string detail,string key=null)
+        void ShowEdge(Cue cue,int tone,string title,string detail,string key=null,long killId=0)
         {
             if(!interactive || !startupHandled || !config.EdgeAlerts || exiting || editing)return;
             if(key!=null){
@@ -190,7 +263,7 @@ namespace LocalWatch
             }
             try{
                 if(edge==null)edge=new EdgeWindow(config.EdgeLeft);
-                edge.Push(Main,config,cue,tone,title,detail);
+                edge.Push(Main,config,cue,tone,title,detail,killId);
             }catch(Exception e){CloseEdges();Log("桌面滑条显示失败："+e.Message,true);}
         }
         void ShowReports(List<SoundSite> sites)
@@ -217,7 +290,7 @@ namespace LocalWatch
             Star star;string place=Tactical.Map.Stars.TryGetValue(hit.SystemId,out star)?star.DisplayName:"星系 #"+hit.SystemId;
             string ship=String.IsNullOrWhiteSpace(hit.Ship)?"舰型 #"+hit.ShipId:hit.Ship;
             string amount=hit.Amount+" ISK";
-            ShowEdge(Cue.BigLoss,1,amount,place+"  ·  "+ship+"  ·  "+hit.Attackers+" 名攻击者");
+            ShowEdge(Cue.BigLoss,1,ship+"  /  "+amount,place+"  ·  "+hit.Attackers+" 名攻击者",killId:hit.Id);
             Log("[乐子提醒] "+place+"  "+ship+"  损失 "+amount+"  "+hit.Link,false);
             long ms=watch.ElapsedMilliseconds;
             if(muted || !soundPolicy.CanPlayCue(Cue.BigLoss,ms))return;

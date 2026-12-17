@@ -2,6 +2,7 @@ param([switch]$Test,[switch]$Online,[switch]$Staged,[switch]$LegacyCsc)
 $ErrorActionPreference = "Stop"
 Set-Location -LiteralPath $PSScriptRoot
 & "$PSScriptRoot\MakeIcon.ps1"
+& "$PSScriptRoot\PackBridges.ps1"
 $fx = "$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $refs = @('System','System.Core','System.Drawing','System.Runtime','System.Runtime.WindowsRuntime','System.Security','System.Web','System.Net.Http','System.Web.Extensions','System.Windows.Forms','System.Xaml','System.Xml','WPF\WindowsBase','WPF\PresentationCore','WPF\PresentationFramework')
 $common = @('/nologo','/optimize+','/platform:x64','/codepage:65001','/win32manifest:app.manifest')
@@ -31,6 +32,7 @@ $common += 'Themes.cs'
 $common += 'EdgeAlerts.cs'
 $common += 'LocalRisk.cs'
 $common += @('DScan.cs','DScanReports.cs')
+$common += @('HullMemory.cs','AuthorBridges.cs','/resource:JumpBridges.json','/resource:WestA.tsv')
 $common += '/resource:Welcome.xaml'
 $output='VIT.exe'
 if ($Staged) {

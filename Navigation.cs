@@ -129,19 +129,21 @@ namespace LocalWatch
         internal void OpenCluster(int clusterIndex)
         {
             if(clusterIndex<1 || clusterIndex>3)throw new ArgumentOutOfRangeException("clusterIndex");
-            Chart.Topology=config.Dotlan;
+            Chart.Topology=clusterIndex==2?config.WestTopology:config.Dotlan;
             Chart.FitCluster(clusterIndex);
             MapMode(clusterIndex==3?"UmbrellaIslands":clusterIndex==1?"MapNorth":"MapWest");
             SelectKbTab(ClusterKbGroup);
             var target=Chart.Selected!=null && Chart.InProjection(Chart.Selected)?Chart.Selected:
-                Map.Stars.Values.FirstOrDefault(Chart.InProjection);
+                Chart.Rally??Map.Stars.Values.FirstOrDefault(Chart.InProjection);
             if(target!=null)Select(target,false);
         }
         void ToggleLayout()
         {
             if(!HasLayoutChoice)return;
             if(!Chart.Projecting){RegionMode(!Chart.Topology);return;}
-            config.Dotlan=Chart.Topology=!Chart.Topology;
+            Chart.Topology=!Chart.Topology;
+            if(Chart.RegionCluster==2)config.WestTopology=Chart.Topology;
+            else config.Dotlan=Chart.Topology;
             Chart.FitCluster(Chart.RegionCluster);
             MapMode(currentMode);board.Save();
         }
@@ -202,9 +204,9 @@ namespace LocalWatch
             bool leaving=!special && tools.Visibility==Visibility.Visible;
             tools.Visibility=special?Visibility.Visible:Visibility.Collapsed;
             Get<StackPanel>("RangeTools").Visibility=special?Visibility.Collapsed:Visibility.Visible;
-            Get<Button>("Nearby").Visibility=key=="All"?Visibility.Visible:Visibility.Collapsed;
+            Get<Button>("UniverseFit").Visibility=Get<Button>("Nearby").Visibility=key=="All"?Visibility.Visible:Visibility.Collapsed;
             if(special){
-                Write("ProjectionBadge",umbrella?"4-HWWF":KbGroupTitles[ClusterKbGroup]);
+                Write("ProjectionBadge",umbrella?"4-HWWF":KbGroupTitles[ClusterKbGroup]+(Chart.Rally==null?"":"  ·  集结 "+Chart.Rally.Name));
                 tools.ToolTip=Get<Button>(key).ToolTip;
                 var umbVis=umbrella?Visibility.Visible:Visibility.Collapsed;
                 Get<TextBlock>("InnerCount").Visibility=umbVis;
@@ -310,7 +312,7 @@ namespace LocalWatch
             if(target!=null&&Chart.Rally!=null&&target.Plotted)
                 text=(target==Chart.Rally?Chart.Rally.DisplayName+" 集结点":
                     Chart.Rally.DisplayName+" → "+target.DisplayName+" "+Chart.Rally.LightYears(target).ToString("0.00")+" ly "+
-                    (target.IsTriglavian?"三神裔不可跳入":Chart.Reach.Contains(target.Id)?"范围内":"范围外"))+"  |  "+text;
+                    (target.IsTriglavian?"三神裔不可跳入":Chart.InClusterView?"":Chart.Reach.Contains(target.Id)?"范围内":"范围外"))+"  |  "+text;
             var line=Get<TextBlock>("RouteLine");
             line.Text=text;line.ToolTip=text;line.Foreground=UI.Ink(alerts>0?(Themes.Current.Light?"#B45309":"#FFC479"):Themes.Current.Text);
             Get<Button>("CopyRoute").IsEnabled=path.Count>0;
@@ -335,7 +337,7 @@ namespace LocalWatch
             var gate=PenOf("#F6C667",2.7);
             var jump=PenOf(Projecting?"#FFD989":"#D3A6FF",3.4,DashStyles.Dash);
             Func<Star,bool> here=s=>s.Plotted && (cluster==null||layout.ContainsKey(s.Id));
-            if(Rally!=null)DrawReach(d);
+            if(Rally!=null && !InClusterView)DrawReach(d);
             var outline=PenOf("#0B1321",5);
             var jumpOutline=Projecting?PenOf("#705193",5.4):outline;
             foreach(var pair in Links)
@@ -346,8 +348,8 @@ namespace LocalWatch
             for(int i=1;i<Route.Count;i++){
                 Star a=Route[i-1],b=Route[i];if(!here(a)||!here(b))continue;
                 if(!a.Gates.Contains(b.Id)){DrawBridge(d,a,b,jump,jumpOutline);continue;}
-                if(Projecting)d.DrawLine(outline,P(a),P(b));
-                d.DrawLine(gate,P(a),P(b));
+                if(Projecting)DrawGateLine(d,outline,a,b);
+                DrawGateLine(d,gate,a,b);
             }
         }
     }

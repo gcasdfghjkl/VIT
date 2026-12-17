@@ -232,12 +232,19 @@ namespace LocalWatch
             return new Point((s.X-x)*zoom+ActualWidth/2,(s.Y-y)*zoom+ActualHeight/2);}
         Star Closest(Point at)
         {
+            if(WestTopology)return cluster.FirstOrDefault(a=>WestCard(P(a)).Contains(at));
             Star result=null;double best=13*13;
             foreach(var n in cluster??InBox(x+(at.X-ActualWidth/2)/zoom,y+(at.Y-ActualHeight/2)/zoom,13/zoom,13/zoom)){double d=(P(n)-at).LengthSquared;if(d<best){result=n;best=d;}}
             return result;
         }
         bool nearby;
-        public void All(){nearby=false;CacheOverview();StopZoom();ClearHover();Projecting=false;RegionCluster=0;cluster=null;x=-3;y=3;zoom=Math.Max(2,Math.Min(ActualWidth/122,ActualHeight/142));InvalidateVisual();}
+        public void All()
+        {
+            nearby=false;CacheOverview();StopZoom();ClearHover();Projecting=false;RegionCluster=0;cluster=null;
+            x=worldBounds.Left+worldBounds.Width/2;y=worldBounds.Top+worldBounds.Height/2;
+            zoom=Math.Max(2,Math.Min(ActualWidth/worldBounds.Width,ActualHeight/worldBounds.Height));
+            InvalidateVisual();
+        }
         public void FocusStar(Star s)
         {
             StopZoom();ClearHover();Selected=s;
@@ -276,6 +283,7 @@ namespace LocalWatch
             }
             DrawNavigation(d);
             if(Projecting && RegionCluster==3)DrawValeCaption(d);
+            if(WestTopology){DrawWestCards(d,light);return;}
             foreach(var a in cluster){
                 var p=P(a);
                 if(!Inside(p,32))continue;
@@ -306,6 +314,46 @@ namespace LocalWatch
             }
             if(Projecting)DrawProjectionNames(d);else DrawRegionalNames(d,light);
             foreach(var a in cluster)if(Local.ContainsKey(a.Id))LocalCount(d,a,P(a));
+        }
+        Rect WestCard(Point p)
+        {
+            double w=Math.Min(92,.8*WestStepX),h=Math.Min(36,.36*WestStepY);
+            return new Rect(p.X-w/2,p.Y-h/2,w,h);
+        }
+        void DrawWestCards(DrawingContext d,bool light)
+        {
+            var ports=light?"#1E293B":"#F1F5F9";
+            foreach(var a in cluster){
+                var p=P(a);var box=WestCard(p);
+                if(!Inside(p,50))continue;
+                bool port=a.Gates.Any(id=>layout.ContainsKey(id) && map.Stars[id].Region!=a.Region);
+                bool danger=Risk.Contains(a.Id),hot=Hits.ContainsKey(a.Id),rally=a==Rally;
+                bool focus=a==Selected || a==hovered || (hovered!=null && hovered.Gates.Contains(a.Id)) || Route.Contains(a);
+                string accent=WestInk(a.Region);
+                string fill=rally?"#FFDA76":a==Home?"#6EE7B7":port?WestColor(a.Region):light?"#FAFCFF":
+                    a.Region=="德克廉"?"#302A28":a.Region=="黑渊"?"#172D41":"#25243D";
+                string color=rally || a==Home || port?"#091524":ports;
+                if(danger || hot || a==Home){
+                    d.DrawEllipse(a==Home?beacon:flare,null,p,box.Width*.88,box.Height*1.4);
+                    if(danger)Warning(d,a,p);else if(hot)d.DrawEllipse(null,PenOf("#FF7367",2),p,box.Height*.7,box.Height*.7);
+                }
+                bool marked=focus || port || rally || danger || hot || a==Home;
+                if(marked || Intel.Missing.Contains(a.Id)){
+                    Rect rim=box;rim.Inflate(2,2);
+                    var edge=danger?"#FF935E":hot?"#FF7367":rally?"#F5BA47":a==Home?"#6EE7B7":focus?light?"#0369A1":"#7DD3FC":ports;
+                    d.DrawRoundedRectangle(null,marked?PenOf(edge,focus || FocusLabels?1.9:1):PenOf("#CA8A04",1.4,DashStyles.Dash),rim,4,4);
+                }
+                d.DrawRoundedRectangle(Ink(fill),PenOf(rally?"#FFDA76":accent,1),box,3,3);
+                if(box.Width>=24 && box.Height>=9){
+                    var title=ChartText(a.Name,Math.Min(18,Math.Round(box.Width*.25,1)),color);
+                    double scale=Math.Min(1,Math.Min((box.Width-4)/title.Width,(box.Height-1)/title.Height));
+                    d.PushTransform(new MatrixTransform(scale,0,0,scale,p.X-title.Width*scale/2,p.Y-title.Height*scale/2));
+                    d.DrawText(title,new Point());d.Pop();
+                    if(NameDrawn!=null)NameDrawn(a,box);
+                }
+                if(hot)d.DrawEllipse(Ink(Newest.Contains(a.Id)?"#FF554C":"#E86570"),PenOf("#271A1A",1),box.TopRight,4,4);
+                if(Local.ContainsKey(a.Id))LocalCount(d,a,new Point(p.X,box.Top));
+            }
         }
         int RegionalPriority(Star a)
         {

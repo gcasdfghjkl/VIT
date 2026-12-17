@@ -20,6 +20,72 @@ namespace LocalWatch
             if(!test)throw new Exception("Failed: "+name);
             passed++;
         }
+        static void CheckAuthorBridges(Universe atlas)
+        {
+            var seed=AuthorBridges.Embedded(atlas);
+            var input=File.ReadAllText("JumpBridges.txt");
+            Check(seed.Count>0 && seed.Count==Routes.Parse(atlas,input).Count && AuthorBridges.Hash(input)==seed.Sha256,"author list agrees with distribution");
+            Check(AuthorBridges.Hash("\uFEFF"+seed.Text.Replace("\n","\r\n"))==seed.Sha256,"bridge hash normalized across git checkouts");
+            Check(seed.Accepts(seed.Stamp-1,"older") && seed.Accepts(seed.Stamp,seed.Sha256) && !seed.Accepts(seed.Stamp+1,"newer") && !seed.Accepts(seed.Stamp,"conflict"),"author update rejects rollback and fork");
+            Check(AuthorBridges.Managed(null,"",seed.Sha256) && AuthorBridges.Managed(seed.Sha256,"",seed.Sha256) && AuthorBridges.Managed("prior","prior",seed.Sha256) && !AuthorBridges.Managed("edited","prior",seed.Sha256),"manage only known lists");
+            bool rejected=false;
+            try{AuthorBridges.Parse(atlas,File.ReadAllText("JumpBridges.json").Replace(seed.Sha256,new string('0',64)));}catch(FormatException){rejected=true;}
+            Check(rejected,"reject tampered author payload");
+            var file=Path.Combine("check","author-"+Guid.NewGuid().ToString("N")+".txt");
+            Check(seed.Install(file,null)==null && AuthorBridges.LocalHash(file)==seed.Sha256,"bootstrap missing list");
+            string edited="Tama Jita\n# my edit";File.WriteAllText(file,edited);
+            rejected=false;try{seed.Install(file,seed.Sha256);}catch(IOException){rejected=true;}
+            Check(rejected && File.ReadAllText(file)==edited,"protect concurrent edits");
+            var backup=seed.Install(file,AuthorBridges.Hash(edited));
+            Check(File.ReadAllText(Path.Combine("check",backup))==edited && AuthorBridges.LocalHash(file)==seed.Sha256,"keep original on explicit replacement");
+        }
+        static void CheckHullMemory(Universe atlas)
+        {
+            var start=DateTime.UtcNow.AddMinutes(-30);
+            Func<int,string,Signal> parse=(sec,text)=>{
+                var e=new Signal{Channel="Fleet",Time=start.AddSeconds(sec),Text=text,Pilot="Scout"+sec};
+                ChannelIntel.Analyze(atlas,e,false,null,new string[0]);return e;
+            };
+            foreach(string request in new[]{"loc","LOC STATUS", "4-HWWF status", "loc 4-HWWF", "4-HWWF local check", "4-HWWF 求情报"})
+                Check(parse(0,request).Kind=="询问","ignore location request: "+request);
+            Check(parse(1,"4-HWWF loc 3 reds").Kind=="危险","do not suppress real reports next to loc");
+            Check(ChannelIntel.Terms("wc.Vale\r\nFleet\nIntel，fleet").SequenceEqual(new[]{"wc.Vale","Fleet","Intel"}),"multiline channel list");
+            var source=parse(0,"T-ZWA1* PilotOne Heron");
+            var repeat=parse(1799,"4-HWWF PilotOne");
+            ChannelIntel.ReconcileWithHistory(repeat,new[]{source}.ToList());
+            Check(source.Hull!="" && repeat.Hull==source.Hull && repeat.Summary.Contains("记忆") && repeat.HullMemoryAt==start,"cross-system solo memory");
+            var expiry=parse(1800,"7-K5EL PilotOne");
+            ChannelIntel.ReconcileWithHistory(expiry,new[]{source,repeat}.ToList());
+            Check(expiry.Hull=="" && expiry.HullMemoryAt==DateTime.MinValue,"inferred facts do not renew the half hour");
+            var other=parse(20,"7-K5EL PilotOne");other.Channel="Other";
+            ChannelIntel.ReconcileWithHistory(other,new[]{source}.ToList());Check(other.Hull=="","no memory leakage to another channel");
+            var changed=parse(80,"7-K5EL PilotOne Sabre");var next=parse(110,"4-HWWF PilotOne");
+            ChannelIntel.ReconcileWithHistory(next,new[]{source,changed}.ToList());
+            Check(next.Hull==changed.Hull && next.Hull!=source.Hull,"new explicit hull supersedes earlier sighting");
+            foreach(var group in new[]{"PilotOne, PilotTwo","PilotOne, PilotTwo, PilotThree","PilotOne, PilotTwo, PilotThree, PilotFour, PilotFive"}){
+                var original=parse(0,"T-ZWA1* "+group+" Heron Sabre");
+                var together=parse(1600,"4-HWWF "+String.Join(", ",group.Split(',').Reverse()));
+                var alone=parse(1700,"7-K5EL PilotTwo");
+                ChannelIntel.ReconcileWithHistory(together,new[]{original}.ToList());
+                ChannelIntel.ReconcileWithHistory(alone,new[]{original}.ToList());
+                Check(together.HullMemoryAt==start && together.Hull==original.Hull && alone.Hull=="","team fact cannot be assigned to one pilot: "+group);
+                if(group.Contains("PilotFive")){
+                    var replaced=parse(1601,"4-HWWF "+group.Replace("PilotFive","PilotSix"));
+                    ChannelIntel.ReconcileWithHistory(replaced,new[]{original}.ToList());
+                    Check(replaced.Hull=="","match the full group, not just the four visible IDs");
+                }
+            }
+            var known=parse(0,"T-ZWA1* PilotOne Heron, PilotTwo Sabre");var single=parse(800,"4-HWWF PilotOne");
+            ChannelIntel.ReconcileWithHistory(single,new[]{known}.ToList());
+            Check(single.Hull==source.Hull && single.HullMemoryAt==start,"explicit pairs remember separately");
+            var folder=Directory.CreateDirectory("check/memory-channels").FullName;
+            Func<int,string,string> line=(offset,text)=>"[ "+start.AddSeconds(offset).ToString("yyyy.MM.dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)+" ] Lookout > "+text;
+            File.WriteAllLines(Path.Combine(folder,"Fleet_20261217_000000.txt"),new[]{line(50,source.Text)}
+                .Concat(Enumerable.Range(51,420).Select(i=>line(i,"loc status"))).Concat(new[]{line(1790,repeat.Text)}));
+            File.WriteAllLines(Path.Combine(folder,"Scout_20261217_000000.txt"),new[]{line(1791,repeat.Text)});
+            var book=new LogBook(atlas);book.Update(folder,"Fleet\r\nScout");
+            Check(book.Intel.Count==2 && book.Intel.Single(e=>e.Channel=="Fleet").Hull==source.Hull && book.Intel.Single(e=>e.Channel=="Scout").Hull=="","multiple channel logs retain separate facts past the 400-line display limit");
+        }
         static void VerifyScans(Universe atlas)
         {
             const string id="a0a012345678",url="https://dscan.info/v/"+id;
@@ -255,7 +321,7 @@ namespace LocalWatch
                 }
             }
         }
-        static Bitmap Sample(double scale)
+        static Bitmap Sample(double scale,Color? background=null)
         {
             string[] pilots={"Azure Pilot","Fleet One","Green Light","No Standing","Neutral Two","War Target","Orange Sky","My Capsule"};
             Color[] tags={Color.FromArgb(29,91,192), Color.FromArgb(156,55,188), Color.FromArgb(38,158,82),
@@ -264,7 +330,7 @@ namespace LocalWatch
             using(var graphics=Graphics.FromImage(bmp))
             using(var font=new Font("Segoe UI",(float)(13*scale),System.Drawing.FontStyle.Regular,GraphicsUnit.Pixel))
             {
-                graphics.Clear(Color.FromArgb(19,26,38));
+                graphics.Clear(background??Color.FromArgb(19,26,38));
                 graphics.TextRenderingHint=System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
                 for(int i=0;i<pilots.Length;i++){
                     int y=(int)((i*21+2)*scale);
@@ -334,9 +400,11 @@ namespace LocalWatch
             Check(lows.Length==11 && lows.All(a=>a.Gates.Any(id=>chart.ActiveSlots.ContainsKey(id) && (chart.Project(a)-chart.Project(atlas.Stars[id])).Length<190)),"lowsec near its own gate");
             Check(names.Count==267,"full core and low-sec labels");
             chart.FitCluster(1);snapshot("north");
-            Check(names.Count==257 && chart.Zoom==1,"entire north at default zoom");
+            Check(names.Count==257 && chart.Zoom==1 && chart.Rally==atlas.Find("G06-8Y"),"entire north with its regional rally");
             chart.FitCluster(2);snapshot("west");
-            Check(names.Count==180,"all western topology names");
+            Check(names.Count==180 && chart.DrawnGateCount==233 && chart.Rally==atlas.Find("X47L-Q"),"western topology and rally");
+            Check(names.Where(k=>k.Key.Region=="德克廉").Max(k=>k.Value.Bottom)<names.Where(k=>k.Key.Region!="德克廉").Min(k=>k.Value.Top) &&
+                names.Where(k=>k.Key.Region=="斐德").Max(k=>k.Value.Right)<names.Where(k=>k.Key.Region=="黑渊").Min(k=>k.Value.Left),"west A: Deklein across north, Fade to left of Pure Blind");
             chart.FocusLabels=true;chart.InvalidateVisual();snapshot("west-focus");
             Check(names.Count==180,"highlight preserves all western names");chart.FocusLabels=false;
             chart.Topology=false;chart.FitRegion(hub);snapshot("vale-2d");
@@ -407,7 +475,7 @@ namespace LocalWatch
                 warning.Close();
             }
             var guide=board.CreateWelcomeDialog();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.1-beta.5" && Updater.CurrentVersion=="2.6.1-beta.5","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.1-beta.6" && Updater.CurrentVersion=="2.6.1-beta.6","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -667,7 +735,8 @@ namespace LocalWatch
             var entries=new[]{new EdgeItem(0,Cue.Initial,1,"7-K5EL   /   6 跳","发现目标  ·  护卫舰 × 1"),
                 new EdgeItem(0,Cue.Details,2,"NFM-0V   /   3 跳","补充舰型  ·  巡洋舰 × 2"),
                 new EdgeItem(0,Cue.Confirmed,3,"H-5GUI   /   1 跳","CYNO  ·  历史活动标签"),
-                new EdgeItem(0,Cue.BigLoss,1,"13.70 B ISK","吉他  ·  战报示例"),local};
+                new EdgeItem(0,Cue.BigLoss,1,"夜神级  /  13.70 B ISK","吉他  ·  12 名攻击者",123456789),local};
+            Check(entries[3].Link=="https://zkillboard.com/kill/123456789/" && entries[3].Until==10000 && local.Link==null && EdgeWindow.Card(local).CornerRadius.TopLeft<=1,"angular loss cards show only numeric kill links for ten seconds");
             foreach(var item in entries){var card=EdgeWindow.Card(item);card.Margin=new Thickness(0,3,0,3);panel.Children.Add(card);}
             Check(entries.Select(e=>e.Color).Distinct().Count()==5,"edge color differentiation");
             var preview=new Window{Content=panel,Width=330,Height=360};Render(preview,"edge-preview");preview.Close();
@@ -698,6 +767,11 @@ namespace LocalWatch
             loss.Value=1e11;Check(!filter.Accept(loss,now.AddMinutes(16)) && !filter.Accept(loss,now.AddMinutes(-17)),"stale and future losses");
             var board=new Dashboard(oldPrefs,false);
             var leftOption=board.Main.Get<CheckBox>("EdgeLeft");
+            var screenOption=board.Main.Get<ComboBox>("EdgeScreen");
+            var screen=System.Windows.Forms.Screen.AllScreens.First();
+            Check(screenOption.Items.Count>=2 && (string)screenOption.SelectedValue=="" && oldPrefs.AutoAuthorBridges,"screen follows main window by default");
+            screenOption.SelectedValue=screen.DeviceName;
+            Check(oldPrefs.EdgeScreen==screen.DeviceName && EdgeWindow.Destination(oldPrefs.EdgeScreen,IntPtr.Zero).DeviceName==screen.DeviceName && EdgeWindow.Destination("unplugged",IntPtr.Zero)!=null,"remember display and recover when disconnected");
             Check(!oldPrefs.EdgeLeft && !oldPrefs.LocalRiskAccepted && leftOption.IsChecked==false && board.Main.Get<Button>("TestWormhole")!=null,"right side by default; explicit local opt-in");
             leftOption.IsChecked=true;leftOption.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(oldPrefs.EdgeLeft && Settings.Parse("{\"LocalRiskAccepted\":true,\"EdgeLeft\":true}").LocalRiskAccepted,"side selection and local risk preference");
@@ -777,6 +851,16 @@ namespace LocalWatch
                     Check(read.Rows[5].Kind==Relation.Red && read.Rows[6].Kind==Relation.Orange && read.Level(false)==3,"red takes priority");
                     zone.SelfHash=read.Rows[4].Signature;
                     Check(Reader.Scan(bmp,zone).Count(false)==3,"self exception");
+                }
+                foreach(double scale in new[]{.85,1,1.25,1.5,2})using(var lit=Sample(scale,Color.FromArgb(175,175,175))){
+                    var area=new Zone{NameStart=(int)(18*scale),NoPopulation=true};
+                    var measured=Reader.Scan(lit,area);
+                    Check(measured.BrightBackground && measured.BackgroundLight>=170 && measured.Rows.Count==8 && measured.Rows.Last().Kind==Relation.Self && measured.Reds==1 && measured.Oranges==1,"bright roster preserves true warnings "+scale);
+                    using(var g=Graphics.FromImage(lit)){
+                        g.Clear(Color.FromArgb(170,170,170));
+                        using(var brush=new SolidBrush(Color.FromArgb(178,178,178)))for(int x=25;x<110;x+=8)g.FillRectangle(brush,x,12,3,12);
+                    }
+                    var faint=Reader.Scan(lit,area);Check(faint.BrightBackground && faint.Rows.Count==0,"subtle background pattern is not a pilot");
                 }
                 using(var blank=new Bitmap(170,200)) Check(Reader.Scan(blank,new Zone()).Rows.Count==0,"blank");
                 using(var roster=Sample(1)){
@@ -954,6 +1038,7 @@ namespace LocalWatch
                 VerifyColor(atlas);
                 VerifyChannelEvents(atlas);
                 VerifyScans(atlas);
+                CheckAuthorBridges(atlas);CheckHullMemory(atlas);
                 var logs=new LogBook(atlas);
                 var move=logs.Parse("\uFEFF[ 2026.12.15 01:02:17 ] EVE系统 > 频道更换为本地：吉他*","Test",null,true);
                 Check(move.At==jita && move.Kind=="移动","Chinese channel");
@@ -1179,6 +1264,10 @@ namespace LocalWatch
                 var hubVale=atlas.Find("4-HWWF");var hubTribute=atlas.Find("W6VP-Y");var hubGem=atlas.Find("FDZ4-A");
                 var branchStar=atlas.Stars.Values.First(a=>a.Region=="血脉" && a.Plotted);
                 var fadeStar=atlas.Stars.Values.First(a=>a.Region=="斐德" && a.Plotted);
+                Func<Star,int> kbGroup=s=>tactical.KbGroupOf(new Battle{SystemId=s.Id});
+                Check(StarChart.CorePanelIds().Where(id=>atlas.Stars[id].IsLowSec).Count(id=>kbGroup(atlas.Stars[id])==0)==11,"core zKB covers 11 lowsec approaches");
+                Check(StarChart.CorePanelIds(true).Count(id=>atlas.Stars[id].IsLowSec && kbGroup(atlas.Stars[id])==0)==19 && kbGroup(atlas.Find("Horkkisen"))==0,"core includes the ring low-sec systems without duplicates");
+                Check(kbGroup(atlas.Find("Saranen"))==2 && kbGroup(atlas.Find("Mantenault"))==2 && kbGroup(jita)==-1,"west lowsec gate neighbours only");
                 foreach(var star in new[]{hubVale,hubTribute,hubGem,jita,tama,atlas.Find("Amarr")}){
                     var testKill=new Battle{Id=100+counter,Time=DateTime.UtcNow.AddSeconds(-counter*10),SystemId=star.Id,Attackers=3+counter,
                         Value=(counter+1)*44620000,Ship=shipLabels[counter%shipLabels.Length]};
@@ -1323,11 +1412,11 @@ namespace LocalWatch
                     Check(board.Main.Get<Button>("Dotlan").Visibility==Visibility.Visible && chart.Topology,"projection layout switch visible "+panel);
                     nav("Dotlan");
 
-                    Check(chart.Projecting && chart.RegionCluster==panel && !chart.Topology && !settings.Dotlan && chart.Selected==selected &&
+                    Check(chart.Projecting && chart.RegionCluster==panel && !chart.Topology && (panel==2?!settings.WestTopology && settings.Dotlan:!settings.Dotlan) && chart.Selected==selected &&
                         route.SequenceEqual(chart.Route) && chart.Reach.SetEquals(reach) && chart.ActiveSlots.Count==slots.Length &&
                         slots.Any(p=>chart.ActiveSlots[p.Key]!=p.Value),"official panel retains map, route and selection "+panel);
                     nav("Dotlan");
-                    Check(chart.Topology && settings.Dotlan && slots.All(p=>chart.ActiveSlots[p.Key]==p.Value),"restore exact diagram "+panel);
+                    Check(chart.Topology && settings.Dotlan && settings.WestTopology && slots.All(p=>chart.ActiveSlots[p.Key]==p.Value),"restore exact diagram "+panel);
                 };
                 Check(chart.Projecting&&chart.Rally==hub&&chart.Home==oldHome&&settings.Rally==nfm.Name && settings.RangeLy==6,"fixed projection independent of manual rally and current location");
                 var projected=atlas.Stars.Values.Where(chart.InProjection).ToArray();
@@ -1399,9 +1488,10 @@ namespace LocalWatch
                 Check(!chart.Projecting&&chart.Topology&&chart.Rally==nfm && chart.Reach.Count==shortRange,"toggle back to previous regional layout");
                 var nearbyButton=board.Main.Get<Button>("Nearby");
                 Check(nearbyButton.Visibility==Visibility.Collapsed,"no nearby action in regional view");
-                nav("All");double universeZoom=chart.Zoom;nav("Nearby");
+                nav("All");double closeZoom=chart.Zoom;nav("UniverseFit");double universeZoom=chart.Zoom;
+                Check(closeZoom>universeZoom && plottedSystems.All(a=>new Rect(chart.RenderSize).Contains(chart.Project(a))),"open nearby, fit the complete world");nav("Nearby");
                 Check(nearbyButton.Visibility==Visibility.Visible && chart.Zoom>universeZoom && !chart.Regional && !chart.Projecting,"nearby zoom stays in universe");
-                nav("All");Check(chart.Zoom==universeZoom,"universe resets nearby zoom");nav("Fit");
+                nav("All");Check(chart.Zoom==closeZoom,"universe reopens on neighbourhood");nav("Fit");
                 // 2.4.3: Set-location defaults to last focused star and ESI login tracking is temporarily disabled.
                 Check(EsiLocation.EsiTrackingDisabled,"ESI login tracking temporarily disabled");
                 tactical.Select(tama,false);
@@ -1484,7 +1574,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.1-beta.5" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.1-beta.6" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");
@@ -1575,6 +1665,9 @@ namespace LocalWatch
                 ChannelIntel.Analyze(atlas,followJump,false,null,new string[0]);
                 ChannelIntel.Context(followJump,new[]{priorJump}.ToList(),atlas);
                 Check(followJump.At==atlas.Find("H-5GUI") && followJump.Hull=="挑战级" && followJump.Targets.Contains("oleg24231"),"follow-up jump h-5 resolves contextual system and carries pilot/ship");
+                var expiredJump=new[]{priorJump,followJump}.ToList();
+                ChannelIntel.ReconcileFrame(expiredJump,priorJump.Time.AddMinutes(30));
+                Check(expiredJump[1].Hull=="" && !expiredJump[1].Summary.Contains("记忆") && followJump.Hull=="挑战级","jump context expires at the original timestamp without mutating history");
                 var ruBankOnly=parseReport("Главный банк: 103 миллион ISK",1);
                 Check(ruBankOnly.Kind=="发言" && ruBankOnly.EssBank=="主赏金池 103M ISK","standalone Russian bounty bank ignored as non-combat");
                 var essSig=new Signal{Text="4-HWWF* ESS 4:30 Главный банк: 103 миллион ISK RaiderOne",Time=DateTime.UtcNow.AddSeconds(-10),Channel="wc.Vale",Pilot="ScoutEss"};

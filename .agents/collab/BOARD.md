@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No Claude Opus.
 
+## Task Queue (v2.6.1-beta.6)
+- Done: concepts66 (six non-shipping candidates in check/concepts66), west66 (West A and rally points), hull66 (30 min memory & inquiries), light66 (adaptive contrast), bridge66 (author list & sync), notes66 (docs). audit66 returned EMPTY_RESPONSE twice; lead checked gates and coverage against the data directly. Lead integrated XAML, KM links, screen picker, world zoom, feed, generated author table, tests and packaging. 958 checks + XAML render. Core covers 19 low-sec systems; west adds two. No new layouts for the other groups pending selection.
+
 ## Task Queue (v2.6.1-beta.5)
 - Done: audit65 reviewed linking, audio65 updated Monitor.cs, fetch65 wrote DScan.cs, west65 produced three non-shipping concepts in check/west65/, notes65 synced docs. Lead integrated the opt-in DScan queue, report annotations, sound and edge updates, upper-right Vale caption, build and tests. Staged and clean gates both passed 913 checks + XAML render with identical binaries. Live scan matched the offline sample (7 ships, 6 types).
 

@@ -6,6 +6,7 @@
 *.log
 *.zip
 *.json
+!/JumpBridges.json
 *.jsonl
 *.wav
 *.position

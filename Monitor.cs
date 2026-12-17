@@ -66,16 +66,21 @@ namespace LocalWatch
         public bool RedOnly;
         public bool AutoMonitor=true,LocalTime=true;
         public bool UseBridges,Dotlan,RangeEnabled;
+        public bool WestTopology=true;
         public int RangeLy=6;
         public string Bridges="",Rally="",EsiBridges="";
         public Place BridgePilot=new Place();
         public long BridgeUpdated,FeedUpdated;
         public string BridgeUrl="",FeedBridges="";
+        public bool AutoAuthorBridges=true;
+        public string AuthorBridgeHash="";
+        public long AuthorBridgeStamp;
         public int Sidebar=372,RosterHeight=253,FeedShare=50,LookupWidth=400;
         public int Repeat = 15;
         public bool ChannelSound=true,ShowHistory;
         public bool EdgeAlerts=true,BigLossAlerts;
         public bool EdgeLeft,LocalRiskAccepted;
+        public string EdgeScreen="";
         public int UrgentJumps=2,MediumJumps=4,SoundJumps=6;
         public void ResetBands(){UrgentJumps=2;MediumJumps=4;SoundJumps=6;}
         public int RangeTone(int jumps)
@@ -185,6 +190,8 @@ namespace LocalWatch
     {
         public Rectangle CountBox;
         public bool HeaderInk;
+        public int BackgroundLight;
+        public bool BrightBackground;
         public string CountKey="";
         public int? Population;
         public List<PilotLine> Rows = new List<PilotLine>();
@@ -222,6 +229,50 @@ namespace LocalWatch
             catch { bmp.Dispose(); throw; }
         }
 
+        static int Luma(int p){return (((p>>16)&255)+2*((p>>8)&255)+(p&255))/4;}
+
+        // Retain a usable white range even on a nearly washed-out panel,
+        // but never turn a uniform white surface into ink by clipping at 255.
+        static int InkFloor(int background){return background+Math.Max(12,Math.Min(20,(255-background)/2));}
+
+        // Sample the lower quartile of each short strip: white strokes usually
+        // occupy less than half of it. Keep the RGB sample for tinted backdrops.
+        static int Backdrop(int[] rgb,int from,int to,int[] samples)
+        {
+            int n=0;
+            bool sorted=true;
+            for(int i=from;i<to;i++){
+                int p=rgb[i];
+                samples[n++]=((Luma(p)-128)<<24)|(p&0xffffff);
+                if(n>1 && samples[n-1]<samples[n-2])sorted=false;
+            }
+            if(!sorted)Array.Sort(samples,0,n);
+            return samples[n/4]&0xffffff;
+        }
+
+        // Keep the raw capture for OCR and color checks. On a bright header,
+        // remove only the local background from the silhouette/digit masks.
+        static int[] HeaderPixels(int[] rgb,int w,int h,Zone z,int[] samples)
+        {
+            bool manual=z.Population!=null && z.Population.Fits(w,h);
+            if(!manual && z.NoPopulation)return rgb;
+            // Automatic location scans 94 rows plus two pixels of crop padding.
+            int top=manual?z.Population.Y:0,bottom=manual?z.Population.Bounds().Bottom:Math.Min(h,96);
+            int[] pixels=rgb;
+            for(int y=top;y<bottom;y++){
+                int offset=y*w;
+                int level=Luma(Backdrop(rgb,offset,offset+Math.Min(48,w),samples));
+                int floor=InkFloor(level);
+                if(floor<=Math.Min(110,Math.Max(72,z.Light-16)))continue;
+                if(pixels==rgb){
+                    pixels=new int[w*bottom];
+                    Array.Copy(rgb,pixels,pixels.Length);
+                }
+                for(int x=offset;x<offset+w;x++)if(Luma(rgb[x])<floor)pixels[x]=0;
+            }
+            return pixels;
+        }
+
         // In compact mode the name and the standing tag occupy different columns.
         // Group horizontal strokes into text lines, then inspect only the tag beside each line.
         public static Reading Scan(Bitmap bmp,Zone z)
@@ -234,24 +285,39 @@ namespace LocalWatch
             bool[] ink=new bool[w*h];
             bool[] strokes=new bool[h];
             int end=Math.Min(w,start+310);
-            for(int y=0;y<h;y++)
+            var result = new Reading();
+            var samples=new int[48];
+            var backgrounds=new int[h];
+            int backgroundSum=0,rows=0;
+            var header=HeaderPixels(rgb,w,h,z,samples);
+            result.CountBox=RosterCount.Locate(header,w,h,z);
+            result.CountKey=RosterCount.Key(header,w,result.CountBox);
+            if(z.Population!=null)result.HeaderInk=RosterCount.HasDigits(header,w,result.CountBox,z.Light);
+            for(int y=result.CountBox.Bottom;y<h;y++)
             {
-                int runs=0,n=0,first=end;
+                int runs=0,n=0,first=end,threshold=z.Light;
                 bool prev=false;
                 for(int x=start;x<end;x++)
                 {
+                    if((x-start)%32==0 && (x==start || end-x>=16)){
+                        int bg=Backdrop(rgb,y*w+x,y*w+Math.Min(end,x+32),samples);
+                        int level=Luma(bg);
+                        threshold=Math.Max(z.Light,InkFloor(level));
+                        if(x==start){
+                            backgrounds[y]=bg;
+                            backgroundSum+=level;rows++;
+                        }
+                    }
                     int p=rgb[y*w+x],r=(p>>16)&255,g=(p>>8)&255,b=p&255;
-                    bool bright=(r+g*2+b)/4>=z.Light && Math.Max(r,Math.Max(g,b))-Math.Min(r,Math.Min(g,b))<=76;
+                    bool bright=(r+g*2+b)/4>=threshold && Math.Max(r,Math.Max(g,b))-Math.Min(r,Math.Min(g,b))<=76;
                     ink[y*w+x]=bright;
                     if (bright) { if(!prev)runs++; n++; if(first==end)first=x; }
                     prev=bright;
                 }
                 strokes[y]=runs>=2 && n>=3 && first<=start+28 && n<(end-start)*0.88;
             }
-            var result = new Reading();
-            result.CountBox=RosterCount.Locate(rgb,w,h,z);
-            result.CountKey=RosterCount.Key(rgb,w,result.CountBox);
-            if(z.Population!=null)result.HeaderInk=RosterCount.HasDigits(rgb,w,result.CountBox,z.Light);
+            result.BackgroundLight=backgroundSum/Math.Max(1,rows);
+            result.BrightBackground=result.BackgroundLight>=Math.Min(120,z.Light-20);
             using(var sha=SHA256.Create())
             for(int y=result.CountBox.Bottom;y<h;y++)
             {
@@ -275,15 +341,20 @@ namespace LocalWatch
                 for(int j=t;j<=b;j++)
                 {
                     int fg=0,fb=0,fy=0,run=0,light=0,min=255,max=0;
+                    int bg=backgrounds[j],level=Luma(bg),contrast=InkFloor(level)-level;
                     for(int x=0;x<start;x++)
                     {
                         int p=rgb[j*w+x],r=(p>>16)&255,g=(p>>8)&255,blue=p&255;
                         int luma=(r+2*g+blue)/4;
                         min=Math.Min(min,luma);max=Math.Max(max,luma);
-                        if(luma>=82){
+                        // A blank bright column is not a neutral glyph. Gray tags
+                        // can be darker than the panel; colored tags can have the
+                        // same luminance, so test their channel contrast separately.
+                        if(luma>=82 && Math.Abs(luma-level)>=contrast){
                             light++;run++;
                             if(luma>=140)brightRun=Math.Max(brightRun,run);
                         }else run=0;
+                        if(Math.Abs(r-(bg>>16))<20 && Math.Abs(g-((bg>>8)&255))<20 && Math.Abs(blue-(bg&255))<20)continue;
                         // Red/orange takes priority. Purple, blue, cyan and green are friendly.
                         if(r>=114 && r-g>=32 && r-blue>=52 && g<=r*0.81)
                         {
