@@ -99,6 +99,8 @@ def place(edges, desired, cells, scale, bands=None, fixed=None):
         span = jumps.max(axis=2)
         length = step.mean() * (.82 * np.hypot(jumps[:,:,0], jumps[:,:,1]) +
                                 .33 * (span > 1.01) + .14 * jumps.min(axis=2))
+    if edges.max() > 1:
+        length += .65 * length**2
     rows = np.arange(n)
     for _ in range(8 * n):
         score = .35 * cost + edges @ length[slots]
@@ -157,6 +159,9 @@ def tidy(cells, slots, free, edges, cost, scale):
             hit = blocks(np.delete(nodes, i, axis=0), a, b).sum((1, 2)) + blocks(a[:,0], c, d).sum(1)
             delta = np.abs((a-b)[:,:,0])
             distance = np.hypot(delta[:,:,0], delta[:,:,1])
+            # Preserve physical gate weights through the crossing cleanup too.
+            if edges.max() > 1:
+                distance = (distance + .45 * np.maximum(distance - 1, 0)**2) * edges[i, neighbours]
             score = (distance + .16 * (delta.min(2) > .01)).sum(1) + .28 * cost[i, choices] / unit
             # A line touching an unrelated dot can look like an extra gate.
             score += 2.2 * crossing.sum((1, 2)) + (5 if sweep < 4 else 16) * hit
@@ -170,7 +175,7 @@ def tidy(cells, slots, free, edges, cost, scale):
     return cells[slots]
 
 
-def diagram(stars, aspect):
+def diagram(stars, aspect, geographic=True):
     n = len(stars)
     if n == 1:
         return np.zeros((1, 2))
@@ -180,7 +185,20 @@ def diagram(stars, aspect):
     cells = np.array([(x * 2 / (cols - 1) - 1, y * 2 / (rows - 1) - 1)
                       for y in range(rows) for x in range(cols)])
     edges = graph(stars)
-    return place(edges, stress(stars, edges), cells, [aspect, 1.])
+    target = stress(stars, edges)
+    if geographic:
+        # View from above New Eden. Keep depth in the gate cost, so a
+        # vertical gate isn't mistaken for a short one in the X/-Z plane.
+        xyz = np.array([s.xyz for s in stars], float) / LY
+        plane = xyz[:, [0, 2]] * [1., -1.]
+        span = np.maximum(np.ptp(plane, axis=0), 1e-8)
+        projected = 2 * (plane - plane.min(0)) / span - 1
+        target = .80 * projected + .20 * target
+        lengths = np.linalg.norm(xyz[:, None] - xyz, axis=2)
+        if edges.any():
+            typical = np.median(lengths[edges > 0])
+            edges *= np.clip(typical / np.maximum(lengths, .001), .38, 3.)
+    return place(edges, target, cells, [aspect, 1.])
 
 
 def rings(stars, hub):
@@ -241,9 +259,9 @@ def main():
     # Panel aspect ratios correspond to the cards in Projection.cs.
     for key, aspect in [('vale', 1.08), ('tribute', 1.05), ('geminate', .58), ('fringe', .58)]:
         group = islands[key]
-        tactical.extend(records(group, diagram(group, aspect), key + '\t'))
-    for region, aspect in [('血脉', .56), ('维纳尔', .56), ('特纳', .43),
-                           ('德克廉', 1.0), ('斐德', 2.3), ('黑渊', .88)]:
+        tactical.extend(records(group, diagram(group, aspect, False), key + '\t'))
+    for region, aspect in [('血脉', 1.86), ('维纳尔', 4.65), ('特纳', 1.45),
+                           ('德克廉', 3.0), ('斐德', .38), ('黑渊', 2.65)]:
         group = regions[region]
         tactical.extend(records(group, diagram(group, aspect), region + '\t'))
     for name, rows in [('Regions.tsv', regional), ('TacticalMaps.tsv', tactical)]:

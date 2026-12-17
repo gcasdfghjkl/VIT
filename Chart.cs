@@ -48,7 +48,7 @@ namespace LocalWatch
             var dash=new DashStyle(new[]{on,off},0);dash.Freeze();return dash;
         }
         static readonly DashStyle islandDash=Dashes(2.5,3),trigDash=Dashes(3.5,2.5),axisDash=Dashes(4,5),
-            edgeDash=Dashes(2,5),midDash=Dashes(3,5),essDash=Dashes(3,2);
+            edgeDash=Dashes(2,5),essDash=Dashes(3,2);
         struct Stroke : IEquatable<Stroke>
         {
             public Brush Color;
@@ -105,18 +105,18 @@ namespace LocalWatch
         readonly Brush flare=Glow("#A8F43F5E"),beacon=Glow("#8E38BDF8");
         static Brush Ink(string hex){return UI.Ink(hex);}
         internal bool IsUnclickable(Star s){return s!=null && Projecting && RegionCluster==0 && s.IsTriglavian;}
+        static readonly Geometry trigMark=MakeTrigMark();
+        static Geometry MakeTrigMark()
+        {
+            var mark=Geometry.Parse("M0,-7 L4,-.2 1,-1.9 0,-3.6 -2.1,0 -4.2,0 Z M6.1,3.5 L-1.8,3.5 .9,1.8 3,1.8 1,-1.7 2,-3.5 Z M-6.1,3.5 L-2.2,-3.3 -2.2,0 -3,1.8 1,1.8 -1.9,3.5 Z M0,-1.6 L1.3,.8 -1.3,.8 Z");
+            mark.Freeze();return mark;
+        }
         void DrawTriglavian(DrawingContext d,Point p,double size,bool isHovered,bool light)
         {
-            d.DrawEllipse(Ink(isHovered?"#66FF2A4B":"#32EF233C"),null,p,size*2.35,size*2.35);
-            var tri=new StreamGeometry();
-            using(var g=tri.Open()){
-                g.BeginFigure(new Point(p.X,p.Y-size*1.18),true,true);
-                g.LineTo(new Point(p.X+size*1.08,p.Y+size*0.86),true,false);
-                g.LineTo(new Point(p.X-size*1.08,p.Y+size*0.86),true,false);
-            }
-            tri.Freeze();
-            d.DrawGeometry(Ink(light?"#FFE4E6":"#24060D"),PenOf(light?"#BE123C":(isHovered?"#FF5C77":"#EF233C"),isHovered?2.3:1.7),tri);
-            d.DrawEllipse(Ink(light?"#BE123C":"#FF4D6D"),null,new Point(p.X,p.Y+size*0.16),1.6,1.6);
+            d.DrawEllipse(Ink(isHovered?"#88E11D48":"#44EF233C"),null,p,size*1.43,size*1.43);
+            d.PushTransform(new MatrixTransform(size/5,0,0,size/5,p.X,p.Y+size*.17));
+            d.DrawGeometry(Ink(light?"#AE1037":isHovered?"#FFBAC5":"#FF516F"),null,trigMark);
+            d.Pop();
         }
         public StarChart(Universe u)
         {
@@ -147,7 +147,7 @@ namespace LocalWatch
                     var found=Closest(point);
                     Cursor=IsUnclickable(found)?Cursors.No:Cursors.Hand;
                     if(found==hovered)return;
-                    hovered=found;Pointed(found);
+                    hovered=found;Pointed(found);InvalidateVisual();
                     RefreshHover();
                 }
             };
@@ -182,7 +182,8 @@ namespace LocalWatch
                 return;
             }
             string summary=found==null?"":HoverIntel(found);
-            Hover(summary!=""?summary:found==null?"滚轮缩放    拖动平移    点击星系查看":found.DualName+" / "+(found.FactionId==0?found.Region+" 00":found.Faction)+" / "+found.Sec);
+            string text=summary!=""?summary:found==null?"滚轮缩放    拖动平移    点击星系查看":found.DualName+" / "+(found.FactionId==0?found.Region+" 00":found.Faction)+" / "+found.Sec;
+            Hover(nearby && cluster==null && found!=null?text+" / 星座 "+found.Constellation:text);
         }
         Star[] cluster;
         readonly Dictionary<int,Point> layout=new Dictionary<int,Point>();
@@ -235,7 +236,8 @@ namespace LocalWatch
             foreach(var n in cluster??InBox(x+(at.X-ActualWidth/2)/zoom,y+(at.Y-ActualHeight/2)/zoom,13/zoom,13/zoom)){double d=(P(n)-at).LengthSquared;if(d<best){result=n;best=d;}}
             return result;
         }
-        public void All(){CacheOverview();StopZoom();ClearHover();Projecting=false;RegionCluster=0;cluster=null;x=-3;y=3;zoom=Math.Max(2,Math.Min(ActualWidth/122,ActualHeight/142));InvalidateVisual();}
+        bool nearby;
+        public void All(){nearby=false;CacheOverview();StopZoom();ClearHover();Projecting=false;RegionCluster=0;cluster=null;x=-3;y=3;zoom=Math.Max(2,Math.Min(ActualWidth/122,ActualHeight/142));InvalidateVisual();}
         public void FocusStar(Star s)
         {
             StopZoom();ClearHover();Selected=s;
@@ -243,7 +245,8 @@ namespace LocalWatch
                 Projecting=false;RegionCluster=0;cluster=null;x=s.X;y=s.Y;
                 var spans=s.Gates.Where(id=>map.Stars.ContainsKey(id) && map.Stars[id].Plotted)
                   .Select(id=>Math.Max(Math.Abs(map.Stars[id].X-x)*.68,Math.Abs(map.Stars[id].Y-y))).OrderBy(v=>v).ToList();
-                zoom=spans.Count==0?56:Math.Max(22,Math.Min(260,152/Math.Max(0.25,spans[spans.Count/2])));
+                nearby=true;
+                zoom=.87*(spans.Count==0?56:Math.Max(22,Math.Min(260,152/Math.Max(0.25,spans[spans.Count/2]))));
             }
             InvalidateVisual();
         }
@@ -287,8 +290,10 @@ namespace LocalWatch
                     DrawTriglavian(d,p,hovered==a?7.2:ringMode?5.8:5.0,hovered==a,light);
                 }else if(ringMode && a.IsHighSec && !home && !hot && !origin){
                     d.DrawEllipse(Ink(light?"#F1F5F9":"#18262B"),PenOf(light?"#64748B":"#5E8078",1.3),p,3.5,3.5);
-                }else if(ringMode && a.IsLowSec && within && !home && !hot && !origin){
-                    d.DrawEllipse(Ink(light?"#D97706":"#F59E0B"),PenOf(light?"#FEF3C7":"#FDE68A",1.2),p,4.9,4.9);
+                }else if(ringMode && a.IsLowSec && !home && !hot && !origin){
+                    string shade=within?ReachColor(a):"#647892";
+                    d.DrawEllipse(Ink(Themes.Current.ChartSky),PenOf(shade,1.35),p,5,5);
+                    d.DrawEllipse(Ink(shade),null,p,2.6,2.6);
                 }else{
                     string node=Projecting && RegionCluster==0?(origin?"#F0FEFF":within?ReachColor(a):"#647892"):a.Tint;
                     double dotSize=home?6.4:Projecting&&RegionCluster==0&&!origin&&!hot?(within?4.6:3.5):4.6;
@@ -367,8 +372,10 @@ namespace LocalWatch
             if(ActualWidth<=0||ActualHeight<=0)return;
             if(cluster!=null){DrawRegion(d);DrawIntel(d);return;}
             var labels=new List<Rect>();
-            DrawWorld(d);DrawNavigation(d);
             var visible=InBox(x,y,(ActualWidth/2+15)/zoom,(ActualHeight/2+15)/zoom);
+            DrawWorld(d);
+            if(nearby && zoom>12)DrawConstellation(d,visible);
+            DrawNavigation(d);
             var ordered=(zoom<=12?Overview():visible).Where(a=>a==Home || a==Selected || Risk.Contains(a.Id) || Hits.ContainsKey(a.Id) ||
                 Local.ContainsKey(a.Id) || (zoom<=12?a.Gates.Length>=7:Inside(P(a),6))).OrderByDescending(a=>a==Home?6:a==Selected?5:
                 Risk.Contains(a.Id)?4:Hits.ContainsKey(a.Id)?3:(Selected!=null && Selected.Gates.Contains(a.Id))?2:1).ThenByDescending(a=>a.Gates.Length).ToArray();

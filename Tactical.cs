@@ -74,7 +74,7 @@ namespace LocalWatch
         const int OuterBurstThreshold=5;
         const int OuterRefreshSeconds=30;
         const int KillDotMinutes=2;
-        int kbTab;
+        int kbTab=0; // 静寂谷核心页
         readonly bool[] kbUnread=new bool[3];
         readonly bool[] kbPendingUnread=new bool[3];
         readonly DateTime[] kbNextSlowSync=new DateTime[3];
@@ -610,14 +610,8 @@ namespace LocalWatch
                 btn.Foreground=UI.Ink(active?Themes.Current.Text:Themes.Current.Dim);
                 btn.ToolTip=KbGroupTitles[i]+(i==0?"（始终实时刷新）":active?"（当前选中 实时刷新）":"（后台慢速刷新 30s 仅大量 KM 提示音）");
             }
-            var nVis=kbUnread[1]?Visibility.Visible:Visibility.Collapsed;
-            var wVis=kbUnread[2]?Visibility.Visible:Visibility.Collapsed;
-            Get<System.Windows.Shapes.Ellipse>("KbDotNorth").Visibility=nVis;
-            Get<System.Windows.Shapes.Ellipse>("KbDotWest").Visibility=wVis;
-            var mapNorthDot=Window.FindName("MapDotNorth") as System.Windows.Shapes.Ellipse;
-            var mapWestDot=Window.FindName("MapDotWest") as System.Windows.Shapes.Ellipse;
-            if(mapNorthDot!=null)mapNorthDot.Visibility=nVis;
-            if(mapWestDot!=null)mapWestDot.Visibility=wVis;
+            Get<System.Windows.Shapes.Ellipse>("KbDotNorth").Visibility=kbUnread[1]?Visibility.Visible:Visibility.Collapsed;
+            Get<System.Windows.Shapes.Ellipse>("KbDotWest").Visibility=kbUnread[2]?Visibility.Visible:Visibility.Collapsed;
         }
         internal void Add(Battle battle)
         {

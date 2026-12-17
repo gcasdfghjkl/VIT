@@ -114,6 +114,26 @@ namespace LocalWatch
                 foreach(var id in a.Gates){Star b;if(map.Stars.TryGetValue(id,out b)&&b.Plotted)d.DrawLine(near,P(a),P(b));}
             }
         }
+        void DrawConstellation(DrawingContext d,IEnumerable<Star> visible)
+        {
+            var focus=hovered??Selected;
+            if(focus==null || focus.ConstellationId==0)return;
+            bool lit=hovered!=null;
+            var glow=Ink(Themes.Current.Light?"#240284C7":"#265ADFFF");
+            var outline=PenOf(Themes.Current.Light?"#990284C7":"#996EE7FF",lit?1.6:1);
+            var link=PenOf(Themes.Current.Light?"#660284C7":"#706EE7FF",lit?2:1.25);
+            foreach(var a in visible){
+                if(a.ConstellationId!=focus.ConstellationId)continue;
+                var p=P(a);
+                foreach(int id in a.Gates){
+                    Star b;
+                    if(id>a.Id && map.Stars.TryGetValue(id,out b) && b.Plotted && b.ConstellationId==a.ConstellationId)
+                        d.DrawLine(link,p,P(b));
+                }
+                if(lit){d.DrawEllipse(glow,null,p,14,14);d.DrawEllipse(glow,null,p,10,10);}
+                d.DrawEllipse(null,outline,p,6,6);
+            }
+        }
         internal FormattedText ChartText(string value,double size,string color)
         {
             double dpi=renderDpi;
@@ -130,7 +150,7 @@ namespace LocalWatch
         {
             Cursor=System.Windows.Input.Cursors.Hand;
             if(hovered==null)return;
-            hovered=null;Pointed(null);Hover("滚轮缩放    拖动平移    点击星系查看");
+            hovered=null;InvalidateVisual();Pointed(null);Hover("滚轮缩放    拖动平移    点击星系查看");
         }
         void StopZoom()
         {

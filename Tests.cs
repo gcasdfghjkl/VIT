@@ -220,8 +220,14 @@ namespace LocalWatch
             Check(vale.All(s=>Math.Abs(chart.Project(s).X-54-(s.X-x0)/dx*(size.Width-108))<.001 &&
                 Math.Abs(chart.Project(s).Y-39.5-(s.Y-y0)/dy*(size.Height-89))<.001),"regional CCP points use independent axis scales without relaxation");
             chart.FitProjection(hub);snapshot("islands-2d");
+            var group2d=atlas.Stars.Values.Where(chart.InProjection).ToArray();
+            Check(group2d.Where(a=>a.Region=="特布特").Max(a=>chart.Project(a).X)<group2d.Where(a=>a.Region=="静寂谷").Min(a=>chart.Project(a).X),"Tribute left of Vale");
+            Check(group2d.Where(a=>a.IsLowSec).All(a=>chart.Project(a).X<size.Width/2 && chart.Project(a).Y>size.Height/2),"low sec in southwest");
             chart.FitCluster(1);snapshot("north-2d");
             chart.FitCluster(2);snapshot("west-2d");
+            Check(atlas.Stars.Values.All(a=>a.ConstellationId>0 && !String.IsNullOrWhiteSpace(a.Constellation)),"SDE constellation coverage");
+            chart.FocusStar(hub);Check(chart.Zoom<=226.21 && chart.Zoom>12,"nearby zoom reduced");
+            chart.UpdateLayout();new RenderTargetBitmap(1440,870,96,96,System.Windows.Media.PixelFormats.Pbgra32).Render(chart);
         }
         static void CollectText(DependencyObject node,System.Text.StringBuilder output)
         {
@@ -263,7 +269,7 @@ namespace LocalWatch
             Check(!pending.FirstRunSeen && !blocked.Main.IsEnabled && !blocked.Tactical.ServicesRunning && captures==0,"dismissal does not accept or permit background services or capture");
             blocked.Main.Close();
             var guide=board.CreateWelcomeDialog();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.0-beta.2" && Updater.CurrentVersion=="2.6.0-beta.2","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.0-beta.3" && Updater.CurrentVersion=="2.6.0-beta.3","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -968,10 +974,12 @@ namespace LocalWatch
                 Check(dotNorth.Visibility==Visibility.Collapsed && dotWest.Visibility==Visibility.Collapsed,"outer dots start hidden");
                 tactical.Add(new Battle{Id=201,Time=DateTime.UtcNow,SystemId=branchStar.Id,ShipId=585,Attackers=2});
                 Check(dotNorth.Visibility==Visibility.Visible && board.BurstCuesPlayed==0,"unseen North kill shows red dot without burst alarm");
+                Check(board.Main.Get<System.Windows.Shapes.Ellipse>("MapDotNorth").Visibility==Visibility.Collapsed,"north map has no unread dot");
                 board.Main.Get<Button>("KbTabNorth").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(dotNorth.Visibility==Visibility.Collapsed && feed.Items.Count==1 && ((KillRow)feed.Items[0]).Place==branchStar.Name,"visiting North tab clears red dot and shows Branch kill");
                 for(int k=0;k<5;k++)tactical.Add(new Battle{Id=300+k,Time=DateTime.UtcNow.AddSeconds(-k*5),SystemId=fadeStar.Id,ShipId=585,Attackers=4,Npc=false});
                 Check(dotWest.Visibility==Visibility.Visible && board.BurstCuesPlayed==1,"5 PvP kills in West outer group shows red dot and plays burst cue");
+                Check(board.Main.Get<System.Windows.Shapes.Ellipse>("MapDotWest").Visibility==Visibility.Collapsed,"west map has no unread dot");
                 board.Main.Get<Button>("KbTabWest").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(dotWest.Visibility==Visibility.Collapsed && feed.Items.Count==5,"visiting West tab clears red dot");
                 board.Main.Get<Button>("KbTabCore").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -1092,6 +1100,7 @@ namespace LocalWatch
                     var slots=chart.ActiveSlots.ToArray();
                     Check(board.Main.Get<Button>("Dotlan").Visibility==Visibility.Visible && chart.Topology,"projection layout switch visible "+panel);
                     nav("Dotlan");
+                    if(panel==0)Check(board.Main.Get<TextBlock>("DotlanLabel").Text=="星门分岛","direct return from official 2D to islands");
                     Check(chart.Projecting && chart.RegionCluster==panel && !chart.Topology && !settings.Dotlan && chart.Selected==selected &&
                         route.SequenceEqual(chart.Route) && chart.Reach.SetEquals(reach) && chart.ActiveSlots.Count==slots.Length &&
                         slots.Any(p=>chart.ActiveSlots[p.Key]!=p.Value),"official panel retains map, route and selection "+panel);
@@ -1159,8 +1168,8 @@ namespace LocalWatch
                     westProjected.All(a=>new[]{"斐德","德克廉","黑渊"}.Contains(a.Region)),"MapWest renders Fade+Deklein+Pure Blind 180-system gate islands");
                 Check(westProjected.Select(chart.Project).Distinct().Count()==180,"unique western gate-island positions");
                 Check(tactical.IsFastKbGroup(0) && !tactical.IsFastKbGroup(1) && tactical.IsFastKbGroup(2),"zKB West selected: core & West fast, North slow");
-                board.Main.Get<Button>("KbTabCore").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 nav("Projection");
+                Check(!tactical.IsFastKbGroup(1) && !tactical.IsFastKbGroup(2) && board.Main.Get<TextBlock>("FeedRegion").Text.StartsWith("静寂谷"),"return to umbrella restores Vale feed");
                 nav("Projection");
                 Check(!chart.Projecting&&chart.Topology&&chart.Rally==nfm && chart.Reach.Count==shortRange,"toggle back to previous regional layout");
                 // 2.4.3: Set-location defaults to last focused star and ESI login tracking is temporarily disabled.
@@ -1245,7 +1254,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.0-beta.2" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.0-beta.3" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");
@@ -1353,8 +1362,8 @@ namespace LocalWatch
                 Check(Updater.CompareVersions("2.4.5","2.4.4")>0 && Updater.CompareVersions("2.4.4","2.4.4-beta.1")>0 && Updater.CompareVersions("2.4.4","2.4.3-beta.2")>0 && Updater.CompareVersions("2.4.4","2.4.4")==0,"GitHub semantic version comparison");
                 var parsedRel=Updater.ParseLatest("[{\"tag_name\":\"v2.5.0\",\"html_url\":\"https://github.com/gcasdfghjkl/VIT/releases/tag/v2.5.0\",\"draft\":false,\"prerelease\":false}]","2.4.4");
                 Check(parsedRel!=null && parsedRel.IsNewer && parsedRel.Tag=="v2.5.0","GitHub release JSON parser detects newer release");
-                string previews="[{\"tag_name\":\"v2.6.0-beta.2\",\"prerelease\":true},{\"tag_name\":\"v2.5.9-beta.1\"},{\"tag_name\":\"v2.5.4\"}]";
-                Check(Updater.ParseLatest(previews,"2.5.3").Tag=="v2.5.4" && Updater.ParseLatest(previews,"2.6.0-beta.1").Tag=="v2.6.0-beta.2","stable and beta update channels");
+                string previews="[{\"tag_name\":\"v2.6.0-beta.3\",\"prerelease\":true},{\"tag_name\":\"v2.5.9-beta.1\"},{\"tag_name\":\"v2.5.4\"}]";
+                Check(Updater.ParseLatest(previews,"2.5.3").Tag=="v2.5.4" && Updater.ParseLatest(previews,"2.6.0-beta.1").Tag=="v2.6.0-beta.3","stable and beta update channels");
                 board.ApplyUpdateInfo(parsedRel);
                 Check(board.Main.Get<Button>("UpdateBadge").Visibility==Visibility.Visible && ((string)board.Main.Get<Button>("UpdateBadge").Content).Contains("v2.5.0"),"top titlebar update badge shown when newer release found");
                 var aboutUp=board.CreateAboutDialog();

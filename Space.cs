@@ -27,7 +27,8 @@ namespace LocalWatch
     {
         public int Id;
         public string Name,Zh,Region,Faction,Tint;
-        public int FactionId;
+        public int FactionId,ConstellationId;
+        public string Constellation;
         public double X,Y,Security;
         public double SpaceX,SpaceY,SpaceZ;
         public double TopologyX,TopologyY;
@@ -63,6 +64,7 @@ namespace LocalWatch
                     if(star.Plotted){star.X=int.Parse(p[4])/10000.0;star.Y=-int.Parse(p[5])/10000.0;}
                     star.SpaceX=long.Parse(p[8]);star.SpaceY=long.Parse(p[9]);star.SpaceZ=long.Parse(p[10]);
                     star.FactionId=int.Parse(p[11]);star.Faction=p[12];
+                    star.ConstellationId=int.Parse(p[13]);star.Constellation=p[14];
                     Stars[star.Id]=star;
                     if(p[2]!="")Index[p[2]]=star;
                     Index[star.Name]=star;

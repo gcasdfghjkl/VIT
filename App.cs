@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.6.0.2")]
-[assembly: AssemblyFileVersion("2.6.0.2")]
-[assembly: AssemblyInformationalVersion("2.6.0-beta.2")]
+[assembly: AssemblyVersion("2.6.0.3")]
+[assembly: AssemblyFileVersion("2.6.0.3")]
+[assembly: AssemblyInformationalVersion("2.6.0-beta.3")]
 
 namespace LocalWatch
 {

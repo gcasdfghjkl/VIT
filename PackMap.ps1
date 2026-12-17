@@ -10,7 +10,8 @@ if($Download) {
 }
 $regions=@{};$regionalOwners=@{};$constOwners=@{};$factions=@{}
 Get-Content check/factions.jsonl | ConvertFrom-Json -AsHashtable | ForEach-Object { $factions[$_.factionID]=$_.name.zh }
-Get-Content check/constellations.jsonl | ConvertFrom-Json -AsHashtable | ForEach-Object { $constOwners[$_.constellationID]=$_.factionID }
+$constNames=@{}
+Get-Content check/constellations.jsonl | ConvertFrom-Json -AsHashtable | ForEach-Object { $constOwners[$_.constellationID]=$_.factionID; $constNames[$_.constellationID]=$_.name.zh ?? $_.name.en }
 Get-Content check/regions.jsonl | ConvertFrom-Json -AsHashtable | ForEach-Object { $regions[[string]$_.regionID]=$_.name.zh ?? $_.name.en; $regionalOwners[$_.regionID]=$_.factionID }
 $edges=@{}
 Get-Content check/gates.jsonl | ConvertFrom-Json -AsHashtable | ForEach-Object {
@@ -25,8 +26,7 @@ $lines=Get-Content check/systems.jsonl | ConvertFrom-Json -AsHashtable | ForEach
     }
     $id=[string]$_.solarSystemID
     $owner=$_.factionID ?? $constOwners[$_.constellationID] ?? $regionalOwners[$_.regionID] ?? 0
-    ($id,$_.name.en,$_.name.zh,$regions[[string]$_.regionID],$x,$y,([int]($_.securityStatus*1000)),($edges[$id] -join ','),([long]($_.position.x/10000)),([long]($_.position.y/10000)),([long]($_.position.z/10000)),$owner,$factions[$owner]) -join [char]9
+    ($id,$_.name.en,$_.name.zh,$regions[[string]$_.regionID],$x,$y,([int]($_.securityStatus*1000)),($edges[$id] -join ','),([long]($_.position.x/10000)),([long]($_.position.y/10000)),([long]($_.position.z/10000)),$owner,$factions[$owner],$_.constellationID,$constNames[$_.constellationID]) -join [char]9
 }
 if($lines.Count -lt 5000){throw 'Incomplete map data'}
 $lines | Set-Content Universe.tsv -Encoding utf8NoBOM
-
