@@ -51,3 +51,8 @@ For Gemini via `agy-link`, use the current session's advertised `dsh-tools-*` MC
   2. Bump the version number consistently across `App.cs`, `Desktop.cs`, `Main.xaml`, `About.xaml`, `BETA.txt`, `FEEDBACK.txt`, `README.md`, and `ReleaseNotes.md`.
   3. Run `powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test` and `PackBeta.ps1` to generate `VIT.exe`, `dist\VIT-<version>-win-x64.zip`, and `.sha256`.
   4. Commit all changes, create annotated tag `v<version>`, push `main` + `v<version>` to GitHub (`origin`), and publish the GitHub Release via `gh release create` with the ZIP and `.sha256` assets (whenever GitHub authentication and push permissions succeed; if blocked by auth/permission, report the exact reason immediately).
+
+## 7. Local VIT replacement and restart (user mandate)
+- When a running `D:\ValeIntelTool\VIT.exe` prevents overwriting it, build and test the replacement first (`build.ps1 -Test -Staged` and `PackBeta.ps1 -Staged`). Do not leave the update only in `dist\beta`.
+- Verify the executable path, force-stop only the instance(s) running that exact target, wait for exit, replace the root `VIT.exe` with the tested binary, verify its SHA-256, then restart it once with `D:\ValeIntelTool` as the working directory. Verify the new process path and version. No additional confirmation is needed for this replacement.
+- Preserve local settings and `JumpBridges.txt`. Never terminate a different installation or start VIT automatically if it was not running. Keep the old binary available for rollback on replacement failure.
