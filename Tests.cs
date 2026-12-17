@@ -60,11 +60,12 @@ namespace LocalWatch
             ChannelIntel.Analyze(atlas,logOnly,false,null,new string[0],null,null,true);
             Check(logOnly.Kind=="危险" && logOnly.At==atlas.Find("T-ZWA1") && logOnly.Targets.Length==0,"enhanced mode disables plain-log pilot ID extraction");
             // 2.4.3: Explicit white-text exclusion in both mixed and pure-white OCR rows.
-            var mixedWhite=new Signal{Text="T-ZWA1* Vex Marlow Fake Guy camping",Time=frame.At,Channel="wc.Vale",Pilot="Scout"};
+            var mixedWhite=new Signal{Text="T-ZWA1* Vex Marlow Fake Guy x3 camping",Time=frame.At,Channel="wc.Vale",Pilot="Scout"};
             var wf=new ScreenFrame();
-            wf.Rows.Add(new[]{gold("T-ZWA1*"),gold("Vex"),gold("Marlow"),new ScreenWord("Fake",LinkInk.Plain,true),new ScreenWord("Guy",LinkInk.Plain),new ScreenWord("camping",LinkInk.Plain)});
+            wf.Rows.Add(new[]{gold("T-ZWA1*"),gold("Vex"),gold("Marlow"),new ScreenWord("Fake",LinkInk.Plain,true),new ScreenWord("Guy",LinkInk.Plain),new ScreenWord("x3",LinkInk.Plain),new ScreenWord("camping",LinkInk.Plain)});
             var mixedRes=wf.Match(atlas,new[]{mixedWhite},new string[0])[mixedWhite];
             Check(mixedRes.Colored && mixedRes.Targets.SequenceEqual(new[]{"Vex Marlow"}) && mixedRes.PlainWords.Contains("Fake") && mixedRes.PlainWords.Contains("Guy"),"enhanced white words excluded while amber pilot kept");
+            Check(mixedRes.Quantity=="3","plain multiplier counts alongside an amber pilot link");
             var pureWhite=new Signal{Text="T-ZWA1 Fake Pilot Sabre",Time=frame.At,Channel="wc.Vale",Pilot="Scout"};
             wf.Rows.Clear();
             wf.Rows.Add(new[]{new ScreenWord("T-ZWA1",LinkInk.Plain),new ScreenWord("Fake",LinkInk.Plain),new ScreenWord("Pilot",LinkInk.Plain),new ScreenWord("Sabre",LinkInk.Plain)});
@@ -224,7 +225,7 @@ namespace LocalWatch
             Check(!pending.FirstRunSeen && !blocked.Main.IsEnabled && !blocked.Tactical.ServicesRunning && captures==0,"dismissal does not accept or permit background services or capture");
             blocked.Main.Close();
             var guide=board.CreateWelcomeDialog();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.5.2" && Updater.CurrentVersion=="2.5.2","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.5.3" && Updater.CurrentVersion=="2.5.3","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -695,15 +696,32 @@ namespace LocalWatch
                 };
                 var one=parseReport("Vex Marlow  T-ZWA1*",58);
                 Check(parseReport("T-ZWA1* +10 nv",1).Crowd && !parseReport("T-ZWA1* +9 nv",1).Crowd,"deep red threshold");
-                foreach(string value in new[]{"10", "2000", "10+", "x20", "-20", "20艘", "20个", "+500 km", "+12:30", "500 ISK", "+5艘", "-3人", "+20 M ISK", "+3+", "2000人民币", "第20名", "+3.5"}){
+                foreach(string value in new[]{"10", "2000", "-20", "+500 km", "+12:30", "500 ISK", "-3人", "+20 M ISK", "+3+", "2000人民币", "第20名", "+3.5", "12:30+", "x500 km", "10+ ISK", "AX3", "3x4"}){
                     var ignored=parseReport("T-ZWA1* "+value+" nv",1);
                     Check(ignored.Quantity=="" && !ignored.Crowd,"non-headcount: "+value);
                 }
+                foreach(string value in new[]{"x3","X3","x 3","×3","3x","3×","3个","3艘"}){
+                    var counted=parseReport("T-ZWA1* "+value+" nv",1);
+                    Check(counted.Quantity=="3" && !counted.Crowd && counted.Targets.Length==0,"headcount, not pilot: "+value);
+                }
+                foreach(string value in new[]{"x20","20个","20艘"}){
+                    var group=parseReport("T-ZWA1* "+value+" nv",1);
+                    Check(group.Quantity=="20" && group.Crowd,"explicit crowd: "+value);
+                }
+                Check(parseReport("T-ZWA1* +5艘 nv",1).Quantity=="+5","ship unit preserves a signed increase");
+                var tenPlus=parseReport("T-ZWA1* 10+ nv",1);
+                Check(parseReport("T-ZWA1* 10+",1).Kind=="危险" && parseReport("T-ZWA1* x3",1).Kind=="危险","marked counts suffice without nv");
+                var multiplierReport=parseReport("Jita x3 Kira Vale nv",1);
+                Check(multiplierReport.At==jita && multiplierReport.Quantity=="3","multiplier before a pilot surname that is also a system");
+                Check(tenPlus.Quantity=="10+" && tenPlus.Crowd && parseReport("T-ZWA1* 10＋ nv",1).Quantity=="10+","postfix plus reaches crowd threshold");
+                Check(parseReport("T-ZWA1* +3 nv",1).Quantity=="+3" && parseReport("T-ZWA1* 42 x3 nv",1).Quantity=="3","prefix plus and multiplier after incidental number");
                 var largeFleet=parseReport("T-ZWA1* 2000人 nv",1);
                 Check(largeFleet.Quantity=="2000" && largeFleet.Crowd && largeFleet.Summary.Contains("2000人"),"explicit four-digit headcount");
                 var countSite=new SoundSite("T-ZWA1",1);
                 countSite.AddReport(parseReport("T-ZWA1* 2000 nv",1));
                 Check(countSite.Count==1 && parseReport("T-ZWA1* 2000",1).Kind!="危险","bare numbers cannot inflate an alarm or create a threat alone");
+                countSite.AddReport(tenPlus);
+                Check(countSite.Count==10,"postfix plus contributes its lower bound to audio headcount");
                 countSite.AddReport(parseReport("T-ZWA1* 12名敌对",1));
                 Check(countSite.Count==12,"explicit pilot unit contributes to audio headcount");
                 Check(parseReport("T-ZWA1* 42 ＋12 nv",1).Quantity=="+12" && parseReport("T-ZWA1* 7 人 nv",1).Quantity=="7","ignore incidental numbers before a real headcount");
@@ -815,7 +833,7 @@ namespace LocalWatch
                 var stale=trip.Concat(new[]{parseReport("ZA0L-U*  Vex Marlow",0)});
                 Check(IntelFrame.Build(stale,now.AddSeconds(73),75,true).Tracks.Count==0,"stationary reports do not extend stale motion");
                 var camp=parseReport("4-HWWF* 5+ gate camp nv",0);
-                Check(camp.Quantity=="" && camp.Targets.Length==0 && camp.Summary.Contains("堵门"),"postfix plus is neither headcount nor pilot; retain gate camp");
+                Check(camp.Quantity=="5+" && camp.Targets.Length==0 && camp.Summary.Contains("堵门"),"postfix headcount retains gate camp without adding a pilot");
                 Check(parseReport("NFM-0V +33",0).Quantity=="+33" && parseReport("NFM-0V 500KM",0).Quantity=="","count vs range");
                 Check(parseReport("戴默斯级*  Vex Marlow  T-ZWA1*",0).Targets.Single()=="Vex Marlow","localized ship name");
                 var extraShip=parseReport("苍鹭级*",32);
@@ -1163,7 +1181,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.5.2" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.5.3" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");

@@ -5,6 +5,9 @@
 ## Active Locks
 - All shared-file locks released. Per user instruction, no further Claude Opus subagent dispatch; UI integration stays with lead.
 
+## Task Queue (v2.5.3)
+- Lead: ChannelIntel.cs headcount syntax, UI version strings, release. feature-dev: Tests.cs only. fast-worker: README/BETA/FEEDBACK/ReleaseNotes and dist notes. No shared locks or XAML contract changes. Done: 638 checks + XAML render with both compilers, ZIP verified.
+
 ## Task Queue (v2.5.2)
 - `RES-252` / `FEAT-252`: intel-researcher audited count/clear paths; feature-dev updated ChannelIntel.cs and Intel.cs. Explicit headcounts, round-trip copy, local departure labels. Done.
 - `UI-252` / `DOC-252`: lead held Chart.cs and IntelOverlay.cs locks for font and status integration; fast-worker synchronized docs. No XAML contract changes. Done.

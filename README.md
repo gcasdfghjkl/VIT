@@ -11,15 +11,15 @@
 >
 > **请不要分享配置文件。** 即使未授权，配置也可能包含本地路径、标记、星系、框选坐标和订阅地址。本版已停用 ESI 定位；跳桥授权可能保存角色名、角色 ID 和 Client ID，刷新令牌由当前 Windows 用户的 DPAPI 加密后保存。
 
-**[下载 2.5.2 Windows x64](https://github.com/gcasdfghjkl/VIT/releases/download/v2.5.2/VIT-2.5.2-win-x64.zip)**  /  [版本说明与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.5.2)  /  [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
+**[下载 2.5.3 Windows x64](https://github.com/gcasdfghjkl/VIT/releases/download/v2.5.3/VIT-2.5.3-win-x64.zip)**  /  [版本说明与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.5.3)  /  [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
 
-![4-H 伞范围与频道情报，界面使用模拟数据](https://raw.githubusercontent.com/gcasdfghjkl/VIT/v2.5.2/docs/umbrella.png)
+![4-H 伞范围与频道情报，界面使用模拟数据](https://raw.githubusercontent.com/gcasdfghjkl/VIT/v2.5.3/docs/umbrella.png)
 
 **历史版本（从早到晚，按原包时间）**：[LocalWatch 2.3.0-beta.1](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.1) → [LocalWatch 2.3.0-beta.2](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.2) → [LocalWatch 2.3.0-beta.3](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.3) → [LocalWatch 2.3.0-beta.4](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.4) → [VIT 2.3.0-beta.5](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.3.0-beta.5) → [VIT 1.0.0-beta.1](https://github.com/gcasdfghjkl/VIT/releases/tag/v1.0.0-beta.1) → [VIT 2.4.1-beta.3](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.4.1-beta.3) → [VIT 2.4.1-beta.4](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.4.1-beta.4)。迁移前曾重置版本号，1.0.0-beta.1 晚于 2.3.0-beta.5。前五版仅有原始发行包与校验值，没有对应源码快照。
 
 ## 快速开始
 
-1. 下载上方 ZIP 并完整解压，在同一目录保留 `VIT.exe` 和 `JumpBridges.txt`。当前版本为 `2.5.2`，程序未签名。首次运行或从旧版升级后，请先阅读引导并确认风险；直接关闭会退出，不启动监控。之后可从 **关于** 重看。
+1. 下载上方 ZIP 并完整解压，在同一目录保留 `VIT.exe` 和 `JumpBridges.txt`。当前版本为 `2.5.3`，程序未签名。首次运行或从旧版升级后，请先阅读引导并确认风险；直接关闭会退出，不启动监控。之后可从 **关于** 重看。
 2. 打开 **预警规则**，检查频道名关键词和日志目录。确认左上角的位置与游戏一致，再查看跳数。
 3. 打开 **选区管理**，先用模拟名单校准，再框选游戏里的本地频道成员列表。
 4. 附带 14 条双向跳桥。确认角色可用后勾选 **使用跳桥**，同时更新寻路和声音预警距离。
@@ -85,7 +85,8 @@
 
 - 频道名默认匹配 `wc.Vale`，可匹配到 `wc.Vale+Tr+Ge`。多个关键词用逗号分隔，大小写不限，匹配任意片段。留空只分析本地频道。位置来源始终可读取本地频道里的系统跳转消息。
 - 正文关键词可留空自动分析，或填入 `nv, camp, 诱导` 等片段缩小范围。明确的安全报告不受正文条件限制。相同频道的多开日志按时间、发言者、正文和地点去重。每个频道最多读取最近 14 份日志，总共最多 40 份。保留最近 400 条预警供分析，列表显示最近 150 条，点 **全部发言** 可核对上下文。
-- 支持星系与名字前后互换、星系链接的星号、`+3`、`2000人`、`nv`、常见中英文舰船名称、堵门和诱导等。例子为 `Vex Marlow  T-ZWA1*` 和 `C-FP70*  Vex Marlow  Sabre`。预警人数只认前置加号（如 `+3`、`＋3`）或带「人」或「名」的明确人数（如 `2000人`）；`3+`、`2000`、`4 gate camp`、`x3`、`3艘`、`-3` 等写法不会计为人数。鼠标停在列表行上可查看频道、时间、分析结果和原文。点击带星系的行可定位。
+- 支持星系与名字前后互换、星系链接的星号、`nv`、常见中英文舰船名称、堵门和诱导等。例如 `Vex Marlow  T-ZWA1*`、`C-FP70*  Vex Marlow  Sabre`。鼠标停在列表行上可查看频道、时间、分析结果和原文。点击带星系的行可定位。
+- **预警人数**：`10+` 表示至少 10 人，`+3` 或 `＋3` 表示增加 3 人。`x3`、`X3`、`×3`、`3x`、`3×` 都按 3 人识别。也支持 `2000人`、`3名`、`3个`、`3艘`。裸数字（如 `2000`）暂不计人数，金额、时间和距离也不计入。
 - 同一发言者紧接上条报告补发船型（35 秒内）或单独发清场词（90 秒内）时，程序尝试关联之前的星系，星系名后标 `*` 表示推断。频道置顶、普通击杀链接、询问和提到多个星系的含糊消息不在图上报点。无地点的报告不会随意标在自己所在星系。
 - 气泡默认停留 75 秒，可选 10–600 秒。气泡按原始消息的 UTC 时间计时，画面内优先显示最新 6 个，空间不足时保留地图标记和左侧记录。同一星系的最新消息优先。黄色危险标记随时间渐淡，默认 150 秒后清除（可选 15–900 秒）。新报点会重置该星系的计时。气泡最迟随对应警报一起消失。收到 `clr`、`clear`、`已清` 等安全报告会立即解除当地风险告警，星图气泡和频道列表显示「离开本地」；若此后没有新情报，3 分钟后确认「星系安全」。
 - 舰型识别支持中英文全名和部分简称，优先匹配较长的舰名。出现 `dropper`、`投子`、`隐投`、`掘金`、`Prospect`、`作战探针` 或 `combat probes` 等线索时，紫色脉冲圈和气泡提示 **疑似隐投**。单独一条线索不能确认角色意图。只提到探针或名字有歧义时，只标星系，按普通警报时长过期。

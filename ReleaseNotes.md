@@ -1,3 +1,31 @@
+### 2.5.3
+
+Vale Intel Tool 2.5.3 正式版，适用于 EVE Online 国际服 Tranquility。
+
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+>
+> **截图只在内存中处理，不保存或上传。** 没有游戏内存读取、缓存抓取、自动按键或持续剪贴板监听。
+>
+> 角色查询与频道关注自动核验会向 ESI、zKillboard 提交相关角色名或 ID。点击「分析名单」会将角色名发送至第三方 **LocalThreat**，生成可分享的报告。确认后还会联网获取战报、检查 GitHub 更新，并按配置同步跳桥。
+>
+> **请不要分享配置文件。** 即使未授权，配置也可能包含本地路径、标记、星系、框选坐标和订阅地址。本版已停用 ESI 定位；跳桥授权可能保存角色名、角色 ID 和 Client ID，刷新令牌由当前 Windows 用户的 DPAPI 加密后保存。
+
+### 下载与运行
+
+下载 **VIT-2.5.3-win-x64.zip**，将全部文件解压到同一目录，运行 `VIT.exe`。需要 Windows 10 或 11 x64、.NET Framework 4.8 和 Windows 英语 OCR。旧版用户请先退出程序并备份自行修改过的跳桥表。
+
+### 2.5.3 更新内容
+
+- **修正频道人数识别**：`10+` 重新按至少 10 人识别，`x3`、`X3`、`×3`、`3x`、`3×` 都按 3 人识别。支持 `+3`、`2000人`、`3名`、`3个`、`3艘`。裸数字（如 `2000`）暂不计人数；金额、时间和距离也不计入。
+
+### 作者与鸣谢
+
+- **作者**：冬玥喵（EVE 游戏 ID：`black meow cat`）
+- **鸣谢**：灵感来源 **[SMT (Slazanger's Eve Map Tool)](https://github.com/Slazanger/SMT)**（静态星图布局数据源自 SMT，遵循 MIT 许可，详见 [SMT-LICENSE.txt](SMT-LICENSE.txt)）。
+
+---
+
 ### 2.5.2
 
 Vale Intel Tool 2.5.2 正式版，适用于 EVE Online 国际服 Tranquility。

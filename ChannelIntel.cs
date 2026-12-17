@@ -33,7 +33,16 @@ namespace LocalWatch
         static readonly Regex casualText=new Regex(@"^[a-z0-9!！.。,，\s]+$",Flags);
         static readonly Regex killEnvelope=new Regex(@"(?:击杀|损失|kill|loss)\s*[:：]\s*[^()（）]+[（(][^()（）]+[)）]",Flags);
         static readonly Regex statusQuestion=new Regex(@"是否|情况如何|安全[吗么]|求问|\bstatus\b",Flags);
-        static readonly Regex countedReport=new Regex(@"^(.+?)\*?\s+(\+?[1-9]\d{0,3}(?:人|名|\+)?\s+[a-z0-9'._ -]+?\s+nv)\s*$",Flags);
+        // Keep the same syntax for identifying a report, extracting its count and removing it from pilot names.
+        const string countDigits=@"[1-9][0-9]{0,3}";
+        const string countUnit=@"\s*(?:人|名|个|艘)";
+        const string countValue=@"(?<number>"+countDigits+")";
+        const string prefixCount=@"(?:(?<pre>\+)|[x×])\s*"+countValue;
+        const string suffixCount=countValue+@"(?:(?<post>\+{1,3})|[x×])";
+        const string markedCount="(?:(?:"+prefixCount+"|"+suffixCount+")(?:"+countUnit+")?|"+countValue+countUnit+")";
+        // An old copied report may still have a bare number. Use it only as a delimiter.
+        const string reportNumber=@"(?:"+markedCount+@"|"+countDigits+@")";
+        static readonly Regex countedReport=new Regex(@"^(.+?)\*?\s+("+reportNumber+@"\s+[a-z0-9'._ -]+?\s+nv)\s*$",Flags);
         static readonly Regex routeWord=new Regex(@"\b(to|via|from|towards)\b",Flags);
         static readonly Regex residualWord=new Regex(@"[a-zA-Z0-9\u4e00-\u9fff]{2,}",RegexOptions.Compiled);
         static readonly Regex segmentBreak=new Regex(@"[\s]*[|*,，;；、:：\[\]()（）/!！?？<>。]+[\s]*|\s{2,}",RegexOptions.Compiled);
@@ -51,13 +60,10 @@ namespace LocalWatch
         static readonly Regex essTimerWords=new Regex(@"(?<min>[0-4]?\d)\s*(?:m(?:in(?:s|utes?)?)?|分(?:钟)?)\s*(?:(?<sec>[0-5]?\d)\s*(?:s(?:ec(?:s|onds?)?)?|秒)?)?",Flags);
         static readonly Regex jumpPrefix=new Regex(@"(?<![a-z0-9])(?:jump(?:ed|ing)?|into|headed|heading|moving|going|to|跳[了入向去]?|过门[到去]?)\s+(?<sys>[a-z0-9]{1,3}-[a-z0-9]{1,4})(?![a-z0-9-])",Flags);
         static readonly Regex kill=new Regex(@"(?:击杀|损失|kill|loss)\s*[:：]",Flags);
-        // Only a signed addition or an explicit headcount can drive crowd/watch logic.
-        // Legacy counts and ship quantities are still delimiters, never pilot names.
         static readonly Regex headcount=new Regex(
-            @"(?<![a-z0-9._'+−－第-])(?<pre>\+)?(?<number>[1-9][0-9]{0,3})"+
-            @"(?(pre)(?:\s*[人名])?|\s*[人名])"+
-            @"(?![a-z0-9+-]|民币|[.,，]\d|\s*(?:人民币|[:：]\s*\d|艘|条|架|船|秒|分|小时|时|跳|万|亿|米|公里|星币|元|(?:ships?|km|au|isk|ms|s|secs?|mins?|m|b|k|million|billion)\b))",Flags);
-        static readonly Regex numbers=new Regex(@"(?<![a-z0-9._'-])(?:[+−－-]|x\s*)?[1-9]\d{0,3}\+{0,3}(?:\s*(?:人|个|艘|名))?(?![a-z0-9.-])",Flags);
+            @"(?<![a-z0-9._'+×−－第-])(?<!\d[:：,，])"+markedCount+
+            @"(?![a-z0-9+×-]|民币|[.,，]\d|\s*(?:人民币|[:：]\s*\d|条|架|船|秒|分|小时|时|跳|万|亿|米|公里|星币|元|(?:ships?|km|au|isk|ms|s|secs?|mins?|m|b|k|million|billion)\b))",Flags);
+        static readonly Regex numbers=new Regex(@"(?<![a-z0-9._'-])[−－-]?"+reportNumber+@"(?![a-z0-9.-])",Flags);
         static readonly Regex likelyCue=new Regex(@"(?<![a-z0-9'._-])(?:likely|probably|prob|maybe|possibly|possible|presumably|looks\s+like|might\s+be|suspected)(?![a-z0-9'._-])",Flags);
         static readonly Regex hardDelimWords=new Regex(@"(?<![a-z0-9'._-])(?:nv|neut(?:ral)?s?|hostiles?|gatecamp|camp(?:ed|ing)?|spike|spiking|tackle|cyno|bubble|dictor|fleet|gang|kos|hotdrop|dropper|blops|cloaked|cloaky|afk|dscan|docked|undocked|warping|jumping|jumped|moving|heading|headed|inbound|outbound|local|gate|gates|station|probes|combat|clr|clear(?:ed)?|safe|status|tidi|gf|o7|o/|t[123]|hs|wh|likely|probably|prob|maybe|possibly|possible|presumably|suspected)(?![a-z0-9'._-])|敌对|中立|堵门|泡泡|诱导|拦截|红名|白名|抓人|战斗探针|作战探针|隐身|过门|跳走|本地|星系|空间站|星门|出发|起飞|出动|离港|加人|集结|集合|增援|安全|已清|清空|无敌对|已走|还有|人数|左右|附近|方向",Flags);
         public static bool IsHedgeWord(string word){return !String.IsNullOrWhiteSpace(word) && likelyCue.IsMatch(word.Trim());}
@@ -679,7 +685,7 @@ namespace LocalWatch
             if(!hork && !e.EssTheft && keywords.Length>0 && !custom)return;
             risky=risky || e.WatchReason!="" || hork;
             var n=headcount.Match(text);
-            if(n.Success)e.Quantity=n.Groups["pre"].Value+n.Groups["number"].Value;
+            if(n.Success)e.Quantity=n.Groups["pre"].Value+n.Groups["number"].Value+(n.Groups["post"].Success?"+":"");
             if(hork){
                 bool depart=horkDepart.IsMatch(e.Text);
                 bool addCue=horkAdd.IsMatch(e.Text) || e.Quantity.StartsWith("+");
