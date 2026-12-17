@@ -290,7 +290,7 @@ namespace LocalWatch
             Check(!pending.FirstRunSeen && !blocked.Main.IsEnabled && !blocked.Tactical.ServicesRunning && captures==0,"dismissal does not accept or permit background services or capture");
             blocked.Main.Close();
             var guide=board.CreateWelcomeDialog();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.1-beta.2" && Updater.CurrentVersion=="2.6.1-beta.2","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.1-beta.3" && Updater.CurrentVersion=="2.6.1-beta.3","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -502,6 +502,8 @@ namespace LocalWatch
             Check(poll(78000)==null,"count flapping cannot bypass quota");
             // #13: Verify 5-second per-type cooldown across Clear & KillBurst cues.
             var typePolicy=new SoundPolicy();
+            typePolicy.RecordCue(Cue.BigLoss,1,0);
+            Check(typePolicy.CanPlayCue(Cue.MassEntry,1) && !typePolicy.CanPlayCue(Cue.BigLoss,1),"local can preempt entertainment without spamming losses");
             Check(typePolicy.CanPlayCue(Cue.Clear,0),"clear initially playable");
             typePolicy.RecordCue(Cue.Clear,1,0);
             Check(!typePolicy.CanPlayCue(Cue.Clear,4999) && typePolicy.CanPlayCue(Cue.Clear,5000),"clear 5s repeat threshold");
@@ -530,9 +532,60 @@ namespace LocalWatch
             var first=quiet.Next(config,new[]{nearby},0);quiet.Played(first,0);
             Check(quiet.Next(config,new[]{nearby},65000)==null,"repeat off");
             nearby.AddLocal(2);
-            Check(quiet.Next(config,new[]{nearby},66000).Cue==Cue.Details,"local increase still audible");
+            Check(first.Cue==Cue.Local && quiet.Next(config,new[]{nearby},66000).Cue==Cue.Local,"local arrivals and increases use the doorbell");
             var far=new SoundSite("Outside",7);far.Suspects.Add("Outside Pilot");
             Check(quiet.Next(config,new[]{far},67500)==null,"covert respects audible range");
+        }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd,int index);
+        static void EdgeChecks()
+        {
+            var queue=new EdgeQueue();
+            var local=new EdgeItem(0,Cue.Local,3,"4-HWWF","本地名单  ·  预警目标 2 人");
+            queue.Add(local,0);
+            for(int i=0;i<12;i++)queue.Add(new EdgeItem(0,Cue.Initial,1,"远距 "+i,"Test"),0);
+            Check(queue.Items.Count==5 && queue.Folded==8 && queue.Items[0]==local && queue.Items[1].Title=="远距 8" && queue.Items.Last().Title=="远距 11","edge overflow keeps critical and newest ordinary");
+            Check(local.Flash && local.Until==6000 && queue.Items.Last().Until==3000 && !queue.Expire(3199) && queue.Expire(3200) && queue.Items.Single()==local,"slide-out after 3s, longer local");
+            Check(queue.Expire(6200) && queue.Folded==0 && queue.Items.Count==0,"idle stack resets");
+            var panel=new StackPanel{Background=UI.Ink("#0B1421"),Margin=new Thickness(10)};
+            var entries=new[]{new EdgeItem(0,Cue.Initial,1,"7-K5EL   /   6 跳","发现目标  ·  护卫舰 × 1"),
+                new EdgeItem(0,Cue.Details,2,"NFM-0V   /   3 跳","补充舰型  ·  巡洋舰 × 2"),
+                new EdgeItem(0,Cue.Confirmed,3,"H-5GUI   /   1 跳","CYNO  ·  历史活动标签"),
+                new EdgeItem(0,Cue.BigLoss,1,"13.70 B ISK","吉他  ·  战报示例"),local};
+            foreach(var item in entries){var card=EdgeWindow.Card(item);card.Margin=new Thickness(0,3,0,3);panel.Children.Add(card);}
+            Check(entries.Select(e=>e.Color).Distinct().Count()==5,"edge color differentiation");
+            var preview=new Window{Content=panel,Width=382,Height=420};Render(preview,"edge-preview");preview.Close();
+            var shell=new EdgeWindow();
+            Check(shell.Topmost && !shell.ShowActivated && !shell.ShowInTaskbar && !shell.IsHitTestVisible && shell.Owner==null,"independent nonactivating surface");
+            var handle=new System.Windows.Interop.WindowInteropHelper(shell).EnsureHandle();
+            Check((GetWindowLong(handle,-20)&0x080000A0)==0x080000A0 && !shell.IsVisible,"native click-through, tool window and no activation");
+            shell.Enqueue(Cue.Local,3,"4-HWWF","本地");
+            for(int i=0;i<8;i++)shell.Enqueue(Cue.Initial,1,"远距 "+i,"预警");
+            var host=(Canvas)shell.Content;
+            var frame=new DispatcherFrame();
+            var tick=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(450)};
+            tick.Tick+=delegate{tick.Stop();frame.Continue=false;};tick.Start();Dispatcher.PushFrame(frame);
+            var transforms=host.Children.OfType<Border>().Select(card=>(System.Windows.Media.TranslateTransform)card.RenderTransform).ToArray();
+            Check(transforms.Length==5 && transforms.All(t=>t.X==0) && transforms.Select(t=>t.Y).SequenceEqual(new double[]{30,102,174,246,318}),"rendered animation slides up in order");
+            Check(host.Children.OfType<TextBlock>().Single().Text.Contains("4  条"),"actual fold label");shell.Close();
+            var oldPrefs=Settings.Parse("{}");Check(oldPrefs.EdgeAlerts && !oldPrefs.BigLossAlerts,"legacy preferences edge defaults");
+            var prefs=Settings.Parse("{\"EdgeAlerts\":false,\"BigLossAlerts\":true}");
+            Check(!prefs.EdgeAlerts && prefs.BigLossAlerts,"independent opt-in settings");
+            var filter=new BigLossFilter();var now=DateTime.UtcNow;
+            var loss=new Battle{Id=5000,SystemId=31000001,ShipId=585,Value=9999999999d,Npc=true,Time=now.AddMinutes(-15)};
+            Check(!filter.Accept(loss,now),"loss below 10B");loss.Value=1e10;
+            Check(filter.Accept(loss,now) && !filter.Accept(loss,now),"inclusive 10B and deduplicated in wormhole space");
+            loss.Id++;loss.Value=double.PositiveInfinity;Check(!filter.Accept(loss,now),"invalid loss");
+            loss.Value=1e11;Check(!filter.Accept(loss,now.AddMinutes(16)) && !filter.Accept(loss,now.AddMinutes(-17)),"stale and future losses");
+            var board=new Dashboard(oldPrefs,false);
+            Check(board.Main.Get<CheckBox>("EdgeAlerts").IsChecked==true && board.Main.Get<CheckBox>("BigLossAlerts").IsChecked==false && board.Main.Get<Button>("TestLocal")!=null && board.Main.Get<Button>("TestLoss")!=null,"preview controls and defaults");
+            board.Main.Get<Button>("SettingsBar").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            board.Main.Width=1618;board.Main.Height=960;Render(board.Main,"edge-settings");
+            var bar=board.Main.Get<Grid>("OptionsBar");
+            Check(bar.IsMeasureValid && bar.ActualWidth>0 && board.Main.Get<Button>("TestLoss").ActualWidth>0 && bar.ActualWidth<1500,"new settings row fits the dashboard");
+            board.Tactical.Add(loss);Check(board.History.Count==0,"no unsolicited entertainment cue");
+            oldPrefs.BigLossAlerts=true;loss.Id++;board.Tactical.Add(loss);board.Tactical.Add(loss);
+            Check(board.History.Count==1 && board.History[0].Distance=="全宇宙" && board.History[0].Note.Contains(loss.Link),"out-of-group zKB loss reaches history once");
+            board.Main.Close();
         }
         static void AudioPreview()
         {
@@ -560,14 +613,19 @@ namespace LocalWatch
                 stream.Position=40;writer.Write((int)stream.Length-44);
                 File.WriteAllBytes("check/white-orange-red.wav",stream.ToArray());
                 stream.SetLength(0);stream.Position=0;
-                foreach(Cue cue in new[]{Cue.Initial,Cue.Details,Cue.Suspected,Cue.Confirmed}){
+                foreach(Cue cue in new[]{Cue.Initial,Cue.Details,Cue.Suspected,Cue.Confirmed,Cue.Horkkisen,Cue.Clear,Cue.Local,Cue.MassEntry,Cue.KillBurst,Cue.BigLoss}){
                     var clip=Chime.Wave(2,Settings.DefaultVolume,cue);
+                    Check(Chime.Duration(2,cue)==(clip.Length-44)*500/22050 && Chime.Duration(2,cue)<1000,"WAV duration agrees with cooldown: "+cue);
+                    Check(Chime.Wave(2,0,cue).Skip(44).All(b=>b==0),"silent PCM: "+cue);
                     if(stream.Length==0)writer.Write(clip,0,44);else writer.Write(new byte[22050]);
                     writer.Write(clip,44,clip.Length-44);
                 }
                 stream.Position=4;writer.Write((int)stream.Length-8);
                 stream.Position=40;writer.Write((int)stream.Length-44);
                 File.WriteAllBytes("check/alert-cues.wav",stream.ToArray());
+                Func<Cue,byte[]> pcm=c=>Chime.Wave(2,30,c).Skip(44).ToArray();
+                Check(pcm(Cue.Details).Take(pcm(Cue.Initial).Length).SequenceEqual(pcm(Cue.Initial)) && pcm(Cue.MassEntry).Take(pcm(Cue.Local).Length).SequenceEqual(pcm(Cue.Local)),"two motif families");
+                Check(new[]{Cue.Confirmed,Cue.Horkkisen}.All(c=>pcm(c).Take(10584).SequenceEqual(pcm(Cue.Suspected).Take(10584))),"covert shared opening");
             }
         }
         [STAThread] public static int Main(string[] args)
@@ -663,18 +721,24 @@ namespace LocalWatch
                 reject(()=>Threat.Stats(sampleStats.Replace("46","-1"),123));
                 reject(()=>Threat.Stats("{\"error\":\"Invalid type or id\"}",123));
                 string tagBody="{\"type\":\"characterID\",\"id\":123,\"activityTags\":{\"blops\":12},\"info\":{\"id\":123,\"name\":\"Pilot One\"}}";
-                Check(Threat.BlopsCount(tagBody,123,"Pilot One")==12 && Threat.BlopsCount(tagBody.Replace("blops","capital"),123,"Pilot One")==0,"only activityTags.blops confirms");
-                reject(()=>Threat.BlopsCount(tagBody,124,"Pilot One"));
-                reject(()=>Threat.BlopsCount(tagBody,123,"Other Name"));
-                reject(()=>Threat.BlopsCount(tagBody.Replace(":12}",":-1}"),123,"Pilot One"));
+                Check(Threat.ParseTags(tagBody,123,"Pilot One").Blops==12 && Threat.ParseTags(tagBody.Replace("blops","capital"),123,"Pilot One").Label=="","unrelated tags do not confirm");
+                var cyno=Threat.ParseTags(tagBody.Replace("blops","CYNO"),123,"Pilot One");
+                Check(cyno.Cyno==12 && cyno.Blops==0 && new PilotWatch{Tags=cyno}.Level=="确认 CYNO","CYNO alone is sufficient history");
+                var dual=Threat.ParseTags(tagBody.Replace(":12}",":12,\"cyno\":3}"),123,"Pilot One");
+                Check(dual.Label=="BLOPS+CYNO" && dual.Status.Contains("CYNO ×3") && dual.Status.Contains("BLOPS ×12"),"independent historical counters");
+                reject(()=>Threat.ParseTags(tagBody.Replace("blops","cyno").Replace(":12}",":-1}"),123,"Pilot One"));
+                reject(()=>Threat.ParseTags(tagBody,124,"Pilot One"));
+                reject(()=>Threat.ParseTags(tagBody,123,"Other Name"));
+                reject(()=>Threat.ParseTags(tagBody.Replace(":12}",":-1}"),123,"Pilot One"));
                 if(File.Exists("check/zk-blops.json"))
-                    Check(Threat.BlopsCount(File.ReadAllText("check/zk-blops.json"),96829268,"Dankguy")>0,"public positive BLOPS fixture");
+                    Check(Threat.ParseTags(File.ReadAllText("check/zk-blops.json"),96829268,"Dankguy").Blops>0,"public positive BLOPS fixture");
                 if(args.Length>0){
                     var online=Lookup.Resolve(new[]{"Chribba"}).GetAwaiter().GetResult();
                     Check(EsiLocation.SystemName(30000142).GetAwaiter().GetResult()=="Jita","live ESI system");
                     Check(online.First().Id==196379789,"live ESI lookup");Console.WriteLine("ESI online OK");
                 }
                 AudioPreview();
+                EdgeChecks();
                 var app=new Application();
                 LaunchChecks();
                 DeleteChecks();GuardChecks();
@@ -816,7 +880,7 @@ namespace LocalWatch
                     Check(parseReport("T-ZWA1*  Vex Marlow  "+negative,0).WatchReason=="","avoid scout false alarm "+negative);
                 var tagged=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase){"vex marlow"};
                 var manual=IntelFrame.Build(new[]{one},now,75,true,150,600,tagged);
-                Check(manual.Watches.Single().Manual && manual.Watches.Single().Blops==0 && one.WatchReason=="","manual watch is not BLOPS evidence");
+                Check(manual.Watches.Single().Manual && !manual.Watches.Single().HasCovertHistory && one.WatchReason=="","manual watch is not historical evidence");
                 var fleet=parseReport("T-ZWA1* 2 Alpha, Bravo  Buzzard",1);
                 tagged.Add("Bravo");
                 Check(IntelFrame.Build(new[]{fleet},now,75,true,150,600,tagged).Watches.Single().Name=="Bravo","manual watch respects a single marked fleet member");
@@ -1055,8 +1119,8 @@ namespace LocalWatch
                 Check(ring(4000)==null && ring(7000).Cause=="人数增加","5s cooldown defers same-type Details then plays count growth");
                 tactical.ShowLog(new[]{parseReport("Tama* Vex Marlow Helios",3)}.ToList(),"Test");
                 Check(ring(8000).Cue==Cue.Suspected,"parsed scout triggers distinct cue");
-                chart.Intel.Watches.Single().Blops=1;
-                Check(ring(9000).Cue==Cue.Confirmed && ring(10000)==null,"BLOPS change rings once");
+                chart.Intel.Watches.Single().Tags=cyno;
+                Check(ring(9000).Cue==Cue.Confirmed && ring(10000)==null,"CYNO alone rings once");
                 var clrTama=parseReport("Tama* clr",1);
                 tactical.ShowLog(new[]{clrTama}.ToList(),"Test");
                 Check(!board.ActiveSounds().Any() && chart.Intel.Missing.Contains(tama.Id),"clear stops danger cues immediately");
@@ -1283,7 +1347,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.1-beta.2" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.1-beta.3" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");
@@ -1391,8 +1455,8 @@ namespace LocalWatch
                 Check(Updater.CompareVersions("2.4.5","2.4.4")>0 && Updater.CompareVersions("2.4.4","2.4.4-beta.1")>0 && Updater.CompareVersions("2.4.4","2.4.3-beta.2")>0 && Updater.CompareVersions("2.4.4","2.4.4")==0,"GitHub semantic version comparison");
                 var parsedRel=Updater.ParseLatest("[{\"tag_name\":\"v2.5.0\",\"html_url\":\"https://github.com/gcasdfghjkl/VIT/releases/tag/v2.5.0\",\"draft\":false,\"prerelease\":false}]","2.4.4");
                 Check(parsedRel!=null && parsedRel.IsNewer && parsedRel.Tag=="v2.5.0","GitHub release JSON parser detects newer release");
-                string previews="[{\"tag_name\":\"v2.6.1-beta.2\",\"prerelease\":true},{\"tag_name\":\"v2.5.9-beta.1\"},{\"tag_name\":\"v2.5.4\"}]";
-                Check(Updater.ParseLatest(previews,"2.5.3").Tag=="v2.5.4" && Updater.ParseLatest(previews,"2.6.0-beta.1").Tag=="v2.6.1-beta.2","stable and beta update channels");
+                string previews="[{\"tag_name\":\"v2.6.1-beta.3\",\"prerelease\":true},{\"tag_name\":\"v2.5.9-beta.1\"},{\"tag_name\":\"v2.5.4\"}]";
+                Check(Updater.ParseLatest(previews,"2.5.3").Tag=="v2.5.4" && Updater.ParseLatest(previews,"2.6.0-beta.1").Tag=="v2.6.1-beta.3","stable and beta update channels");
                 board.ApplyUpdateInfo(parsedRel);
                 Check(board.Main.Get<Button>("UpdateBadge").Visibility==Visibility.Visible && ((string)board.Main.Get<Button>("UpdateBadge").Content).Contains("v2.5.0"),"top titlebar update badge shown when newer release found");
                 var aboutUp=board.CreateAboutDialog();

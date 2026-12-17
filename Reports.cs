@@ -308,7 +308,7 @@ namespace LocalWatch
         {
             if(editing)return;
             if(area.Locator.Esi.Busy){Log("正在更新位置，请稍后打开星系设置。",false);return;}
-            editing=true;timer.Stop();Main.Hide();
+            editing=true;timer.Stop();CloseEdges();Main.Hide();
             var cancel=new CancellationTokenSource();
             try
             {

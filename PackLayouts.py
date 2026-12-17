@@ -42,7 +42,7 @@ def graph(stars):
     return edges
 
 
-def stress(stars, edges):
+def stress(stars, edges, ports=None, orientation=0):
     # Relax towards shortest gate-hop distances. Disconnected systems keep
     # a weak geographic anchor rather than inventing a gate between them.
     n = len(stars)
@@ -56,23 +56,32 @@ def stress(stars, edges):
     seed = np.array([s.xy for s in stars], dtype=float)
     seed = (seed - seed.mean(0)) / np.maximum(1, seed.std(0))
     seed *= max(1, hops.max() / 4)
+    if orientation & 1:
+        seed = seed[:, ::-1]
+    seed = seed * [-1 if orientation & 2 else 1, -1 if orientation & 4 else 1]
     pts = seed.copy()
+    strength = np.full((n, 1), .04)
+    for i, point in (ports or {}).items():
+        seed[i] = np.array(point) * hops.max() * .46
+        strength[i] = 1.5
     for _ in range(75):
         delta = pts[:, None, :] - pts
         lengths = np.maximum(1e-6, np.hypot(delta[:, :, 0], delta[:, :, 1]))
         pull = weight * hops / lengths
         target = (weight - pull) @ pts + pts * pull.sum(1)[:, None]
-        pts = .25 * pts + .75 * (target + .04 * seed) / (weight.sum(1)[:, None] + .04)
+        pts = .25 * pts + .75 * (target + strength * seed) / (weight.sum(1)[:, None] + strength)
     # Rank spreads dense cores over the available rows without changing order.
     return pts.argsort(axis=0, kind='stable').argsort(axis=0, kind='stable') * (2 / (n - 1)) - 1
 
 
-def place(edges, desired, cells, scale, bands=None, fixed=None):
+def place(edges, desired, cells, scale, bands=None, fixed=None, ports=None):
     """Snap to unique seats, then swap seats to shorten gates within each band."""
     n = len(desired)
     seats = cells * scale
     delta = desired[:, None, :] * scale - seats
     cost = np.sum(delta**2, axis=2)
+    for i, point in (ports or {}).items():
+        cost[i] += 10 * np.sum((seats - np.array(point) * scale)**2, axis=1)
     if bands is not None:
         cost[bands[0][:, None] != bands[1]] = np.inf
     for i, j in (fixed or {}).items():
@@ -101,6 +110,8 @@ def place(edges, desired, cells, scale, bands=None, fixed=None):
                                 .33 * (span > 1.01) + .14 * jumps.min(axis=2))
     if edges.max() > 1:
         length += .65 * length**2
+    elif ports:
+        length += .52 * length**2
     rows = np.arange(n)
     for _ in range(8 * n):
         score = .35 * cost + edges @ length[slots]
@@ -119,10 +130,10 @@ def place(edges, desired, cells, scale, bands=None, fixed=None):
         if change[i, j] >= -1e-8:
             break
         slots[i], slots[j] = slots[j], slots[i]
-    return tidy(cells, slots, free, edges, cost, scale)
+    return tidy(cells, slots, free, edges, cost, scale, bool(ports))
 
 
-def tidy(cells, slots, free, edges, cost, scale):
+def tidy(cells, slots, free, edges, cost, scale, tactical=False, joint=False):
     """Move junctions into gaps to avoid crossings and lines through a third dot."""
     pts = cells * scale
     u, v = np.nonzero(np.triu(edges))
@@ -136,16 +147,16 @@ def tidy(cells, slots, free, edges, cost, scale):
 
     def blocks(p, a, b):
         d, r = b - a, p - a
-        return (cross(d, r)**2 < .075 * (d*d).sum(-1)) & (((p-b)*r).sum(-1) < 0)
+        return (cross(d, r)**2 < (.155 if joint else .115 if tactical else .075) * (d*d).sum(-1)) & (((p-b)*r).sum(-1) < 0)
 
-    for sweep in range(6):
+    for sweep in range(9 if joint else 6):
         moved = False
         for i in np.argsort(-edges.sum(1), kind='stable'):
             neighbours = np.flatnonzero(edges[i])
             if not len(neighbours):
                 continue
             here = slots[i]
-            choices = np.flatnonzero(free & np.isfinite(cost[i]) & (((pts-pts[here])**2).sum(1) <= 6.5))
+            choices = np.flatnonzero(free & np.isfinite(cost[i]) & (((pts-pts[here])**2).sum(1) <= (13 if joint else 6.5)))
             if not len(choices):
                 continue
             choices = np.r_[here, choices]
@@ -162,9 +173,11 @@ def tidy(cells, slots, free, edges, cost, scale):
             # Preserve physical gate weights through the crossing cleanup too.
             if edges.max() > 1:
                 distance = (distance + .45 * np.maximum(distance - 1, 0)**2) * edges[i, neighbours]
+            elif tactical:
+                distance += .22 * np.maximum(distance - 1.5, 0)**2
             score = (distance + .16 * (delta.min(2) > .01)).sum(1) + .28 * cost[i, choices] / unit
             # A line touching an unrelated dot can look like an extra gate.
-            score += 2.2 * crossing.sum((1, 2)) + (5 if sweep < 4 else 16) * hit
+            score += (3.5 if joint else 2.2) * crossing.sum((1, 2)) + (5 if sweep < 4 else 16) * hit
             best = int(score.argmin())
             if score[best] < score[0] - 1e-7:
                 slots[i] = choices[best]
@@ -175,7 +188,7 @@ def tidy(cells, slots, free, edges, cost, scale):
     return cells[slots]
 
 
-def diagram(stars, aspect, geographic=True, wrap=False):
+def diagram(stars, aspect):
     n = len(stars)
     if n == 1:
         return np.zeros((1, 2))
@@ -184,25 +197,133 @@ def diagram(stars, aspect, geographic=True, wrap=False):
     rows = max(2, ceil(1.62 * n / cols))
     cells = np.array([(x * 2 / (cols - 1) - 1, y * 2 / (rows - 1) - 1)
                       for y in range(rows) for x in range(cols)])
-    if wrap:
-        # Tribute follows the north and west edges of Vale. Keep the notch empty.
-        cells = np.array([(x / 8 - 1, y / 7 - 1) for y in range(15)
-                          for x in range(17) if x < 4 or y < 3])
     edges = graph(stars)
     target = stress(stars, edges)
-    if geographic:
-        # View from above New Eden. Keep depth in the gate cost, so a
-        # vertical gate isn't mistaken for a short one in the X/-Z plane.
-        xyz = np.array([s.xyz for s in stars], float) / LY
-        plane = xyz[:, [0, 2]] * [1., -1.]
-        span = np.maximum(np.ptp(plane, axis=0), 1e-8)
-        projected = 2 * (plane - plane.min(0)) / span - 1
-        target = .80 * projected + .20 * target
-        lengths = np.linalg.norm(xyz[:, None] - xyz, axis=2)
-        if edges.any():
-            typical = np.median(lengths[edges > 0])
-            edges *= np.clip(typical / np.maximum(lengths, .001), .38, 3.)
+    # View from above New Eden. Keep depth in the gate cost, so a
+    # vertical gate isn't mistaken for a short one in the X/-Z plane.
+    xyz = np.array([s.xyz for s in stars], float) / LY
+    plane = xyz[:, [0, 2]] * [1., -1.]
+    span = np.maximum(np.ptp(plane, axis=0), 1e-8)
+    projected = 2 * (plane - plane.min(0)) / span - 1
+    target = .80 * projected + .20 * target
+    lengths = np.linalg.norm(xyz[:, None] - xyz, axis=2)
+    if edges.any():
+        typical = np.median(lengths[edges > 0])
+        edges *= np.clip(typical / np.maximum(lengths, .001), .38, 3.)
     return place(edges, target, cells, [aspect, 1.])
+
+
+# Grid sizes reserve room for a six-character tag. Boundary targets pair
+# actual gate exits across neighbouring cards rather than connecting centres.
+# The last number selects the rotation/reflection of the CCP seed, not the map.
+PANELS = {
+    '静寂谷': (12, 15, 1.25, 0), '特布特': (17, 16, 1.28, 5), '对舞之域': (6, 21, .435, 5),
+    '血脉': (8, 18, .58, 4), '维纳尔': (14, 10, 2.11, 0), '特纳': (14, 8, 3.14, 1),
+    '德克廉': (17, 7, 3.84, 7), '黑渊': (17, 9, 3.04, 0)}
+PORTS = {
+    '9OO-LH': (-.95, -1), '0J3L-V': (-.45, -1), 'T-ZWA1': (.45, -1), 'Y5J-EU': (1, -1),
+    'MSHD-4': (-.45, -.73), 'WH-JCA': (-.1, -.73), 'QFF-O6': (.6, -.73), '2CG-5V': (1, -.73),
+    'Taisy': (-.625, .35), 'Otsasai': (-.625, .55), 'Hakonen': (-1, .2),
+    'H-5GUI': (1, .1), '9-GBPD': (1, -.65), '1W-0KS': (1, .9),
+    'MR4-MY': (-1, .32), 'L-TOFR': (-1, -.55), 'QP0K-B': (-1, .94),
+    'CH9L-K': (1, -1), 'ZIU-EP': (1, -.68), 'T-Q2DD': (1, -.43), 'OJ-A8M': (1, -.19),
+    'Q1U-IU': (-1, -1), '2-3Q2G': (-1, -.24), 'ZXA-V6': (-1, .58), 'H1-ESN': (-1, 1),
+    'UQ9-3C': (1, .9), 'MA-VDX': (1, .29), '9IPC-E': (-1, .78), '92D-OI': (-1, -.4),
+    'EOY-BG': (-.24, 1), 'OE-4HB': (.55, 1), 'B3QP-K': (-.24, -1), '42XJ-N': (.55, -1),
+    'CCP-US': (-1, 1), '8S28-3': (-1, -.55), 'E-Z2ZX': (-1, -1),
+    'U-INPD': (-1, -.15), 'ROIR-Y': (-1, 1)}
+
+
+def panel(stars, region):
+    cols, rows, aspect, orientation = PANELS[region]
+    cells = np.array([(x * 2 / (cols - 1) - 1, y * 2 / (rows - 1) - 1)
+                      for y in range(rows) for x in range(cols)
+                      if region != '特布特' or x < 4 or y < 3])
+    edges = graph(stars)
+    ports = {i: PORTS[s.name] for i, s in enumerate(stars) if s.name in PORTS}
+    target = stress(stars, edges, ports, orientation)
+    return cells, place(edges, target, cells, [aspect, 1.], ports=ports)
+
+
+# Mirror the cards in Projection.cs. Optimise the complete visible gate mesh
+# at the render-test size, but store only panel-local coordinates in the TSV.
+CARDS = [
+    {'静寂谷': (-.62, -.49, 1.07, 1.49), '特布特': (-1, -.97, 1.45, 1.97), '对舞之域': (.48, -.97, .52, 1.97)},
+    {'血脉': (-1, -.97, .73, 1.97), '维纳尔': (-.24, -.11, 1.24, 1.11), '特纳': (-.24, -.97, 1.24, .82)},
+    {'德克廉': (-.62, -.97, 1.62, .88), '斐德': (-1, -.97, .35, 1.97), '黑渊': (-.62, -.05, 1.62, 1.05)}]
+
+
+def clear_gates(points, stars, owners, cards):
+    """Allow small offsets only at gates that would pass through a third dot."""
+    pixels = np.array([681, 404])
+    pts = points * pixels
+    original = pts.copy()
+    u, v = np.nonzero(np.triu(graph(stars)))
+    offsets = np.array([(x, y) for x in range(-18, 19, 3) for y in range(-18, 19, 3)])
+    def distances(p, a, b):
+        d = b - a
+        t = np.clip(((p - a) * d).sum(-1) / (d*d).sum(-1), 0, 1)
+        return np.linalg.norm(p - a - t[..., None] * d, axis=-1)
+    for _ in range(5):
+        gaps = distances(pts, pts[u, None], pts[v, None])
+        edges, nodes = np.where((gaps < 15) &
+                                (u[:, None] != np.arange(len(pts))) & (v[:, None] != np.arange(len(pts))))
+        if not len(nodes):
+            break
+        for i in dict.fromkeys(np.r_[nodes, u[edges], v[edges]]):
+            key = owners[i]
+            if key == '斐德':
+                continue
+            lo, hi = cards[key]
+            choices = original[i] + offsets
+            keep = ((choices >= lo * pixels - 1e-6) & (choices <= hi * pixels + 1e-6)).all(1)
+            if key == '特布特':
+                keep &= (choices[:, 0] < -.68 * pixels[0]) | (choices[:, 1] < -.56 * pixels[1])
+            choices = choices[keep]
+            other = (u != i) & (v != i)
+            nearby = np.linalg.norm(choices[:, None] - np.delete(pts, i, axis=0), axis=2)
+            choices = choices[nearby.min(1) >= 32]
+            if not len(choices):
+                continue
+            gap = distances(choices[:, None], pts[u[other]], pts[v[other]])
+            score = np.maximum(15 - gap, 0).sum(1)
+            for j in np.r_[u[v == i], v[u == i]]:
+                gap = distances(np.delete(pts, [i, j], axis=0), choices[:, None], pts[j])
+                score += np.maximum(15 - gap, 0).sum(1)
+            score += .012 * np.linalg.norm(choices - original[i], axis=1)
+            pts[i] = choices[score.argmin()]
+    return pts / pixels
+
+
+def cluster(regions, cards):
+    stars, owners, screen, seats, slots, bounds = [], [], [], [], [], {}
+    for region, (left, top, width, height) in cards.items():
+        group = regions[region]
+        if region == '斐德':
+            cells = pts = fade(group)  # fixed three-lane diagram, no vacancies
+        else:
+            cells, pts = panel(group, region)
+        index = {tuple(p): len(screen) + i for i, p in enumerate(cells)}
+        slots.extend(index[tuple(p)] for p in pts)
+        stars.extend(group)
+        owners.extend([region] * len(group))
+        seats.extend([region] * len(cells))
+        pad = .035 if region == '对舞之域' else min(.065, width * .18)
+        lo = np.array([left + pad, top + .135])
+        hi = lo + [width - 2 * pad, height - .225]
+        bounds[region] = lo, hi
+        screen.extend(lo + (1 + cells) * .5 * (hi - lo))
+    screen, slots = np.array(screen), np.array(slots)
+    free = np.ones(len(screen), dtype=bool)
+    free[slots] = False
+    cost = np.sum(((screen[slots, None] - screen) * [681 / 404, 1])**2, axis=2)
+    cost[np.array(owners)[:, None] != seats] = np.inf
+    points = tidy(screen, slots, free, graph(stars), cost, [681 / 404, 1], tactical=True, joint=True)
+    points = clear_gates(points, stars, owners, bounds)
+    for region, (lo, hi) in bounds.items():
+        local = 2 * (points[np.array(owners) == region] - lo) / (hi - lo) - 1
+        local[np.abs(local) < 1e-8] = 0
+        yield from records(regions[region], local, region + '\t')
 
 
 def rings(stars, hub):
@@ -281,14 +402,12 @@ def main():
                     regions[owner[key]].append(other)
                     following.append(other)
         frontier = following
-    for region, aspect in [('静寂谷', 1.24), ('特布特', 1.25), ('对舞之域', .46),
-                           ('血脉', .69), ('维纳尔', 1.86), ('特纳', 2.38),
-                           ('德克廉', 3.0), ('斐德', .32), ('黑渊', 2.65)]:
-        group = regions[region]
-        pts = fade(group) if region == '斐德' else diagram(group, aspect, wrap=region=='特布特')
-        tactical.extend(records(group, pts, region + '\t'))
+    for cards in CARDS:
+        tactical.extend(cluster(regions, cards))
     for name, rows in [('Regions.tsv', regional), ('TacticalMaps.tsv', tactical)]:
-        (ROOT / name).write_text(''.join(rows), encoding='utf-8', newline='\n')
+        path = ROOT / name
+        if not path.exists() or path.read_text(encoding='utf-8') != ''.join(rows):
+            path.write_text(''.join(rows), encoding='utf-8', newline='\n')
     print(f'{len(regions)} regions / {len(regional)} systems; {len(tactical)} tactical positions')
 
 

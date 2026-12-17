@@ -781,10 +781,11 @@ namespace LocalWatch
         public string Name;
         public Signal Evidence,Latest;
         public DateTime Until;
-        public int Blops;
+        public Threat.ActivityTags Tags;
+        public bool HasCovertHistory {get{return Tags.Blops>0 || Tags.Cyno>0;}}
         public bool Manual;
         public string Verification="等待核验";
-        public string Level {get{return Blops>0?"确认隐投":Manual?"手标投子":"疑似隐投";}}
+        public string Level {get{return HasCovertHistory?"确认 "+Tags.Label:Manual?"手标投子":"疑似隐投";}}
         public string Label {get{return Name==""?"星系线索":Name;}}
         public string Detail {get{return Level+" "+Label+" "+Latest.Place+" "+(Manual?"手动标记":Evidence.WatchReason)+" "+Latest.Clock+" "+DisplayTime.Zone+(Name==""?"":" "+Verification);}}
     }

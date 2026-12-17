@@ -1,5 +1,7 @@
 # VIT UI ↔ Code-Behind Interface Contracts
 
+2.6.1-beta.3: lead adds Main.xaml CheckBox EdgeAlerts (default enabled) and BigLossAlerts (opt-in), Button TestLocal and TestLoss; App.cs owns binding, Tests.cs verifies. No changed keys. Edge cards created in code.
+
 2.6.1-beta.1: preserve IDs. Move UmbrellaIslands (UmbrellaLabel) to third tab for the full Vale group (RegionCluster 3), Nearby becomes a contextual universe action. Projection is ring-only. No new keys.
 
 > **CRITICAL**: VIT compiles via `csc.exe` with XAML files embedded as `/resource:*.xaml` and loaded at runtime via `XamlReader` + `FindName("...")`. Renaming or removing any `Name` or `x:Key` below without a synchronized C# update in `App.cs` / `Tactical.cs` / `Splash.cs` / `SoundHistory.cs` / `Tests.cs` will cause runtime `NullReferenceException` failures.
@@ -21,7 +23,7 @@
 - **Star Chart & Projection Controls**: `Fit`, `Dotlan`, `Projection`, `Nearby`, `All`, `Minus`, `Plus`, `Region`, `SystemCount`, `SystemKB`, `Selected`, `Nearest`, `UseBridges`, `Bridges`, `RangeTools`, `SetRally`, `TitanRange`, `BlopsRange`, `Range`, `ProjectionTools`, `InnerCount`, `OuterCount`, `EdgeCount`, `UmbrellaIslands`, `FocusLabels`, `ShowBubbles`, `CenterUmbrella`, `Plot`, `CopyRoute`, `RouteLine`, `RangeLegend`, `Watchlist`, `Hover`
 - **Drawer & Character Lookup**: `Drawer`, `KeysHelp`, `CloseDrawer`, `LookupPanel`, `ClearNames`, `Input`, `Paste`, `Search`, `Analyze`, `LookupState`, `Pilots`, `Empty`, `CopyAll`
 - **Alert Composer**: `Local`, `SystemName`, `Message`, `ResetMessage`, `CopyAlert`, `Feedback`
-- **Sound & Alert Settings Drawer**: `OptionsBar`, `Vol`, `VolLabel`, `TestWhite`, `TestOrange`, `TestRed`, `TestDetails`, `TestSuspect`, `TestConfirmed`, `Less`, `Delay`, `More`, `RedOnly`, `ChannelSound`, `UrgentLess`, `UrgentLimit`, `UrgentMore`, `MediumLess`, `MediumLimit`, `MediumMore`, `SoundLess`, `SoundLimit`, `SoundMore`, `DefaultRange`, `RangeInfo`
+- **Sound & Alert Settings Drawer**: `OptionsBar`, `Vol`, `VolLabel`, `TestWhite`, `TestOrange`, `TestRed`, `TestDetails`, `TestSuspect`, `TestConfirmed`, `TestLocal`, `TestLoss`, `EdgeAlerts`, `BigLossAlerts`, `Less`, `Delay`, `More`, `RedOnly`, `ChannelSound`, `UrgentLess`, `UrgentLimit`, `UrgentMore`, `MediumLess`, `MediumLimit`, `MediumMore`, `SoundLess`, `SoundLimit`, `SoundMore`, `DefaultRange`, `RangeInfo`
 
 ### `Location.xaml` (Location & ESI Binding Dialog — 14 named elements)
 `Cancel`, `Save`, `Heading`, `Portal`, `Callback`, `Client`, `Connect`, `Pilot`, `Forget`, `Select`, `Box`, `ClearBox`, `Manual`, `Note`

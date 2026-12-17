@@ -3,7 +3,10 @@
 > Updated by DSH Coordinator / `fast-worker`. Shared-file locks (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) must be recorded here before editing.
 
 ## Active Locks
-- All locks released. No XAML ID changes or Claude Opus.
+- All locks released. No Claude Opus.
+
+## Task Queue (v2.6.1-beta.3)
+- Done: audit63 reviewed alert routing; audio63 rebuilt Chime; tags63 added CYNO history and loss filter; maps63 optimized 3 tactical groups; notes63 synced docs. Lead owned UI, build.ps1, routing and integration. 812 checks + XAML render, including native overlay styles and animation. Clean and staged builds matched while the previous binary was running.
 
 ## Task Queue (v2.6.1-beta.2)
 - Done: check262 diagnosed missing gate pass and 2D crowding, nav262 updated hints, notes261b2 synced docs. Lead rebuilt Fade and Vale group, restored gate mesh and checked spacing. 768 checks + XAML render, 237 ring gates, ZIP verified.

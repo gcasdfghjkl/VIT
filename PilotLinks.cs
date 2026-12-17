@@ -11,7 +11,7 @@ namespace LocalWatch
     {
         sealed class CheckResult
         {
-            public int Count;
+            public Threat.ActivityTags Tags;
             public string Status;
             public DateTime Until;
         }
@@ -27,7 +27,7 @@ namespace LocalWatch
             foreach(var w in watches){
                 CheckResult r;
                 if(checks.TryGetValue(w.Name,out r) && r.Until>DateTime.UtcNow){
-                    w.Blops=r.Count;w.Verification=r.Status;
+                    w.Tags=r.Tags;w.Verification=r.Status;
                 }
             }
         }
@@ -43,9 +43,9 @@ namespace LocalWatch
                     try{
                         var p=(await Lookup.Resolve(Lookup.Names(name))).Single();
                         if(closed)return;
-                        if(p.Found && Chart.Intel.Watches.Any(w=>w.Name==name)){
-                            result.Count=await Threat.CheckBlops(p,lifetime.Token);
-                            result.Status=result.Count>0?"zKB BLOPS ×"+result.Count:"无 BLOPS 标签";
+                        if(p.Found && String.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase) && Chart.Intel.Watches.Any(w=>w.Name==name)){
+                            result.Tags=await Threat.CheckCovertHistory(p,lifetime.Token);
+                            result.Status=result.Tags.Status;
                             result.Until=DateTime.UtcNow.AddMinutes(10);
                         }else if(!p.Found)result.Status="ESI 未匹配";
                     }catch(Exception){if(closed)return;}

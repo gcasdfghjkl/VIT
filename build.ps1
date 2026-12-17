@@ -28,6 +28,7 @@ $common += @('/resource:SoundHistory.xaml','/resource:About.xaml','SoundHistory.
 $common += @('/win32icon:VIT.ico','/resource:VIT.ico','/resource:VIT.xaml','/resource:Wordmark.xaml','Desktop.cs')
 $common += 'ScreenLog.cs'
 $common += 'Themes.cs'
+$common += 'EdgeAlerts.cs'
 $common += '/resource:Welcome.xaml'
 $output='VIT.exe'
 if ($Staged) {

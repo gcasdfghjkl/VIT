@@ -455,7 +455,7 @@ namespace LocalWatch
                 double sinceSafe=(now-safe.SafeAt).TotalSeconds;
                 if(sinceSafe>15){announcedSafe.Add(key);continue;}
                 int h;
-                if(config.ChannelSound && jumps.TryGetValue(kv.Key,out h) && config.RangeTone(h)>0){
+                if((config.ChannelSound || config.EdgeAlerts) && jumps.TryGetValue(kv.Key,out h) && config.RangeTone(h)>0){
                     if(board.NotifyAllClear(safe.At.Name,h,soundNowMs))announcedSafe.Add(key);
                 }else announcedSafe.Add(key);
             }
@@ -487,7 +487,7 @@ namespace LocalWatch
             var tracked=Chart.Intel.Watches;
             ApplyChecks(tracked);
             var b=Get<Button>("Watchlist");b.Visibility=tracked.Count==0&&Chart.PilotTags.Count==0?Visibility.Collapsed:Visibility.Visible;
-            b.Content="隐投关注 "+tracked.Count+" 确认 "+tracked.Count(w=>w.Blops>0)+(Chart.PilotTags.Count>0?" 标记 "+Chart.PilotTags.Count:"")+"  ▴";
+            b.Content="隐投关注 "+tracked.Count+" 确认 "+tracked.Count(w=>w.HasCovertHistory)+(Chart.PilotTags.Count>0?" 标记 "+Chart.PilotTags.Count:"")+"  ▴";
             b.ToolTip=String.Join("\n",tracked.Take(8).Select(w=>w.Detail));
             if(verifyWatches && !checking && tracked.Any(w=>NeedsCheck(w.Name)))VerifyNext();
             if(!previous.SetEquals(Chart.Risk)){UpdateNearest();ShowRoute(pointer);}
@@ -649,6 +649,7 @@ namespace LocalWatch
                     }
                 }
             }
+            board.NotifyLoss(battle,now);
             if(IsFastKbGroup(grp) || InRegion(battle))dirty=true;
         }
         void SetStatus(string message)
@@ -663,7 +664,7 @@ namespace LocalWatch
             var session=feed=new CancellationTokenSource();
             Get<Button>("Pause").Content="暂停";SetStatus("正在连接…");
             try{
-                await Task.Run(()=>Feed.Run(hit=>Window.Dispatcher.BeginInvoke(new Action(()=>{if(!closed)Add(hit);})),
+                await Task.Run(()=>Feed.Run(hit=>Window.Dispatcher.BeginInvoke(new Action(()=>{if(!closed && !session.IsCancellationRequested)Add(hit);})),
                     msg=>Window.Dispatcher.BeginInvoke(new Action(()=>{if(!closed)SetStatus(msg);})),session.Token));
                 SetStatus("已暂停");
             }

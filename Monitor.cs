@@ -73,6 +73,7 @@ namespace LocalWatch
         public int Sidebar=372,RosterHeight=253,FeedShare=50,LookupWidth=400;
         public int Repeat = 15;
         public bool ChannelSound=true,ShowHistory;
+        public bool EdgeAlerts=true,BigLossAlerts;
         public int UrgentJumps=2,MediumJumps=4,SoundJumps=6;
         public void ResetBands(){UrgentJumps=2;MediumJumps=4;SoundJumps=6;}
         public int RangeTone(int jumps)
@@ -374,46 +375,69 @@ namespace LocalWatch
     {
         SoundPlayer player;
         const int rate=22050;
-        static int[] Pattern(int level,Cue cue)
+        struct Note
         {
-            int[] start=level==1?new[]{523,659}:level==2?new[]{784,784,988}:new[]{1175,1568,1175,1568};
-            if(cue==Cue.Suspected)return new[]{880,659,440,0,659};
-            if(cue==Cue.Confirmed)return new[]{880,659,440,0,988,1319,988};
-            if(cue==Cue.Clear)return new[]{523,659,784,1047};
-            if(cue==Cue.KillBurst)return new[]{659,0,659,880,1047,0,880,1047};
-            if(cue==Cue.MassEntry)return new[]{988,1319,1568,0,988,1319,1568};
-            if(cue==Cue.Horkkisen)return new[]{740,988,1480,0,740,1175,1568,1760};
-            if(cue==Cue.Details)return start.Concat(new[]{0,start.Last(),start.First(),start.Last()}).ToArray();
-            return start;
+            public readonly int Hz,Samples,Slide;
+            // Multiples of 20 ms map to whole samples at 22050 Hz. Zero Hz is a rest.
+            public Note(int hz,int ms,int slide=0)
+            {
+                Hz=hz;Samples=rate*ms/1000;Slide=slide;
+            }
         }
-        static int NoteLength(int level,Cue cue)
+        static Note[] Pattern(int level,Cue cue)
         {
-            if(cue==Cue.Clear)return rate/6;
-            if(cue==Cue.KillBurst)return rate/10;
-            if(cue==Cue.MassEntry)return rate/12;
-            if(cue==Cue.Horkkisen)return rate/11;
-            return rate/(cue==Cue.Suspected||cue==Cue.Confirmed?10:level==1?6:level==2?8:12);
+            // Covert: the same descending scan, then a question, a double lock or a siren.
+            if(cue==Cue.Suspected||cue==Cue.Confirmed||cue==Cue.Horkkisen)
+            {
+                var scan=new[]{new Note(1047,120,-263),new Note(784,120,-261),new Note(0,60)};
+                var tail=cue==Cue.Suspected?new[]{new Note(523,180,136)}:
+                    cue==Cue.Confirmed?new[]{new Note(988,100),new Note(988,100),new Note(740,160)}:
+                    new[]{new Note(740,140,440),new Note(1180,140,-440),new Note(740,140,440),new Note(1180,140,-440)};
+                return scan.Concat(tail).ToArray();
+            }
+            // Doorbell; a crowd repeats the knock and adds a higher accent.
+            if(cue==Cue.Local||cue==Cue.MassEntry)
+            {
+                var knock=new[]{new Note(880,100),new Note(587,160)};
+                return cue==Cue.Local?knock:knock.Concat(new[]{new Note(0,60),knock[0],knock[1],new Note(1175,100)}).ToArray();
+            }
+            if(cue==Cue.Clear)return new[]{new Note(784,140),new Note(659,160),new Note(523,320)};
+            // Staccato rising volleys versus a heavy two-stage downward glide.
+            if(cue==Cue.KillBurst)return new[]{new Note(392,80),new Note(494,80),new Note(587,80),new Note(0,80),
+                new Note(494,80),new Note(587,80),new Note(740,80)};
+            if(cue==Cue.BigLoss)return new[]{new Note(659,280,-267),new Note(0,80),new Note(392,440,-196)};
+
+            // Intel: rising fifth, faster and higher with proximity. Details echo the top note.
+            int low=level==1?440:level==2?587:784, high=level==1?659:level==2?880:1175;
+            int beat=level==1?160:level==2?120:80;
+            var start=new[]{new Note(low,beat),new Note(high,beat)};
+            if(level!=1&&level!=2)start=start.Concat(start).ToArray();
+            return cue==Cue.Details?start.Concat(new[]{new Note(0,80),new Note(high,80),new Note(high,120)}).ToArray():start;
         }
         public static int Duration(int level,Cue cue)
         {
-            return Pattern(level,cue).Length*NoteLength(level,cue)*1000/rate;
+            return Pattern(level,cue).Sum(n=>n.Samples)*1000/rate;
         }
         public static byte[] Wave(int level,int volume,Cue cue=Cue.Initial)
         {
             var notes=Pattern(level,cue);
-            int length=NoteLength(level,cue),bytes=length*notes.Length*2;
+            int bytes=notes.Sum(n=>n.Samples)*2;
+            double gain=225*Math.Max(0,Math.Min(100,volume));
             using(var stream=new MemoryStream())
             using(var bw=new BinaryWriter(stream))
             {
                 bw.Write(Encoding.ASCII.GetBytes("RIFF"));bw.Write(36+bytes);bw.Write(Encoding.ASCII.GetBytes("WAVEfmt "));
                 bw.Write(16);bw.Write((short)1);bw.Write((short)1);bw.Write(rate);bw.Write(rate*2);
                 bw.Write((short)2);bw.Write((short)16);bw.Write(Encoding.ASCII.GetBytes("data"));bw.Write(bytes);
-                foreach(int f in notes)
-                    for(int i=0;i<length;i++)
+                foreach(Note note in notes)
+                    for(int i=0;i<note.Samples;i++)
                     {
-                        double a=Math.Min(1,i/110.0)*Math.Min(1,(length-1-i)/740.0);
-                        double t=2*Math.PI*i*f/rate;
-                        bw.Write((short)(volume*225*a*(Math.Sin(t)+0.22*Math.Sin(t*2))));
+                        double progress=(double)i/note.Samples;
+                        double envelope=Math.Min(1,i/132.0)*Math.Min(1,(note.Samples-1-i)/882.0);
+                        // Integrate the linear pitch ramp; soften overtones as each note decays.
+                        double phase=2*Math.PI*i/rate*(note.Hz+0.5*note.Slide*progress);
+                        double tone=Math.Sin(phase)+(1-progress)*(0.20*Math.Sin(2*phase)+0.08*Math.Sin(3*phase));
+                        bw.Write((short)(gain*envelope*tone));
                     }
                 return stream.ToArray();
             }

@@ -79,10 +79,29 @@ namespace LocalWatch
             var id=Verify(await Request(Reports,String.Join("\n",names),token).ConfigureAwait(false),names);
             return Verify(await Request(Reports+"/"+id,null,token).ConfigureAwait(false),names,id);
         }
-        internal static int BlopsCount(string json,long id,string name)
+        internal struct ActivityTags
+        {
+            public int Blops,Cyno;
+            public string Label {get{return Blops>0?(Cyno>0?"BLOPS+CYNO":"BLOPS"):Cyno>0?"CYNO":"";}}
+            public string Status {get{
+                if(Blops==0 && Cyno==0)return "无 BLOPS / CYNO 标签";
+                return "zKB "+(Blops>0?"BLOPS ×"+Blops:"")+(Blops>0 && Cyno>0?"  ":"")+(Cyno>0?"CYNO ×"+Cyno:"");
+            }}
+        }
+        static int TagCount(Dictionary<string,object> tags,string key)
+        {
+            string found=null;
+            foreach(string field in tags.Keys){
+                if(!String.Equals(field,key,StringComparison.OrdinalIgnoreCase))continue;
+                if(found!=null)throw new FormatException("zKB 标签重复");
+                found=field;
+            }
+            return found==null?0:(int)Number(tags,found,int.MaxValue);
+        }
+        internal static ActivityTags ParseTags(string json,long id,string name)
         {
             var data=Read(json);
-            if(id<=0 || Number(data,"id",long.MaxValue)!=id || !data.ContainsKey("type") || data["type"] as string!="characterID")
+            if(id<=0 || String.IsNullOrWhiteSpace(name) || Number(data,"id",long.MaxValue)!=id || !data.ContainsKey("type") || data["type"] as string!="characterID")
                 throw new FormatException("zKB 角色 ID 不匹配");
             object value;
             if(data.TryGetValue("info",out value)){
@@ -91,14 +110,14 @@ namespace LocalWatch
                     (info.ContainsKey("name") && !String.Equals(info["name"] as string,name,StringComparison.OrdinalIgnoreCase)))
                     throw new FormatException("zKB 角色名不匹配");
             }
-            if(!data.TryGetValue("activityTags",out value))return 0;
+            if(!data.TryGetValue("activityTags",out value))return new ActivityTags();
             var tags=value as Dictionary<string,object>;
             if(tags==null)throw new FormatException();
-            return tags.ContainsKey("blops")?(int)Number(tags,"blops",int.MaxValue):0;
+            return new ActivityTags{Blops=TagCount(tags,"blops"),Cyno=TagCount(tags,"cyno")};
         }
-        public static async Task<int> CheckBlops(Pilot p,CancellationToken token)
+        internal static async Task<ActivityTags> CheckCovertHistory(Pilot p,CancellationToken token)
         {
-            return BlopsCount(await Request("https://zkillboard.com/api/stats/characterID/"+p.Id+"/kills/",null,token)
+            return ParseTags(await Request("https://zkillboard.com/api/stats/characterID/"+p.Id+"/kills/",null,token)
                 .ConfigureAwait(false),p.Id,p.Name);
         }
         public static async Task<string> Load(long id,CancellationToken token)

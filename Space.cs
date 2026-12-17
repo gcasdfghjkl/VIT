@@ -164,6 +164,25 @@ namespace LocalWatch
         }
     }
 
+    // Feed arrival, not the selected region or map history, drives this alert.
+    internal sealed class BigLossFilter
+    {
+        const int Capacity=4096;
+        readonly HashSet<long> seen=new HashSet<long>();
+        readonly Queue<long> order=new Queue<long>();
+        public bool Accept(Battle hit,DateTime utcNow)
+        {
+            if(hit==null || hit.Id<=0 || !(hit.Value>=1e10) || Double.IsInfinity(hit.Value))return false;
+            // zKB publication can lag combat by several minutes; exclude stale replays.
+            var age=utcNow-hit.Time;
+            if(age>TimeSpan.FromMinutes(30) || age<TimeSpan.FromMinutes(-1))return false;
+            if(!seen.Add(hit.Id))return false;
+            order.Enqueue(hit.Id);
+            if(order.Count>Capacity)seen.Remove(order.Dequeue());
+            return true;
+        }
+    }
+
     // Single sequential reader per user. Persist the next file, including after a clean stop.
     class Feed
     {

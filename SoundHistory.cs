@@ -34,6 +34,7 @@ namespace LocalWatch
                 detail=local?place+"    本地 "+site.LocalCount+" 人":
                     (Tactical.Chart.Home==null?"未定位":Tactical.Chart.Home.Name)+" → "+place+"  "+hops+" 跳";
                 detail+="\n"+cause+"  "+String.Join(" ",site.Facts.Select(x=>x.Substring(x.IndexOf('/')+1)));
+                if(site.Evidence.Count>0)detail+="\n历史标签："+String.Join("、",site.Evidence);
             }else if(local){
                 var active=Areas.Where(a=>a.Zone.Enabled && a.Delay.Audible>0).ToList();
                 place=String.Join(" / ",active.Select(GroupKey).Distinct());
@@ -46,10 +47,11 @@ namespace LocalWatch
             var now=DateTime.UtcNow;
             bool clear=cause=="解除警报";
             bool burst=cause.StartsWith("战报激增");
+            bool loss=cause.StartsWith("乐子提醒");
             bool spike=cause.StartsWith("大量进人") || cause=="人数大量增长";
-            History.Insert(0,new SoundEntry{Time=now,Place=place,Source=burst?"zKB":local?"本地":"频道",
-                Distance=hops<0?"外围":hops+" 跳",Level=clear?"安全":burst?"激增":spike?"进人":tone==3?"紧急":tone==2?"中档":"轻提示",Cause=cause,
-                Tint=clear?"#6AE6C5":burst?"#FDBA74":spike?"#FF576B":tone==3?"#FF8493":tone==2?"#FFBA6F":"#A9D6FC",Note=detail});
+            History.Insert(0,new SoundEntry{Time=now,Place=place,Source=burst||loss?"zKB":local?"本地":"频道",
+                Distance=loss?"全宇宙":hops<0?"外围":hops+" 跳",Level=loss?"乐子":clear?"安全":burst?"激增":spike?"进人":tone==3?"紧急":tone==2?"中档":"轻提示",Cause=cause,
+                Tint=loss?"#FFDA76":clear?"#6AE6C5":burst?"#FDBA74":spike?"#FF576B":tone==3?"#FF8493":tone==2?"#FFBA6F":"#A9D6FC",Note=detail});
             if(History.Count>200)History.RemoveAt(200);
             RefreshHistory();
         }
