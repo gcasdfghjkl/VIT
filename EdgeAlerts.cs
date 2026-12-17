@@ -121,9 +121,9 @@ namespace LocalWatch
             foreach(var key in views.Keys.Except(queue.Items).ToList()){panel.Children.Remove(views[key]);views.Remove(key);}
             fold.Visibility=queue.Folded>0?Visibility.Visible:Visibility.Collapsed;
             fold.Text="已折叠  "+queue.Folded+"  条较早提醒";
-            Canvas.SetBottom(fold,queue.Items.Count*Stride+4);
+            Canvas.SetTop(fold,queue.Items.Count*Stride);
             for(int i=0;i<queue.Items.Count;i++){
-                var item=queue.Items[i];double y=Height-(queue.Items.Count-i)*Stride;
+                var item=queue.Items[i];double y=i*Stride;
                 Border card;
                 if(views.TryGetValue(item,out card)){
                     var shift=(TranslateTransform)card.RenderTransform;
@@ -151,7 +151,7 @@ namespace LocalWatch
                 var work=System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(main).Handle).WorkingArea;
                 var dpi=VisualTreeHelper.GetDpi(main);
                 int w=(int)Math.Ceiling(Width*dpi.DpiScaleX),h=(int)Math.Ceiling(Height*dpi.DpiScaleY);
-                var desired=new Rectangle(fromLeft?work.Left:work.Right-w,work.Bottom-h-12,w,h);
+                var desired=new Rectangle(fromLeft?work.Left:work.Right-w,work.Top+12,w,h);
                 var zones=settings.Zones.Where(z=>z.Enabled).SelectMany(z=>new[]{z,z.Location==null?null:z.Location.Box})
                     .Concat(new[]{settings.LogZone}).Where(z=>z!=null && z.Configured()).Select(z=>z.Bounds()).ToArray();
                 var target=Dashboard.PlaceWindow(desired,work,w,h,zones);

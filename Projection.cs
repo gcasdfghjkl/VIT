@@ -358,6 +358,20 @@ namespace LocalWatch
         }
 
         readonly List<Rect> mapCaptions=new List<Rect>(4);
+        internal Rect ValeCaption {get;private set;}
+        // Draw the Vale header after gates and navigation; reserve the same area for label packing.
+        void DrawValeCaption(DrawingContext d)
+        {
+            var r=MapIslandBox(IslandVale);
+            if(r.Width<=95 || r.Height<=40)return;
+            var th=Themes.Current;
+            var label=ChartText("静寂谷 Vale",12,th.Light?th.Text:"#D4D4D8");
+            var box=new Rect(r.Right-label.Width-32,r.Top+4,label.Width+24,label.Height+4);
+            ValeCaption=box;mapCaptions.Add(box);
+            d.DrawRoundedRectangle(Ink(th.Card),null,box,4,4);
+            d.DrawRoundedRectangle(Ink(th.Light?"#0369A1":"#7DD3FC"),null,new Rect(box.X+4,box.Y+(box.Height-7)/2,7,7),1.8,1.8);
+            d.DrawText(label,new Point(box.X+16,box.Y+2));
+        }
         void DrawIslandCard(DrawingContext d,Rect norm,string title,string badgeColor)
         {
             var r=MapIslandBox(norm);
@@ -372,7 +386,7 @@ namespace LocalWatch
                 }
                 d.DrawGeometry(Ink(th.Card),PenOf(th.SubtleLine,1),shape);
             }else d.DrawRoundedRectangle(Ink(th.Card),PenOf(th.SubtleLine,1),r,8,8);
-            if(r.Width>95 && r.Height>40){
+            if(title!=null && r.Width>95 && r.Height>40){
                 d.DrawRoundedRectangle(Ink(badgeColor),null,new Rect(r.Left+11,r.Top+10,7,7),1.8,1.8);
                 var label=ChartText(title,12,th.Light?th.Text:"#D4D4D8");
                 if(label.Width>r.Width-28)label=ChartText(title.Split(' ')[0],12,th.Light?th.Text:"#D4D4D8");
@@ -398,7 +412,7 @@ namespace LocalWatch
             }
             if(RegionCluster==3){
                 DrawIslandCard(d,IslandTribute,"特布特 Tribute","#38BDF8");
-                DrawIslandCard(d,IslandVale,"静寂谷 Vale","#7DD3FC");
+                DrawIslandCard(d,IslandVale,null,null);
                 DrawIslandCard(d,IslandGeminate,"对舞之域","#C09AFF");
                 return;
             }

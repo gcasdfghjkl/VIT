@@ -250,8 +250,10 @@ namespace LocalWatch
                 }
                 string detail=ess?(hull!=""?hull:(item.Quantity!=""?item.Quantity+"人":"")):focus?(watch.Name==""?"星系线索":(item.Targets.Length>1?watch.Name+" ":"")+watch.Verification)+"  "+(int)Math.Ceiling(left)+"s":
                     track!=null?String.Join(" → ",track.Stops.Select(s=>s.At.Name)):"";
-                double width=Math.Min(ActualWidth-15,clear?224:ess?268:missing?248:pilots.Length>0?306:crowd?272:focus||track!=null?264:lowPri?242:loss?250:254);
-                double height=clear?32:33+20*(pilots.Length+(row!=""?1:0)+(detail!=""?1:0));
+                bool scan=item.Scan!=null && !clear && !missing && !loss;
+                if(scan && !ess && !focus)row=item.Summary;
+                double width=Math.Min(ActualWidth-15,scan?360:clear?224:ess?268:missing?248:pilots.Length>0?306:crowd?272:focus||track!=null?264:lowPri?242:loss?250:254);
+                double height=clear?32:33+20*(pilots.Length+(row!=""?1:0)+(detail!=""?1:0)+(scan?1:0));
                 Rect box=ChooseBox(p,width,height,taken,points);
                 if(box.IsEmpty)continue;
                 taken.Add(box);
@@ -274,6 +276,7 @@ namespace LocalWatch
                 if(!clear){
                     double top=box.Y+27;
                     foreach(string name in pilots){DrawPilot(d,name,new Point(box.X+10,top),width-20);top+=20;}
+                    if(scan){d.DrawText(Note("DScan  "+item.Scan.Summary,"#67E8F9",12,width-20),new Point(box.X+10,top));top+=20;}
                     if(row!=""){d.DrawText(Note(row,ess?"#FDE68A":valuable?"#FFDF6A":lowPri?"#A1A1AA":missing?"#FDE68A":"#F6F2E9",13,width-20),new Point(box.X+10,top));top+=20;}
                     if(detail!="")d.DrawText(Note(detail,accent,11.5,width-20),new Point(box.X+10,top));
                 }

@@ -275,6 +275,7 @@ namespace LocalWatch
                 d.DrawLine(a==Selected||b==Selected||a==hovered||b==hovered?adjacent:path,P(a),P(b));
             }
             DrawNavigation(d);
+            if(Projecting && RegionCluster==3)DrawValeCaption(d);
             foreach(var a in cluster){
                 var p=P(a);
                 if(!Inside(p,32))continue;

@@ -29,6 +29,7 @@ namespace LocalWatch
             int n;Int32.TryParse(e.Quantity.Trim('+'),out n);
             Count=Math.Max(Count,Math.Max(1,Math.Max(n,e.Targets.Length)));
             foreach(string name in e.Targets)Facts.Add("pilot/"+name);
+            if(e.Scan!=null)Facts.Add("scan/DScan "+e.Scan.Summary);
             foreach(string ship in e.Hull.Split(new[]{" / "},StringSplitOptions.RemoveEmptyEntries))Facts.Add("ship/"+ship);
             foreach(string tag in e.Tags.Split(new[]{' ','·'},StringSplitOptions.RemoveEmptyEntries))
                 if(tag!="nv")Facts.Add("tag/"+tag);

@@ -20,6 +20,61 @@ namespace LocalWatch
             if(!test)throw new Exception("Failed: "+name);
             passed++;
         }
+        static void VerifyScans(Universe atlas)
+        {
+            const string id="a0a012345678",url="https://dscan.info/v/"+id;
+            Check(DScan.IdFrom("扫描："+url)==id && DScan.IdFrom("("+url+")")==id,"scan links in chat");
+            foreach(string bad in new[]{id,url+"/",url+"?x=1",url+"f",url.Replace("https:","http:"),url.Replace("info/","info.example/"),"https://example.com/"+url,"x"+url,url+"@example.com"})
+                Check(DScan.IdFrom(bad)==null,"do not open other destinations: "+bad);
+            Func<int,string,string> li=(n,ship)=>"<li data-sclid='963'><span class='badge'>"+n+"</span> <b>"+ship+"</b></li>";
+            string html="<ul class='list-group' id='ships'>"+li(1,"Loki")+li(4,"Gnosis")+li(2,"Loki")+li(1,"Legion")+li(1,"Thorax")+li(7,"not a hull")+"</ul>";
+            var data=DScan.Parse(html+"<ul id='shipclasses'>"+li(33,"Thorax")+"</ul>");
+            Check(data!=null && data.Total==9 && data.Summary.StartsWith("9 艘 · "+Ships.Translate("Gnosis")+"×4") && data.Summary.Contains("洛基级×3") && !data.Summary.Contains(Ships.Translate("Thorax")) && data.Detail.Contains("Thorax×1"),"scan ranks merged hulls, excludes class totals and unknown rows");
+            foreach(var bad in new[]{html+html,"<!--"+html+"-->","<script>"+html+"</script>",html.Replace("ships","shipclasses"),html.Replace("</ul>",""),html.Replace(">4<",">0<"),new string(' ',524289)})
+                Check(DScan.Parse(bad)==null,"reject malformed or oversized ship tables");
+            var book=new LogBook(atlas);var now=DateTime.UtcNow;
+            string header="[ "+now.AddSeconds(-2).ToString("yyyy.MM.dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)+" ] Vex Marlow > ";
+            Func<string,Signal> parse=text=>{var s=book.Parse(header+text,"Observer",null,false);s.Channel="Fleet";return s;};
+            var danger=parse("4-HWWF* +12 nv");var link=parse(url);
+            Func<Signal[],int> matches=rows=>ScanBinding.Match(rows,now,150).Count;
+            Check(link.Kind=="扫描" && link.ScanId==id && link.Targets.Length==0 && matches(new[]{link})==0 && matches(new[]{link,danger})==0,"no scan-only threat or retroactive binding");
+            Check(matches(new[]{danger,link})==1 && matches(new[]{parse("4-HWWF* +8 nv "+url)})==1 && matches(new[]{parse("4-HWWF nv"),parse("DScan: "+url)})==1,"same-second, inline and unknown-size eligible");
+            foreach(var n in new[]{"+1","+7","7人","7","x6"})Check(matches(new[]{parse("4-HWWF* "+n+" nv"),link})==0,"small report skipped: "+n);
+            var stranger=link.Clone();stranger.Pilot="Other";var other=link.Clone();other.Channel="Elsewhere";var local=link.Clone();local.Local=true;
+            var old=danger.Clone();old.Time=link.Time.AddSeconds(-121);
+            Check(matches(new[]{danger,stranger,other,local})==0 && matches(new[]{old,link})==0,"match only same reporter, channel and 120s");
+            var clr=parse("4-HWWF* clr");clr.Pilot="Other";
+            Check(matches(new[]{danger,clr,link})==0 && matches(new[]{danger,link,clr})==0 && matches(new[]{danger,parse("Tama* +2 nv"),link})==0,"clear or newer small report blocks stale link");
+            var path=Directory.CreateDirectory("check/scan-bindings").FullName;
+            File.WriteAllLines(Path.Combine(path,"Fleet_20261217_000000.txt"),new[]{header+danger.Text,header+url,header+url});
+            File.WriteAllLines(Path.Combine(path,"Local_20261217_000000.txt"),new[]{header+danger.Text,header+url});
+            book.Update(path,"Fleet","nv");
+            Check(book.Intel.Count==1 && book.ScanRows.Count==2 && book.ScanRows.All(s=>s.Channel=="Fleet"),"only chosen channel, deduplicated links despite keyword filter");
+            var settings=new Settings();var board=new Dashboard(settings,false,atlas);var ui=board.Tactical;
+            int requests=0;
+            Func<string,System.Threading.CancellationToken,System.Threading.Tasks.Task<DScan>> fetch=(key,token)=>{requests++;Check(key==id,"only validated ID to fetcher");return System.Threading.Tasks.Task.FromResult(data);};
+            ui.SetScanSource(book);ui.DisplayReports();ui.ReadScanAsync(fetch,now).GetAwaiter().GetResult();
+            Check(requests==0,"no network by default");
+            settings.DScanEnabled=true;ui.SetScanSource(book);ui.DisplayReports();
+            ui.ReadScanAsync(fetch,now).GetAwaiter().GetResult();ui.SetScanSource(book);ui.DisplayReports();ui.ReadScanAsync(fetch,now.AddSeconds(5)).GetAwaiter().GetResult();
+            var result=ui.Chart.Intel.ActiveReports[danger.At.Id];
+            Check(requests==1 && result.Scan==data && result.Time==danger.Time && result.Quantity=="+12" && result.Crowd && book.Intel[0].Scan==null,"cached enrichment preserves time, count and source");
+            Check(((Signal)board.Main.Get<ListBox>("ChannelLog").Items[0]).Explanation.Contains("Thorax×1") && result.Brief.Contains(data.Summary),"details in log and edge");
+            var policy=new SoundPolicy();var before=new SoundSite("4-HWWF",1);before.AddReport(danger);policy.Played(policy.Next(settings,new[]{before},0),0);
+            var after=new SoundSite("4-HWWF",1);after.AddReport(result);var note=policy.Next(settings,new[]{after},6000);
+            Check(note!=null && note.Cue==Cue.Details && after.Count==12,"scan is new detail, not a second arrival");
+            policy.Played(note,6000);Check(policy.Next(settings,new[]{after},12000)==null,"no repeated detail cue");
+            ui.ResetScans();ui.SetScanSource(book);ui.DisplayReports();
+            ui.ReadScanAsync((key,token)=>{settings.DScanEnabled=false;ui.ResetScans();Check(token.IsCancellationRequested,"disabling cancels pending scan");return System.Threading.Tasks.Task.FromResult(data);},now.AddSeconds(10)).GetAwaiter().GetResult();
+            Check(ui.Chart.Intel.ActiveReports[danger.At.Id].Scan==null,"cancelled scan discarded");
+            settings.DScanEnabled=true;ui.SetScanSource(book);ui.DisplayReports();
+            ui.ReadScanAsync((key,token)=>{requests++;return System.Threading.Tasks.Task.FromResult<DScan>(null);},now.AddSeconds(15)).GetAwaiter().GetResult();
+            ui.ReadScanAsync(fetch,now.AddSeconds(20)).GetAwaiter().GetResult();
+            Check(requests==2 && ui.Chart.Intel.ActiveReports[danger.At.Id].Scan==null,"failed scan is not polled repeatedly");
+            ui.ResetScans();ui.SetScanSource(book);ui.DisplayReports();
+            ui.ReadScanAsync((key,token)=>{clr.Time=now;book.ScanRows.Insert(0,clr);book.Intel.Insert(0,clr);ui.SetScanSource(book);ui.DisplayReports();return System.Threading.Tasks.Task.FromResult(data);},now.AddSeconds(25)).GetAwaiter().GetResult();
+            Check(!ui.Chart.Intel.ActiveReports.ContainsKey(danger.At.Id),"late scan cannot revive a cleared contact");board.Main.Close();
+        }
         static void VerifyChannelEvents(Universe atlas)
         {
             var book=new LogBook(atlas);
@@ -274,6 +329,7 @@ namespace LocalWatch
                 return (ly<=6)==(radius<=.68) && (ly<=8)==(radius<=.90);
             }),"all ring positions agree with CCP distance, including Triglavian systems");
             chart.FitCluster(3);snapshot("islands");var islandLayout=chart.ActiveSlots.ToArray();
+            Check(chart.ValeCaption.Left>size.Width/2 && names.Values.All(r=>!r.IntersectsWith(chart.ValeCaption)),"Vale title isolated on upper right above navigation");
             var lows=names.Keys.Where(a=>a.IsLowSec).ToArray();
             Check(lows.Length==11 && lows.All(a=>a.Gates.Any(id=>chart.ActiveSlots.ContainsKey(id) && (chart.Project(a)-chart.Project(atlas.Stars[id])).Length<190)),"lowsec near its own gate");
             Check(names.Count==267,"full core and low-sec labels");
@@ -351,7 +407,7 @@ namespace LocalWatch
                 warning.Close();
             }
             var guide=board.CreateWelcomeDialog();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.1-beta.4" && Updater.CurrentVersion=="2.6.1-beta.4","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.1-beta.5" && Updater.CurrentVersion=="2.6.1-beta.5","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -629,7 +685,7 @@ namespace LocalWatch
             var tick=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(450)};
             tick.Tick+=delegate{tick.Stop();frame.Continue=false;};tick.Start();Dispatcher.PushFrame(frame);
             var transforms=host.Children.OfType<Border>().Select(card=>(System.Windows.Media.TranslateTransform)card.RenderTransform).ToArray();
-            Check(transforms.Length==5 && transforms.All(t=>t.X==0) && transforms.Select(t=>t.Y).SequenceEqual(new double[]{30,90,150,210,270}),"rendered animation slides up in order");
+            Check(transforms.Length==5 && transforms.All(t=>t.X==0) && transforms.Select(t=>t.Y).SequenceEqual(new double[]{0,60,120,180,240}) && Canvas.GetTop(host.Children.OfType<TextBlock>().Single())==300,"notifications fill downward and fold below");
             Check(host.Children.OfType<TextBlock>().Single().Text.Contains("4  条"),"actual fold label");shell.Close();
             var oldPrefs=Settings.Parse("{}");Check(oldPrefs.EdgeAlerts && !oldPrefs.BigLossAlerts,"legacy preferences edge defaults");
             var prefs=Settings.Parse("{\"EdgeAlerts\":false,\"BigLossAlerts\":true}");
@@ -649,6 +705,9 @@ namespace LocalWatch
             board.Main.Get<Button>("SettingsBar").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             board.Main.Width=1618;board.Main.Height=960;Render(board.Main,"edge-settings");
             var bar=board.Main.Get<Grid>("OptionsBar");
+            var testLocal=board.Main.Get<Button>("TestLocal");var testSpike=board.Main.Get<Button>("TestSpike");
+            Check((string)testLocal.Content=="本地进人" && testLocal.Parent==testSpike.Parent && ((Panel)testLocal.Parent).Children.IndexOf(testLocal)+1==((Panel)testLocal.Parent).Children.IndexOf(testSpike),"local and spike tests adjacent");
+            Check(board.Main.Get<CheckBox>("DScanEnabled").IsChecked==false && !oldPrefs.DScanEnabled,"reading third-party scan links requires opt in");
             Check(bar.IsMeasureValid && bar.ActualWidth>0 && board.Main.Get<Button>("TestLoss").ActualWidth>0 && bar.ActualWidth<1500,"new settings row fits the dashboard");
             board.Tactical.Add(loss);Check(board.History.Count==0,"no unsolicited entertainment cue");
             oldPrefs.BigLossAlerts=true;loss.Id++;board.Tactical.Add(loss);board.Tactical.Add(loss);
@@ -694,10 +753,12 @@ namespace LocalWatch
                 stream.Position=40;writer.Write((int)stream.Length-44);
                 File.WriteAllBytes("check/alert-cues.wav",stream.ToArray());
                 Func<Cue,byte[]> pcm=c=>Chime.Wave(2,30,c).Skip(44).ToArray();
-                var ordinary=Chime.Wave(1,30).Skip(44).ToArray();
+                var ordinary=Chime.Wave(1,30,Cue.KillReport).Skip(44).ToArray();
                 Check(pcm(Cue.Details).Take(ordinary.Length).SequenceEqual(ordinary) && pcm(Cue.MassEntry).Take(pcm(Cue.Local).Length).SequenceEqual(pcm(Cue.Local)),"two motif families");
                 Check(new[]{Cue.Confirmed,Cue.Horkkisen}.All(c=>pcm(c).Take(17640).SequenceEqual(pcm(Cue.Suspected).Take(17640))),"covert shared opening");
-                Check(Chime.Wave(1,30,Cue.KillReport).Skip(44).SequenceEqual(ordinary) && pcm(Cue.OwnLoss).SequenceEqual(pcm(Cue.Initial)),"KM urgency maps to single and double tones");
+                Check(Chime.Duration(1,Cue.KillReport)==220 && Chime.Duration(1,Cue.Initial)==400 && pcm(Cue.OwnLoss).SequenceEqual(pcm(Cue.Initial)),"far sustained note separate from ordinary KM");
+                Check(Chime.Duration(1,Cue.Clear)==500 && Chime.Duration(1,Cue.Wormhole)==480,"three clear notes and tighter wormhole sweeps");
+                File.WriteAllBytes("check/local-entry.wav",Chime.Wave(3,Settings.DefaultVolume,Cue.Local));
                 var near=Chime.Wave(3,30).Skip(44).ToArray();
                 Check(near.Take(7056).SequenceEqual(near.Skip(9702)) && pcm(Cue.BigLoss).SequenceEqual(pcm(Cue.BigLoss)) && !pcm(Cue.Wormhole).SequenceEqual(pcm(Cue.Initial)),"repeated near pair and distinct deterministic effects");
             }
@@ -892,6 +953,7 @@ namespace LocalWatch
                 Check(distances[atlas.Find("Perimeter").Id]==1 && distances[tama.Id]>1 && distances.Count>5000,"gate graph");
                 VerifyColor(atlas);
                 VerifyChannelEvents(atlas);
+                VerifyScans(atlas);
                 var logs=new LogBook(atlas);
                 var move=logs.Parse("\uFEFF[ 2026.12.15 01:02:17 ] EVE系统 > 频道更换为本地：吉他*","Test",null,true);
                 Check(move.At==jita && move.Kind=="移动","Chinese channel");
@@ -1422,7 +1484,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.1-beta.4" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.1-beta.5" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");

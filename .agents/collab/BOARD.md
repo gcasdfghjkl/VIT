@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No Claude Opus.
 
+## Task Queue (v2.6.1-beta.5)
+- Done: audit65 reviewed linking, audio65 updated Monitor.cs, fetch65 wrote DScan.cs, west65 produced three non-shipping concepts in check/west65/, notes65 synced docs. Lead integrated the opt-in DScan queue, report annotations, sound and edge updates, upper-right Vale caption, build and tests. Staged and clean gates both passed 913 checks + XAML render with identical binaries. Live scan matched the offline sample (7 ships, 6 types).
+
 ## Task Queue (v2.6.1-beta.4)
 - Done: audit64 checked local monitor gating; audio64 restored the beta.2 covert/clear waveforms and rebuilt cues; parse64 isolated KM and WH messages in chat and color matching; notes64 synced docs. Lead integrated compact mirrored cards, UI, double confirmation, event queue, build.ps1 and tests. Staged gate passed 871 checks + XAML render; three reference WAV hashes match beta.2.
 

@@ -20,6 +20,8 @@ namespace LocalWatch
         public bool Wormhole,KillReport,OwnLoss;
         public long ReportKillId;
         public string Victim="";
+        internal string ScanId;
+        internal DScan Scan;
         public string SpecialTag="",EssBank="";
         public int EssDurationSeconds;
         public DateTime EssEndUtc;
@@ -30,8 +32,9 @@ namespace LocalWatch
         public bool Crowd {get{int n;return int.TryParse(Quantity.Trim('+'),out n)&&n>=10;}}
         public string JumpBadge {get{return Jumps<0?"":Jumps==0?"本地":Jumps+"跳";}}
         public string JumpTint {get{bool l=Themes.Current.Light;return Jumps<0?(l?"#475569":"#71717A"):Jumps<=2?(l?"#B91C1C":"#FF8793"):Jumps<=4?(l?"#B45309":"#FFB460"):(l?"#475569":"#A1A1AA");}}
-        public string Explanation {get{return Channel+"  "+DisplayTime.Both(Time)+(Jumps>=0?"  "+(Jumps==0?"当前星系":Jumps+" 跳"):"")+"\n"+(Summary==""?Kind:Summary)+(Inferred?"  星系根据上下文推断":"")+"\n"+Detail;}}
-        public string Brief {get{return (Colored?"[增] ":"")+(Summary==""?Detail:Summary);}}
+        public string Explanation {get{return Channel+"  "+DisplayTime.Both(Time)+(Jumps>=0?"  "+(Jumps==0?"当前星系":Jumps+" 跳"):"")+"\n"+(Summary==""?Kind:Summary)+(Inferred?"  星系根据上下文推断":"")+"\n"+Detail+
+            (Scan==null?"":"\nDScan  "+Scan.Summary+"\n"+Scan.Detail+"\n扫描艘数不等于敌对人数");}}
+        public string Brief {get{return (Colored?"[增] ":"")+(Scan==null?"":"DScan "+Scan.Summary+" · ")+(Summary==""?Detail:Summary);}}
         public string Kind {get;set;}
         public bool PendingClear {get{return Kind=="去向不明" || Kind=="离开本地";}}
         public string ShortTime {get{return DisplayTime.Convert(Time).ToString("HH:mm");}}
@@ -66,6 +69,7 @@ namespace LocalWatch
         readonly Dictionary<string,Session> sessions=new Dictionary<string,Session>(StringComparer.OrdinalIgnoreCase);
         public List<Signal> Events=new List<Signal>();
         public List<Signal> Intel=new List<Signal>();
+        internal List<Signal> ScanRows=new List<Signal>();
         public List<Signal> Positions=new List<Signal>();
         public string Status="";
         public static string DefaultPath {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"EVE","logs","Chatlogs");}}
@@ -169,7 +173,7 @@ namespace LocalWatch
             }
             var keys=ChannelIntel.Terms(extra);
             var dir=new DirectoryInfo(path);
-            if(!dir.Exists){scanAfter=DateTime.MinValue;MatchedRows=0;Status="未找到日志目录";Positions=new List<Signal>();Events=new List<Signal>();Intel=new List<Signal>();sessions.Clear();return;}
+            if(!dir.Exists){scanAfter=DateTime.MinValue;MatchedRows=0;Status="未找到日志目录";Positions=new List<Signal>();Events=new List<Signal>();Intel=new List<Signal>();ScanRows=new List<Signal>();sessions.Clear();return;}
             // Check byte lengths between directory scans. New channels or a rotated log force rediscovery.
             if(!changed && DateTime.UtcNow<scanAfter && directoryTime==dir.LastWriteTimeUtc &&
                 sessions.All(p=>SameSize(p.Key,p.Value.Offset)))return;
@@ -227,6 +231,7 @@ namespace LocalWatch
             var events=sessions.Values.SelectMany(s=>s.Entries).OrderByDescending(e=>e.Time)
                 .GroupBy(e=>e.Channel+"|"+e.Time.Ticks+"|"+e.Pilot+"|"+e.Text+"|"+e.Place).Select(g=>g.First()).ToList();
             Events=events.Take(150).ToList();
+            ScanRows=events.Where(e=>!e.Local && (e.Kind=="危险" || e.Kind=="安全" || e.ScanId!=null) && ChannelIntel.MatchAny(e.Channel,keys)).Take(800).ToList();
             Intel=events.Where(e=>(keys.Length==0?e.Local:ChannelIntel.MatchAny(e.Channel,keys)) &&
                 (e.Kind=="危险"||e.Kind=="安全"||e.KillReport||e.Wormhole)).Take(400).ToList();
             int matched=files.Where(f=>ChannelIntel.MatchAny(f.Channel,keys)).Select(f=>f.Channel).Distinct().Count();

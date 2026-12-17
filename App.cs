@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.6.1.4")]
-[assembly: AssemblyFileVersion("2.6.1.4")]
-[assembly: AssemblyInformationalVersion("2.6.1-beta.4")]
+[assembly: AssemblyVersion("2.6.1.5")]
+[assembly: AssemblyFileVersion("2.6.1.5")]
+[assembly: AssemblyInformationalVersion("2.6.1-beta.5")]
 
 namespace LocalWatch
 {
@@ -387,6 +387,9 @@ namespace LocalWatch
             var left=Main.Get<CheckBox>("EdgeLeft");
             left.IsChecked=config.EdgeLeft;
             left.Click+=delegate{config.EdgeLeft=left.IsChecked==true;if(edge!=null){edge.Close();edge=null;}Save();};
+            var scans=Main.Get<CheckBox>("DScanEnabled");
+            scans.IsChecked=config.DScanEnabled;
+            scans.Click+=delegate{config.DScanEnabled=scans.IsChecked==true;Tactical.ResetScans();Save();};
             Main.Get<Button>("TestWormhole").Click+=delegate{Play(1,Cue.Wormhole);ShowEdge(Cue.Wormhole,1,"4-HWWF  /  试听","侦察员  ·  发现虫洞");};
             var lossToggle=Main.Get<CheckBox>("BigLossAlerts");
             lossToggle.IsChecked=config.BigLossAlerts;
@@ -399,7 +402,7 @@ namespace LocalWatch
             Main.Get<Button>("TestConfirmed").Click+=delegate{Play(2,Cue.Confirmed);};
             Main.Get<Button>("TestClear").Click+=delegate{Play(1,Cue.Clear);};
             Main.Get<Button>("TestBurst").Click+=delegate{Play(2,Cue.KillBurst);};
-            Main.Get<Button>("TestSpike").Click+=delegate{Play(3,Cue.MassEntry);};
+            Main.Get<Button>("TestSpike").Click+=delegate{Play(3,Cue.MassEntry);ShowEdge(Cue.MassEntry,3,"4-HWWF  /  试听","短时间大量进人  ·  +20 人");};
             Main.Get<Button>("TestHork").Click+=delegate{Play(3,Cue.Horkkisen);};
             Main.Get<Button>("TestWhite").Click+=delegate{Play(1);};
             Main.Get<Button>("ThemeButton").Click+=delegate{OpenThemeMenu();};

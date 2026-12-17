@@ -51,6 +51,7 @@ namespace LocalWatch
         public string LogPath="",IntelChannel="",IntelWords="";
         public int BubbleSeconds=75,RiskSeconds=150,WatchSeconds=600,PollMs=500;
         public bool TrackReports=true;
+        public bool DScanEnabled;
         public List<string> MarkedDroppers=new List<string>();
         public Dictionary<string,string> PilotTags=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         public string Theme="carbon";
@@ -376,7 +377,7 @@ namespace LocalWatch
     {
         SoundPlayer player;
         const int rate=22050;
-        enum Voice { Tone, Classic, Burst }
+        enum Voice { Tone, Classic, Burst, Gentle }
         struct Note
         {
             public readonly int Hz,Samples,Slide;
@@ -397,7 +398,7 @@ namespace LocalWatch
             if(cue==Cue.Suspected)return Classic(10,880,659,440,0,659);
             if(cue==Cue.Confirmed)return Classic(10,880,659,440,0,988,1319,988);
             if(cue==Cue.Horkkisen)return Classic(10,880,659,440,0,740,1175,1568,1760);
-            if(cue==Cue.Clear)return Classic(6,523,659,784,1047);
+            if(cue==Cue.Clear)return Classic(6,523,659,784);
 
             // Fast triplets. Reports answer the same call with a descending echo.
             if(cue==Cue.Local||cue==Cue.MassEntry||cue==Cue.KillBurst)
@@ -409,9 +410,10 @@ namespace LocalWatch
                 return group.Concat(call).ToArray();
             }
             if(cue==Cue.BigLoss)return new[]{new Note(520,300,1180),new Note(0,40),new Note(Voice.Burst,0,rate*3/5)};
-            if(cue==Cue.Wormhole)return new[]{new Note(310,180,780),new Note(0,40),new Note(1470,80,-940),
-                new Note(620,60,430),new Note(0,120),new Note(910,260,-720)};
+            if(cue==Cue.Wormhole)return new[]{new Note(310,140,780),new Note(0,20),new Note(1470,60,-940),
+                new Note(620,60,430),new Note(0,40),new Note(910,160,-720)};
 
+            if(cue==Cue.Initial&&level==1)return new[]{new Note(Voice.Gentle,523,rate*2/5)};
             var single=new Note(523,220);
             if(cue==Cue.Details)return new[]{single,new Note(0,80),new Note(659,220)};
             if(level<=1)return new[]{single};
@@ -419,13 +421,12 @@ namespace LocalWatch
             var pair=new[]{new Note(1175,80),new Note(1568,80)};
             return pair.Concat(new[]{new Note(0,60)}).Concat(pair).ToArray();
         }
-        // Seeded noise keeps previews repeatable. A falling bass thump and broadband
-        // crack give way to increasingly sparse, quieter sparks.
+        // Low-pass the seeded crackle, leaving the falling bass thump intact.
         static void Firework(BinaryWriter bw,int samples,double gain)
         {
             var noise=new Random(523);
             int next=rate/12;
-            double spark=0;
+            double spark=0,filtered=0;
             for(int i=0;i<samples;i++)
             {
                 double t=(double)i/rate;
@@ -435,8 +436,8 @@ namespace LocalWatch
                     next+=noise.Next(180,850)+i/14;
                 }
                 double boom=Math.Sin(2*Math.PI*(85*t+4*(1-Math.Exp(-32*t))));
-                double hiss=2*noise.NextDouble()-1;
-                double tone=0.55*boom*Math.Exp(-13*t)+hiss*(0.65*Math.Exp(-32*t)+spark);
+                filtered+=0.42*(2*noise.NextDouble()-1-filtered);
+                double tone=0.48*boom*Math.Exp(-13*t)+filtered*(0.44*Math.Exp(-32*t)+spark);
                 double fade=Math.Min(1,i/22.0)*Math.Min(1,(samples-1-i)/220.0);
                 bw.Write((short)(gain*fade*tone));
                 spark*=0.994;
@@ -451,6 +452,7 @@ namespace LocalWatch
             var notes=Pattern(level,cue);
             int bytes=notes.Sum(n=>n.Samples)*2;
             double gain=225*Math.Max(0,Math.Min(100,volume));
+            if(cue==Cue.BigLoss)gain*=0.76;
             using(var stream=new MemoryStream())
             using(var bw=new BinaryWriter(stream))
             {
@@ -466,6 +468,13 @@ namespace LocalWatch
                     }
                     for(int i=0;i<note.Samples;i++)
                     {
+                        if(note.Sound==Voice.Gentle)
+                        {
+                            // Round the attack and let the distant bell trail off smoothly.
+                            double a=Math.Min(1,i/441.0)*Math.Min(1,(note.Samples-1-i)/4410.0);
+                            bw.Write((short)(gain*0.72*a*Math.Sin(2*Math.PI*i*note.Hz/rate)));
+                            continue;
+                        }
                         if(note.Sound==Voice.Classic)
                         {
                             double a=Math.Min(1,i/110.0)*Math.Min(1,(note.Samples-1-i)/740.0);

@@ -11,7 +11,7 @@
      <StackPanel Orientation="Horizontal">
       <TextBlock Text="Vale Intel Tool (VIT)" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
       <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="7,1" Margin="10,0,0,0" VerticalAlignment="Center">
-       <TextBlock Name="WelcomeVersion" Text="2.6.1-beta.4" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
+       <TextBlock Name="WelcomeVersion" Text="2.6.1-beta.5" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
       </Border>
      </StackPanel>
      <TextBlock Text="欢迎使用 · 快速上手教程、隐私保护与账号风险须知" FontSize="12.5" Foreground="{DynamicResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
@@ -61,6 +61,7 @@
        </Grid>
        <TextBlock FontSize="13.5" LineHeight="21" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"><Run Text="本工具为独立第三方桌面辅助工具（非 CCP Games 官方产品）。"/><Run Text="开启屏幕选区自动识别（像素读屏 / Windows OCR）预警可能涉及 EVE Online 账号合规风险" FontWeight="Bold" Foreground="{DynamicResource DangerFg}"/><Run Text="，使用前请务必阅读 CCP 第三方开发政策与 EVE EULA，"/><Run Text="自行评估并承担账号使用风险" FontWeight="SemiBold"/><Run Text="。"/></TextBlock>
        <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,6,0,0" Text="仅使用星图寻路、纯文本频道日志与手动角色查询无需开启屏幕监控。"/>
+       <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,6,0,0" Text="「读取 DScan」默认关闭。开启后将自动访问匹配的 dscan.info 公开链接，该站可见你的 IP 和扫描 ID，不会收到频道聊天正文或名单。"/>
       </StackPanel>
      </Border>
 

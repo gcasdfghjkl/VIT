@@ -304,6 +304,7 @@ namespace LocalWatch
         void ResetReports()
         {
             settingsRevision++;
+            ClearScans();
             ShowLog(new List<Signal>(),"重新匹配中…");
             Reload();
         }
@@ -320,12 +321,13 @@ namespace LocalWatch
                 await Task.Run(()=>log.Update(path,channel,words,frame,marked,colorEnabled));
                 if(closed || version!=settingsRevision)return;
                 if(frame!=null && frame==screenFrame)ScreenState(frame.Rows.Count==0?"未见彩色链接":log.MatchedRows==0?"等待匹配日志":"已匹配 "+log.MatchedRows+" 行");
-                if(!Object.ReferenceEquals(reports,log.Intel) || logStatus!=log.Status){
-                    ChooseHome(log.Positions,false);ShowLog(log.Events,log.Status,log.Intel);
+                if(!Object.ReferenceEquals(displayedIntel,log.Intel) || logStatus!=log.Status){
+                    ChooseHome(log.Positions,false);SetScanSource(log);DisplayReports();
                 }
             }
-            catch(Exception e){Write("Logs","日志读取失败");Get<TextBlock>("Logs").ToolTip=e.Message;}
+            catch(Exception e){Write("Logs","日志读取失败");Get<TextBlock>("Logs").ToolTip=e.Message;return;}
             finally{reading=false;if(version!=settingsRevision && !closed)Reload();}
+            if(config.DScanEnabled && scanBindings.Count>0 && version==settingsRevision)ReadNextScan();
         }
         internal void StampJump(Signal s)
         {
@@ -386,7 +388,7 @@ namespace LocalWatch
             }).ToArray();
             if(filter && logStatus.Contains("条报告"))Write("Logs","近期报告  "+rows.Length+" 条");
             var list=Get<ListBox>("ChannelLog");
-            bool same=list.Items.Count==rows.Length && list.Items.Cast<Signal>().Zip(rows,(a,b)=>a.BubbleKey==b.BubbleKey && a.Kind==b.Kind && a.Summary==b.Summary && a.Jumps==b.Jumps).All(x=>x);
+            bool same=list.Items.Count==rows.Length && list.Items.Cast<Signal>().Zip(rows,(a,b)=>a.BubbleKey==b.BubbleKey && a.Kind==b.Kind && a.Summary==b.Summary && a.Scan==b.Scan && a.Jumps==b.Jumps).All(x=>x);
             if(!same)list.ItemsSource=rows;
             var empty=Get<TextBlock>("NoLog");
             empty.Visibility=rows.Length==0?Visibility.Visible:Visibility.Collapsed;

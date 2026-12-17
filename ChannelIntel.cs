@@ -387,7 +387,7 @@ namespace LocalWatch
             bool pureHull=hasShipOrWatch && hullRemainder.IsMatch(Ships.Read(message.Text,new Signal()));
             bool pilotPlusHull=hasShipOrWatch && (message.Targets.Length>0 || !pureHull);
             // Check whether the same sender has an active recent danger report to consolidate consecutive messages into the same system.
-            Signal sameSender=earlier.LastOrDefault(e=>e.Pilot==message.Pilot && e.Channel==message.Channel && e.Kind!="战报" && e.Kind!="虫洞");
+            Signal sameSender=earlier.LastOrDefault(e=>e.Pilot==message.Pilot && e.Channel==message.Channel && e.Kind!="战报" && e.Kind!="虫洞" && e.Kind!="扫描");
             bool senderActive=sameSender!=null && sameSender.At!=null && sameSender.Kind=="危险" && message.Time>=sameSender.Time &&
                 (message.Time-sameSender.Time).TotalSeconds<=60 &&
                 !earlier.Skip(earlier.LastIndexOf(sameSender)+1).Any(e=>e.At==sameSender.At && e.Kind=="安全");
@@ -670,6 +670,17 @@ namespace LocalWatch
             e.Kind="发言";e.Quantity="";
             if(topic.IsMatch(e.Text))return;
             string body=StripReport(e,ref masked);
+            if(!local && !e.KillReport && body.IndexOf("dscan.info",StringComparison.OrdinalIgnoreCase)>=0){
+                e.ScanId=DScan.IdFrom(body);
+                if(e.ScanId!=null){
+                    int index=body.IndexOf("https://dscan.info/v/"+e.ScanId,StringComparison.OrdinalIgnoreCase);
+                    int length="https://dscan.info/v/".Length+e.ScanId.Length;
+                    body=body.Remove(index,length).Insert(index,"|");
+                    if(masked!=null)masked=masked.Length>=index+length?masked.Remove(index,length).Insert(index,"|"):null;
+                    if(skip.IsMatch(body)){e.ScanId=null;return;}
+                    if(Regex.IsMatch(body,@"^[\s|<>()\[\]【】（）。，.!:：,;！]*(?:(?:d-?scan|扫描|舰队扫描)[\s|<>()\[\]【】（）。，.!:：,;！]*)?$",Flags)){e.Kind="扫描";return;}
+                }
+            }
             if(skip.IsMatch(body) && !e.KillReport)return;
             string original=masked??body;
             if(e.KillReport)linkedPilots=null;

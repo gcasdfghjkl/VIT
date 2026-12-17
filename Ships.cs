@@ -12,6 +12,7 @@ namespace LocalWatch
         static readonly Dictionary<long,string[]> table=new Dictionary<long,string[]>();
         static readonly Dictionary<string,string> aliases=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         static readonly Dictionary<string,string> toChinese=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        static readonly Dictionary<string,string> englishNames=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         const RegexOptions Flags=RegexOptions.IgnoreCase|RegexOptions.CultureInvariant|RegexOptions.Compiled;
         static readonly HashSet<string> valuable=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> shuttles=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -34,6 +35,7 @@ namespace LocalWatch
                     var f=line.Split('\t');table[long.Parse(f[0])]=f;
                     string canonical=String.IsNullOrEmpty(f[2])?f[1]:f[2];
                     toChinese[f[1]]=canonical;
+                    englishNames[f[1]]=f[1];
                     if(f[2]!="")toChinese[f[2]]=canonical;
                     if(groups.Contains(f[3])){valuable.Add(f[1]);if(f[2]!="")valuable.Add(f[2]);valuable.Add(canonical);}
                     if(f[3]=="Shuttle"){shuttles.Add(f[1]);if(f[2]!="")shuttles.Add(f[2]);shuttles.Add(canonical);}
@@ -82,6 +84,7 @@ namespace LocalWatch
             pattern=new Regex("(?:"+String.Join("|",options)+")",Flags);
         }
         internal static bool IsHull(string phrase){return aliases.ContainsKey(phrase);}
+        internal static bool TryEnglishName(string phrase,out string name){return englishNames.TryGetValue(phrase,out name);}
         internal static bool IsShuttleHull(string phrase){return shuttles.Contains(phrase);}
         internal static string Translate(string name)
         {
