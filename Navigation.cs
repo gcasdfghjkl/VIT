@@ -129,7 +129,7 @@ namespace LocalWatch
         internal void OpenCluster(int clusterIndex)
         {
             if(clusterIndex<1 || clusterIndex>3)throw new ArgumentOutOfRangeException("clusterIndex");
-            Chart.Topology=clusterIndex==2?config.WestTopology:config.Dotlan;
+            Chart.Topology=clusterIndex==2?config.WestTopology:clusterIndex==1?config.NorthTopology:true;
             Chart.FitCluster(clusterIndex);
             MapMode(clusterIndex==3?"UmbrellaIslands":clusterIndex==1?"MapNorth":"MapWest");
             SelectKbTab(ClusterKbGroup);
@@ -143,7 +143,7 @@ namespace LocalWatch
             if(!Chart.Projecting){RegionMode(!Chart.Topology);return;}
             Chart.Topology=!Chart.Topology;
             if(Chart.RegionCluster==2)config.WestTopology=Chart.Topology;
-            else config.Dotlan=Chart.Topology;
+            else config.NorthTopology=Chart.Topology;
             Chart.FitCluster(Chart.RegionCluster);
             MapMode(currentMode);board.Save();
         }
@@ -218,7 +218,7 @@ namespace LocalWatch
                     Write("EdgeCount","外围一跳   "+Chart.EdgeCount+(Chart.TriglavianCount>0?"   ▲ 三神裔 "+Chart.TriglavianCount:""));
                 }
                 var legend=Get<TextBlock>("RangeLegend");
-                legend.Text=umbrella?"星门常显":Chart.RegionCluster==3?"低安就近分布":Chart.Topology?"星门拓扑":"官方 2D";
+                legend.Text=umbrella?"星门常显":Chart.RegionCluster==3?"静寂谷纵向中轴 B":!Chart.Topology?"官方 2D":Chart.RegionCluster==1?"特纳北线双翼 C":"德克廉横贯 A";
                 legend.Foreground=UI.Ink(Themes.Current.Sub);legend.ToolTip=tools.ToolTip;
             }
             UpdateTopologyButton();

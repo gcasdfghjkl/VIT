@@ -373,8 +373,71 @@ def fade(stars):
     return np.array([seats[s.name] for s in stars])
 
 
-# Approved A layout. Keep names rather than Universe.tsv row numbers so the
+# Approved diagrams. Keep names rather than Universe.tsv row numbers so the
 # same diagram can be packed after an SDE reorder. Columns/rows are zero-based.
+VALE_B = '''
+. . . . . . . . MA-XAP C-J7CR . . . . . . . Q-TBHW 9P4O-F . . . . . . .
+. . . . . . . . MO-FIF . . . . . . LS-JEP 9-GBPD L-TOFR P-E9GN . JE1-36 . LX-ZOJ . Y8R-XZ .
+. . . . . . . . KX-2UI 97-M96 8-TFDX BR-6XP A-QRQT WMBZ-U PX5-LR A3-RQ3 . 4D9-66 HJO-84 9-KWXC O2O-2X O-VWPB 4VY-Y1 LU-HQS 04-LQM .
+. Y-PZHM . . . 2CG-5V . . . Y5J-EU G5ED-Y UL-4ZW R-RSZZ MGAM-4 Q3-BAY . . TDE4-H 5F-YRA 3USX-F VSJ-PP 6YC-TU 6L78-1 K25-XD . .
+. 9SL-K9 X-CFN6 . F-G7BO . Y-ZXIO G96R-F H-NOU5 B-E3KQ O-LR1H . 7G-H7D VORM-W JZV-F4 . F-D49D UER-TH . 6RQ9-A K42-IE U-L4KS 8-KZXQ 3SFU-S RFGW-V .
+. . YLS8-J OY-UZ1 NJ4X-S QFF-O6 C-FP70 ZA0L-U G-LOIT 1N-FJ8 2DWM-2 5T-KM3 . . 1VK-6B C-DHON IR-DYY UG-UWZ SV-K8J 39-DGG PYY3-5 D-I9HJ P-6I0B N-HK93 . .
+. . DL1C-E 2ISU-Y IMK-K1 . T-ZWA1 1-GBBP B-588R LZ-6SU R-P7KL 0R-F2F 6Y-WRK UNAG-6 E-SCTX S6QX-N H-1EOH . . OEY-OR . Atioth CFYY-J HKYW-T . .
+. A-DDGY UMI-KK 0-YMBJ W6VP-Y Q-CAB2 . V-NL3K . HE-V4V XF-PWO 669-IX ZLZ-1Z 7-PO3P H-EY0P . XSQ-TF . . O1-FTD . U6D-9A VJ-NQP . . .
+NL6V-7 F-749O AW1-2I TRKN-L O-0ERG WH-JCA 0J3L-V T-GCGL 0MV-4W MC6O-F NCGR-Q LS9B-9 RVCZ-C VI2K-J MQ-O27 Q-EHMJ . . . 2E-ZR5 4NGK-F BND-16 4-CUM5 RLSI-V . .
+GKP-YT B-S42H F-RT6Q U-W3WS SH1-6P D7-ZAC Z-8Q65 AZBR-2 TVN-FM 8TPX-N . U54-1L 0-R5TS FMBR-8 FH-TTC H-5GUI . MR4-MY . SR-KBB NQ-9IH AP9-LV IOO-7O BWF-ZZ Oijanen .
+. S8-NSQ . 3G-LHB PBD-0G . . . WBR5-R PM-DWE 4-HWWF . . H-UCD1 7-K5EL . IT-YAU . FDZ4-A M-MD31 KR-V6G 0-GZX9 2H-TSE 8MG-J6 Akora .
+V7-FB4 GIH-ZG N-FK87 DBT-GB 9GI-FB H-W9TY . . . 4GYV-Q YMJG-4 . . . . . . . Roua QKTR-L V-MZW0 WH-2EZ . . . .
+XD-TOV L-VXTK C8VC-S PNDN-V L-1HKR . . X445-5 . KRUN-N DAYP-G V-OJEN 49-0LI N-HSK0 FS-RFL . 1W-0KS E-91FV 54-MF6 Eurgrana B6-52M D0-F4W L-HV5C TZL-WT 4K0N-J .
+. K-6SNI W-UQA5 15W-GC C2X-M5 MSHD-4 . 9OO-LH K8X-6B EIDI-N . GEKJ-9 5ZO-NZ 7-UH4Z 05R-7A . . QP0K-B G-73MR AD-5B8 L4X-FH NBPH-N YN3-E3 LR-2XT . .
+. . J-GAMP E-OGL4 . . . P3EN-E IPAY-2 UH-9ZG NFM-0V MY-T2P 3HX-DL Y0-BVN X97D-W . . . TJM-JJ UBX-CC . . BE-UUN B-F1MI . .
+. . FY0W-N M-OEE8 . Taisy Hakonen Obe Q-L07F YXIB-I E-D0VZ XV-8JQ Q-R3GP FA-DMO N-5QPW . . . . EOA-ZC . . W-3BSU . . .
+. . . V0DF-2 MJI3-8 Otsasai . Ohkunen . IFJ-EL 47L-J4 6WW-28 . . . . . . Otosela Akkio Todifrauan . . . . .
+. . . . . . . . . S-NJBB A8A-JN . . . . . . . . . . . . . . .
+'''
+
+
+NORTH_C = '''
+. . . . . 3-QYVE P-UCRP . . 33CE-7 WV-0R2 . . R-YWID 30-D5G . . KMV-CQ DCJ-ZT O36A-P Z-LO6I 6OYQ-Z . . . .
+. . W0X-MG JI-1UQ EN-GTB T-K10W V-LDEJ 7D-PAT C-XNUA 6-AOLS G06-8Y IKTD-P HB-FSO J1-KJP S-KSWL . U1TX-A 1BWK-S NV-3KA . 0M-103 HE5T-A . . . .
+. . . MZPH-W ZK-YQ3 . . . L-P3XM W8O-19 SZ6-TA U-O2DA 5-O8B1 KW-1MV NCG-PW 0-UVHJ Z-SR1I S-1LIO RKE-CP . . . . . . .
+. . . U5-XW7 M-UC0S V7-MID I1-BE8 ZJ-QOO ZH3-BS 1QH-0K PNS7-J . . . IG-ZAM AR-5SY GW7P-8 Y-YHZQ A-1IJ9 . . . . . . .
+. . Q1U-IU JSI-LL SY0W-2 2-3Q2G . ZXA-V6 H1-ESN 3DR-CR RLTG-3 S-EVIQ . EOY-BG . OE-4HB A1RR-M SF-XJS . . . . . . . .
+QYZM-W I-7JR4 CH9L-K SVB-RE . ZIU-EP 3-N3OO . OJ-A8M O-JPKH B-GC1T . . B3QP-K G9D-XW 42XJ-N 2IBE-N . . . . . . . . .
+BU-IU4 ME-4IU 9-B1DS KJ-QWL 4-BE0M A-G1FM CS-ZGD . . HB7R-F AH-B84 JTAU-5 F-9F6Q GVZ-1W Z3U-GI FHB-QA L-IE41 VG-QW1 YJ3-UT ZD4-G9 . . . . . .
+. 3KNA-N 5-P1Y2 KMQ4-V P7Z-R3 I-7RIS . T-Q2DD V8W-QS . PKG4-7 J7YR-1 . . . 0-O2UT Q61Y-F . C2-DDA . Q-7SUI . . . . .
+. . J52-BH . . X7R-JW QXQ-BA . . XW-2XP EWN-2U 4-48K1 DCI7-7 RQ9-OZ B-CZXG 65V-RH JURU-T . VG-6CH . PF-QHK XW-6TC . VVD-O6 . .
+. . C-LBQS O94U-A . M-HU4V LRWD-B 8-4GQM JRZ-B9 S-B7IT C-HCGU NTV0-1 UQ9-3C 2PLH-3 4-7IL9 MC6-5J QHJ-FW Z0-TJW N0C-UN . . P-VYVL 6ZJ-SC . . .
+. . BWI1-9 C-VGYO K-8SQS C-4ZOS NEH-CS X4UV-Z BKG-Q2 Q-FEEJ . KMC-WI VL3I-M . 9IPC-E EIV-1W W3KK-R 6UQ-4U V3X-L8 4RX-EE SS-GED 0-BFTQ . HD-JVQ . .
+. . KL3O-J XW-JHT . . CX-1XF . Z-K495 0P9Z-I LXWN-W . . . . S-1ZXZ PZOZ-K LHJ-2G 430-BE AJCJ-1 6NJ8-V BV-1JG OZ-VAE 92K-H2 AA-YRK .
+. . . R4O-I6 3-TD6L . . YG-82V . 9F-7PZ C-LP3N 1G-MJE RO90-H . . N-5476 EK2-ET SHJO-J . . Y-4CFK . N6G-H3 A-AFGR 8CIX-S O-TVTD
+. . . Q-NJZ4 NLPB-0 3F-JZF 5-0WB9 UB-UQZ XM-4L0 . . WO-AIJ MA-VDX 92D-OI . SE-SHZ WLF-D3 OJ-CT4 H-S5BM . . 9-266Q 3A1P-N D-SKWC SBL5-R 0-XIDJ
+. . . PUWL-4 W-4FA9 2B7A-3 . B8O-KJ . . . . . . 4S-PVC H-AJ27 2TH-3F AZ-UWB . P-FSQE H-PA29 1-Y6KI D-8SI1 HBD-CC P-GKF5 .
+. . . 1IX-C0 313I-B J9-5MQ 4DTQ-K 5LJ-MD QCWA-Z KV-8SN . . . . E1F-E5 M2-2V1 Y-W1Q3 Y6-HPG KK-L97 N-Q5PW . YP-J33 K3JR-J . E-7U8U .
+. . . Y-1918 Q-4DEC D4R-H7 EQI2-2 . 52G-NZ . . . . . . . . . Z-GY5S . . . CSOA-B 6W-HRH 9-8BL8 .
+. . . . . . . . 6-O5GY . . . . . . . . . R-KZK7 9-R6GU . . . N5Y-4N MQFX-Q .
+'''
+
+
+VALE_REGION = '''
+. . . Q-R3GP . . . . . . . . . . . . . . . . .
+XV-8JQ MY-T2P 3HX-DL FA-DMO . . . AZBR-2 . Z-8Q65 . G96R-F Y-ZXIO . . . . . . . .
+. GEKJ-9 NFM-0V N-5QPW . . . . 0MV-4W 0J3L-V . ZA0L-U C-FP70 . . . G5ED-Y BR-6XP . . .
+. . UH-9ZG YXIB-I . . . TVN-FM T-GCGL . V-NL3K 1-GBBP T-ZWA1 . O-LR1H Y5J-EU 8-TFDX UL-4ZW A-QRQT . .
+. . . . . . 4GYV-Q WBR5-R 8TPX-N . . . . . B-E3KQ . . . . . .
+5ZO-NZ X97D-W . 9OO-LH X445-5 . . 4-HWWF . PM-DWE . 1N-FJ8 . . . . R-RSZZ VORM-W WMBZ-U PX5-LR .
+7-UH4Z FS-RFL 05R-7A K8X-6B KRUN-N YMJG-4 . . . . XF-PWO 2DWM-2 0R-F2F 5T-KM3 . . 7G-H7D MGAM-4 Q3-BAY A3-RQ3 .
+. . . EIDI-N DAYP-G P3EN-E . . MC6O-F . R-P7KL 669-IX . 6Y-WRK . . . . JZV-F4 9-GBPD LS-JEP
+Y0-BVN N-HSK0 . IPAY-2 V-OJEN . . . HE-V4V NCGR-Q 97-M96 MA-XAP C-J7CR ZLZ-1Z . . . . . . .
+. . . . 49-0LI 0-R5TS . U54-1L LZ-6SU H-NOU5 KX-2UI MO-FIF VI2K-J RVCZ-C . . . . . . .
+. . . Q-L07F . . H-UCD1 . B-588R G-LOIT . . FMBR-8 LS9B-9 7-PO3P UNAG-6 1VK-6B . . . .
+. . . . . . . 7-K5EL . . . . FH-TTC MQ-O27 . H-EY0P E-SCTX S6QX-N . . .
+. S-NJBB IFJ-EL E-D0VZ . . . . . . H-5GUI . . . . IT-YAU 1W-0KS . . . .
+. A8A-JN 47L-J4 . . . . . . . Q-EHMJ H-1EOH IR-DYY F-D49D . . . . . . .
+. . 6WW-28 . . . . . . . . XSQ-TF C-DHON . . . . . . . .
+'''
+
+
 WEST_A = '''
 . FO8M-2 4U90-Z AD-CBT . 33RB-O . . S-DN5M . ZZZR-5 . 85-B52 . . . . N2IS-B 5S-KXA . . .
 QPO-WI R8S-1K T-945F N-TFXK 3OAT-Q X-Z4DA . NC-N3F JU-OWQ . MXX5-9 E-FIC0 YZ-UKA . O-2RNZ 3JN9-Q . . 43B-O1 VPLL-N GY5-26 .
@@ -394,6 +457,36 @@ WQY-IQ 8W-OSE C-OK0R . . VRH-H7 . . 7X-VKB G95-VZ X-7OMU F-NMX6 . L-TS8S . . O-N
 '''
 
 
+def grid_points(source, width, height):
+    rows = [row.split() for row in source.strip().splitlines()]
+    if len(rows) != height or any(len(row) != width for row in rows):
+        raise ValueError(f'expected a {width} x {height} diagram')
+    points = {}
+    for y, row in enumerate(rows):
+        for x, name in enumerate(row):
+            if name == '.':
+                continue
+            if name in points:
+                raise ValueError('duplicate system: ' + name)
+            points[name] = (x, y)
+    return points
+
+
+def fixed_cluster(regions, source, keys):
+    points = grid_points(source, 26, 18)
+    for key in keys:
+        group = regions[key]
+        positions = np.array([points.pop(s.name) for s in group])
+        for x, y in positions:
+            panel = ('特布特' if x < 6 else '静寂谷' if x < 17 else '对舞之域') if source == VALE_B else (
+                '特纳' if y < 5 else '血脉' if x < 13 else '维纳尔')
+            if panel != key:
+                raise ValueError('wrong panel for ' + key)
+        yield from records(group, positions, key + '\t')
+    if points:
+        raise ValueError('unknown systems: ' + ', '.join(points))
+
+
 def pack_west(stars):
     west = {s.name: s for s in stars if s.region in ('黑渊', '德克廉', '斐德')}
     grid = [row.split() for row in WEST_A.strip().splitlines()]
@@ -410,7 +503,10 @@ def pack_west(stars):
             rows.append(f'{star.id}\t{x}\t{y}\n')
     if west:
         raise ValueError('unplaced western systems: ' + ', '.join(west))
-    (ROOT / 'WestA.tsv').write_text(''.join(sorted(rows)), encoding='utf-8', newline='\n')
+    path = ROOT / 'WestA.tsv'
+    data = ''.join(sorted(rows))
+    if not path.exists() or path.read_text(encoding='utf-8') != data:
+        path.write_text(data, encoding='utf-8', newline='\n')
 
 
 def main():
@@ -420,8 +516,15 @@ def main():
     for s in stars:
         regions[s.region].append(s)
     regional = []
-    for group in regions.values():
-        regional.extend(records(group, diagram(group, 1.65)))
+    for key, group in regions.items():
+        if key == '静寂谷':
+            points = grid_points(VALE_REGION, 21, 15)
+            positions = np.array([points.pop(s.name) for s in group]) / [10., 7.] - 1
+            if points:
+                raise ValueError('unknown Vale systems: ' + ', '.join(points))
+        else:
+            positions = diagram(group, 1.65)
+        regional.extend(records(group, positions))
 
     hub = next(s for s in stars if s.name == '4-HWWF')
     core = [s for s in stars if dist(s.xyz, hub.xyz) <= 8 * LY]
@@ -443,8 +546,9 @@ def main():
                     regions[owner[key]].append(other)
                     following.append(other)
         frontier = following
-    for cards in CARDS:
-        tactical.extend(cluster(regions, cards))
+    tactical.extend(fixed_cluster(regions, VALE_B, ('静寂谷', '特布特', '对舞之域')))
+    tactical.extend(fixed_cluster(regions, NORTH_C, ('血脉', '维纳尔', '特纳')))
+    tactical.extend(cluster(regions, CARDS[2]))
     for name, rows in [('Regions.tsv', regional), ('TacticalMaps.tsv', tactical)]:
         path = ROOT / name
         if not path.exists() or path.read_text(encoding='utf-8') != ''.join(rows):

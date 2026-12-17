@@ -66,7 +66,7 @@ namespace LocalWatch
         public bool RedOnly;
         public bool AutoMonitor=true,LocalTime=true;
         public bool UseBridges,Dotlan,RangeEnabled;
-        public bool WestTopology=true;
+        public bool WestTopology=true,NorthTopology=true;
         public int RangeLy=6;
         public string Bridges="",Rally="",EsiBridges="";
         public Place BridgePilot=new Place();

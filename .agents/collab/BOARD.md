@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No Claude Opus.
 
+## Task Queue (v2.6.1-beta.7)
+- Done: grid67 Vale B and North C, globe67 world B, cards67 atlas labels, straight67 ring gates, notes67 docs. Lead integrated Chart.cs, build.ps1, independent layout preferences, previews and tests. 972 checks + XAML render; 220/237 straight at 1440×870. No XAML IDs changed.
+
 ## Task Queue (v2.6.1-beta.6)
 - Done: concepts66 (six non-shipping candidates in check/concepts66), west66 (West A and rally points), hull66 (30 min memory & inquiries), light66 (adaptive contrast), bridge66 (author list & sync), notes66 (docs). audit66 returned EMPTY_RESPONSE twice; lead checked gates and coverage against the data directly. Lead integrated XAML, KM links, screen picker, world zoom, feed, generated author table, tests and packaging. 958 checks + XAML render. Core covers 19 low-sec systems; west adds two. No new layouts for the other groups pending selection.
 
