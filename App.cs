@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.6.1.1")]
-[assembly: AssemblyFileVersion("2.6.1.1")]
-[assembly: AssemblyInformationalVersion("2.6.1-beta.1")]
+[assembly: AssemblyVersion("2.6.1.2")]
+[assembly: AssemblyFileVersion("2.6.1.2")]
+[assembly: AssemblyInformationalVersion("2.6.1-beta.2")]
 
 namespace LocalWatch
 {
@@ -431,7 +431,7 @@ namespace LocalWatch
                     "5. 在游戏名单内 Ctrl+A、Ctrl+C，再按 Ctrl+Alt+L 查询。查询时向国际服 ESI 提交名字。点击数字复制 ID，点击 zKB 查看战绩。点击「分析名单」会在 LocalThreat 创建可通过链接查看的报告，并查询 zKB。\n\n"+
                     "6. 点击左上监控星系切换名单和预警，地图跟随定位。战报只显示星图选定星域。从左侧第三个图标打开「角色查询」。\n\n"+
                     "7. 左下角「预警规则」可填多个频道名片段和可选正文关键词，逗号分隔。左侧第二个图标可框选聊天正文，用链接颜色增强已匹配日志。气泡显示近期报告，星系名旁的 * 表示推断位置。悬停列表查看原文，箭头表示同名目标的连续报点。气泡名字可打开 zKB。隐投关注会自动查询 ESI 和 zKB，确认仅指 BLOPS 历史标签。\n\n"+
-                    "8. 星图悬停预览路线，单击固定。点「跳桥」可重读程序目录下的 JumpBridges.txt、授权 ESI 或订阅在线表，勾选「使用跳桥」加入寻路。选中星系点「设为集结点」，可选泰坦 6 光年或黑隐 8 光年。4-H 只显示距离环；静/特/对全图以琥珀环标记低安入口。全宇宙内可聚焦周边。单星域及北部、西部联合图可切换星门拓扑与官方 2D。官方坐标按区域宽高铺开，密集处请放大。4-H 距离环按真实光年分层，图上间距不代表距离。气泡右上角可关闭本条提示。拖动模块分隔线调整布局。\n\n9. 声音设置可输入跳数，或试听补充情报和隐投音。同一轮普通预警最多响两次，新增情报单独提醒。点击顶部时钟切换本地时间与 UTC。最小化后点托盘图标恢复。左侧栏「响铃记录」可打开本次运行的置顶记录浮窗。\n\n"+
+                    "8. 星图悬停预览路线，单击固定。点「跳桥」可重读程序目录下的 JumpBridges.txt、授权 ESI 或订阅在线表，勾选「使用跳桥」加入寻路。选中星系点「设为集结点」，可选泰坦 6 光年或黑隐 8 光年。4-H 距离环常显星门，悬停高亮直连出口；静/特/对全图沿星门就近显示低安。全宇宙内可聚焦周边。单星域及北部、西部联合图可切换星门拓扑与官方 2D。官方坐标按区域宽高铺开，密集处请放大。4-H 距离环按真实光年分层，图上间距不代表距离。气泡右上角可关闭本条提示。拖动模块分隔线调整布局。\n\n9. 声音设置可输入跳数，或试听补充情报和隐投音。同一轮普通预警最多响两次，新增情报单独提醒。点击顶部时钟切换本地时间与 UTC。最小化后点托盘图标恢复。左侧栏「响铃记录」可打开本次运行的置顶记录浮窗。\n\n"+
                     "自动读屏预警有账号风险，请先查看 CCP 第三方政策。查询功能无需启动监控。", "使用说明");
             };
             UpdateRule();

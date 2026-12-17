@@ -560,8 +560,8 @@ namespace LocalWatch
             ShowRoute(null);
             Describe(s);
             if(!s.Plotted)Write("Hover","此星系没有公开二维坐标");
-            else Write("Hover",Chart.InClusterView?KbGroupTitles[ClusterKbGroup]+(Chart.RegionCluster==3?" 全图 · 左下为低安区，图中标出低安入口":" 联合星图"):
-                Chart.Projecting?"以 4-HWWF 为中心分层 悬停查看三维距离":
+            else Write("Hover",Chart.InClusterView?KbGroupTitles[ClusterKbGroup]+(Chart.RegionCluster==3?" 全图 · 低安星系分散在相连星门附近":" 联合星图"):
+                Chart.Projecting?"按距 4-HWWF 的光年数分层 · 悬停星系高亮相连星门":
                 config.Dotlan && Chart.Regional && !Chart.Topology?"此星域缺少拓扑数据，已使用 2D":"滚轮缩放    拖动平移    点击星系查看");
             Chart.InvalidateVisual();if(changed)PaintFeed(true);
         }

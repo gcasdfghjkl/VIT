@@ -186,7 +186,7 @@ def diagram(stars, aspect, geographic=True, wrap=False):
                       for y in range(rows) for x in range(cols)])
     if wrap:
         # Tribute follows the north and west edges of Vale. Keep the notch empty.
-        cells = np.array([(x / 8 - 1, y / 5 - 1) for y in range(11)
+        cells = np.array([(x / 8 - 1, y / 7 - 1) for y in range(15)
                           for x in range(17) if x < 4 or y < 3])
     edges = graph(stars)
     target = stress(stars, edges)
@@ -240,6 +240,18 @@ def records(stars, pts, prefix=''):
     return [f'{prefix}{s.id}\t{x:.7f}\t{y:.7f}\n' for s, (x, y) in zip(stars, pts)]
 
 
+def fade(stars):
+    # Three lanes: northern fork, central junctions, southern exit to ROIR-Y.
+    lanes = [
+        '0-ARFO - WQY-IQ', 'C-OK0R 8W-OSE E9KD-N', 'YKSC-A FIO1-8 -',
+        'X36Y-G - I-UUI5', '- 8QMO-E MPPA-A', 'VRH-H7 X5-UME GME-PQ',
+        '- L-C3O7 C4C-Z4', 'O-CNPR O1Y-ED K4YZ-Y', 'DW-T2I L-SCBU -',
+        'P-33KR - DO6H-Q', '- CR-IFM HHK-VL', '- E-9ORY -', '- - C8-CHY']
+    seats = {name: (x-1, y/6-1) for y, row in enumerate(lanes)
+             for x, name in enumerate(row.split()) if name != '-'}
+    return np.array([seats[s.name] for s in stars])
+
+
 def main():
     stars = sorted(universe(), key=lambda s: s.id)
     regions = defaultdict(list)
@@ -255,11 +267,26 @@ def main():
     full = [s for s in stars if s.id in ids]
     tactical = records(full, rings(full, hub), 'ring\t')
     # Panel aspect ratios correspond to the cards in Projection.cs.
-    for region, aspect in [('静寂谷', 1.05), ('特布特', 1.6), ('对舞之域', .59),
+    # Assign low-sec neighbours to their closest gate, not a separate panel.
+    by_id = {s.id: s for s in stars}
+    frontier = sum((regions[k] for k in ('静寂谷', '特布特', '对舞之域')), [])
+    owner = {s.id: s.region for s in frontier}
+    for _ in range(2):
+        following = []
+        for s in frontier:
+            for key in s.gates:
+                other = by_id.get(key)
+                if other and key not in owner and 0 < other.security < 450 and not other.trig:
+                    owner[key] = owner[s.id]
+                    regions[owner[key]].append(other)
+                    following.append(other)
+        frontier = following
+    for region, aspect in [('静寂谷', 1.24), ('特布特', 1.25), ('对舞之域', .46),
                            ('血脉', .69), ('维纳尔', 1.86), ('特纳', 2.38),
                            ('德克廉', 3.0), ('斐德', .32), ('黑渊', 2.65)]:
         group = regions[region]
-        tactical.extend(records(group, diagram(group, aspect, wrap=region=='特布特'), region + '\t'))
+        pts = fade(group) if region == '斐德' else diagram(group, aspect, wrap=region=='特布特')
+        tactical.extend(records(group, pts, region + '\t'))
     for name, rows in [('Regions.tsv', regional), ('TacticalMaps.tsv', tactical)]:
         (ROOT / name).write_text(''.join(rows), encoding='utf-8', newline='\n')
     print(f'{len(regions)} regions / {len(regional)} systems; {len(tactical)} tactical positions')

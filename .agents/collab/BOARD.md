@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No XAML ID changes or Claude Opus.
 
+## Task Queue (v2.6.1-beta.2)
+- Done: check262 diagnosed missing gate pass and 2D crowding, nav262 updated hints, notes261b2 synced docs. Lead rebuilt Fade and Vale group, restored gate mesh and checked spacing. 768 checks + XAML render, 237 ring gates, ZIP verified.
+
 ## Task Queue (v2.6.1-beta.1)
 - Done: research261 checked five gates; nav261 integrated six tabs and merged nearby; docs261 synchronized docs. Lead rebuilt layouts, entry markers, tests and previews. 765 checks + XAML render passed; ZIP verified.
 

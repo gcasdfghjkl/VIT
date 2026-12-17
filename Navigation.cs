@@ -216,7 +216,7 @@ namespace LocalWatch
                     Write("EdgeCount","外围一跳   "+Chart.EdgeCount+(Chart.TriglavianCount>0?"   ▲ 三神裔 "+Chart.TriglavianCount:""));
                 }
                 var legend=Get<TextBlock>("RangeLegend");
-                legend.Text=umbrella?"分层示意":Chart.RegionCluster==3?"低安入口":Chart.Topology?"星门拓扑":"官方 2D";
+                legend.Text=umbrella?"星门常显":Chart.RegionCluster==3?"低安就近分布":Chart.Topology?"星门拓扑":"官方 2D";
                 legend.Foreground=UI.Ink(Themes.Current.Sub);legend.ToolTip=tools.ToolTip;
             }
             UpdateTopologyButton();

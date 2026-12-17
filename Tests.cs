@@ -204,7 +204,11 @@ namespace LocalWatch
                 var visible=atlas.Stars.Values.Where(s=>chart.Projecting?chart.InProjection(s):s.Plotted && s.Region==hub.Region);
                 var pts=visible.Select(chart.Project).ToArray();
                 if(chart.Projecting){
-                    Console.WriteLine(name+" names: "+names.Count+"/"+pts.Length+" Fade: "+names.Keys.Count(s=>s.Region=="斐德"));
+                    if(chart.RegionCluster==2){
+                        var fade=names.Keys.Where(a=>a.Region=="斐德").Select(chart.Project).ToArray();
+                        Check(fade.Length==27 && fade.All(a=>fade.All(b=>a==b || (a-b).Length>55)),"Fade spread in both layouts: "+name);
+                    }
+                    Console.WriteLine(name+" names: "+names.Count+"/"+pts.Length+" gates: "+chart.DrawnGateCount+" missing: "+string.Join(",",visible.Except(names.Keys).Select(a=>a.Region+a.Name)));
                     Check(names.Values.All(r=>new Rect(size).Contains(r)) && names.Values.SelectMany((r,i)=>names.Values.Skip(i+1).Where(q=>q.IntersectsWith(r))).Count()==0,"no clipped or overlapping labels: "+name);
                 }
                 Check(pts.Length>0 && pts.All(p=>new Rect(size).Contains(p)) && pts.Distinct().Count()==pts.Length,"distinct in-bounds points: "+name);
@@ -213,6 +217,8 @@ namespace LocalWatch
             };
             chart.Topology=true;chart.FitRegion(hub);snapshot("vale");
             chart.FitProjection(hub);snapshot("ring");
+            var ringStars=atlas.Stars.Values.Where(chart.InProjection).ToArray();
+            Check(chart.DrawnGateCount>4 && chart.DrawnGateCount==ringStars.Sum(a=>a.Gates.Count(id=>id>a.Id && chart.ActiveSlots.ContainsKey(id))),"ring draws every internal gate without hover");
             Check(hub.Gates.Length==4 && hub.Gates.All(id=>(chart.Project(atlas.Stars[id])-chart.Project(hub)).Length>110),"four 4-H gates have room around the hub");
             Check(chart.ActiveSlots[hub.Id]==new System.Windows.Point() && chart.ActiveSlots.All(entry=>{
                 var ly=hub.LightYears(atlas.Stars[entry.Key]);
@@ -220,6 +226,8 @@ namespace LocalWatch
                 return (ly<=6)==(radius<=.68) && (ly<=8)==(radius<=.90);
             }),"all ring positions agree with CCP distance, including Triglavian systems");
             chart.FitCluster(3);snapshot("islands");var islandLayout=chart.ActiveSlots.ToArray();
+            var lows=names.Keys.Where(a=>a.IsLowSec).ToArray();
+            Check(lows.Length==11 && lows.All(a=>a.Gates.Any(id=>chart.ActiveSlots.ContainsKey(id) && (chart.Project(a)-chart.Project(atlas.Stars[id])).Length<190)),"lowsec near its own gate");
             Check(names.Count==267,"full core and low-sec labels");
             chart.FitCluster(1);snapshot("north");
             Check(names.Count==257 && chart.Zoom==1,"entire north at default zoom");
@@ -234,8 +242,7 @@ namespace LocalWatch
                 Math.Abs(chart.Project(s).Y-39.5-(s.Y-y0)/dy*(size.Height-89))<.001),"regional CCP points use independent axis scales without relaxation");
             chart.FitCluster(3);Check(islandLayout.All(pair=>chart.ActiveSlots[pair.Key]==pair.Value),"core ignores regional layout preference");
             var group2d=atlas.Stars.Values.Where(chart.InProjection).ToArray();
-            Check(group2d.Where(a=>a.Region=="特布特").All(a=>chart.ActiveSlots[a.Id].X<-.62 || chart.ActiveSlots[a.Id].Y<-.46),"Tribute wraps Vale without entering notch");
-            Check(group2d.Where(a=>a.IsLowSec).All(a=>chart.Project(a).X<size.Width/2 && chart.Project(a).Y>size.Height/2),"low sec in southwest");
+            Check(group2d.Where(a=>a.Region=="特布特").All(a=>chart.ActiveSlots[a.Id].X<-.65 || chart.ActiveSlots[a.Id].Y<-.53),"Tribute wraps Vale without entering notch");
             chart.FitCluster(1);snapshot("north-2d");
             chart.FitCluster(2);snapshot("west-2d");
             Check(names.Count==180,"all western 2D names including Fade");
@@ -283,7 +290,7 @@ namespace LocalWatch
             Check(!pending.FirstRunSeen && !blocked.Main.IsEnabled && !blocked.Tactical.ServicesRunning && captures==0,"dismissal does not accept or permit background services or capture");
             blocked.Main.Close();
             var guide=board.CreateWelcomeDialog();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.1-beta.1" && Updater.CurrentVersion=="2.6.1-beta.1","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.1-beta.2" && Updater.CurrentVersion=="2.6.1-beta.2","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -1154,7 +1161,6 @@ namespace LocalWatch
                 var islandProjected=atlas.Stars.Values.Where(chart.InProjection).ToArray();
                 Check(chart.InClusterView && chart.RegionCluster==3 && islandProjected.Length==267 && islandProjected.Count(a=>a.IsLowSec)==11 &&
                     atlas.Stars.Values.Where(a=>new[]{"静寂谷","特布特","对舞之域"}.Contains(a.Region)).All(chart.InProjection),"three complete regions plus nearby lowsec");
-                Check(islandProjected.Count(chart.IsEntrance)==10 && islandProjected.Where(chart.IsEntrance).All(a=>a.Gates.Any(id=>chart.IsEntrance(atlas.Stars[id]) && atlas.Stars[id].IsLowSec!=a.IsLowSec)),"five lowsec entrances at both ends");
                 var positions=islandProjected.Select(chart.Project).ToArray();
                 Check(positions.Distinct().Count()==267 && positions.All(p=>p.X>0 && p.X<chart.ActualWidth && p.Y>0 && p.Y<chart.ActualHeight),"island nodes are distinct and on canvas");
                 Check(board.Main.Get<Button>("ScreenLogButton").ActualWidth==34 && board.Main.Get<TextBlock>("ScreenStatus").Visibility==Visibility.Collapsed,"rail and opt-in log status");
@@ -1277,7 +1283,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.1-beta.1" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.1-beta.2" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");
@@ -1385,8 +1391,8 @@ namespace LocalWatch
                 Check(Updater.CompareVersions("2.4.5","2.4.4")>0 && Updater.CompareVersions("2.4.4","2.4.4-beta.1")>0 && Updater.CompareVersions("2.4.4","2.4.3-beta.2")>0 && Updater.CompareVersions("2.4.4","2.4.4")==0,"GitHub semantic version comparison");
                 var parsedRel=Updater.ParseLatest("[{\"tag_name\":\"v2.5.0\",\"html_url\":\"https://github.com/gcasdfghjkl/VIT/releases/tag/v2.5.0\",\"draft\":false,\"prerelease\":false}]","2.4.4");
                 Check(parsedRel!=null && parsedRel.IsNewer && parsedRel.Tag=="v2.5.0","GitHub release JSON parser detects newer release");
-                string previews="[{\"tag_name\":\"v2.6.1-beta.1\",\"prerelease\":true},{\"tag_name\":\"v2.5.9-beta.1\"},{\"tag_name\":\"v2.5.4\"}]";
-                Check(Updater.ParseLatest(previews,"2.5.3").Tag=="v2.5.4" && Updater.ParseLatest(previews,"2.6.0-beta.1").Tag=="v2.6.1-beta.1","stable and beta update channels");
+                string previews="[{\"tag_name\":\"v2.6.1-beta.2\",\"prerelease\":true},{\"tag_name\":\"v2.5.9-beta.1\"},{\"tag_name\":\"v2.5.4\"}]";
+                Check(Updater.ParseLatest(previews,"2.5.3").Tag=="v2.5.4" && Updater.ParseLatest(previews,"2.6.0-beta.1").Tag=="v2.6.1-beta.2","stable and beta update channels");
                 board.ApplyUpdateInfo(parsedRel);
                 Check(board.Main.Get<Button>("UpdateBadge").Visibility==Visibility.Visible && ((string)board.Main.Get<Button>("UpdateBadge").Content).Contains("v2.5.0"),"top titlebar update badge shown when newer release found");
                 var aboutUp=board.CreateAboutDialog();
