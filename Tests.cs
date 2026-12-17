@@ -199,11 +199,13 @@ namespace LocalWatch
                 using(var output=File.Create("check/map-"+name+".png"))png.Save(output);
                 var visible=atlas.Stars.Values.Where(s=>chart.Projecting?chart.InProjection(s):s.Plotted && s.Region==hub.Region);
                 var pts=visible.Select(chart.Project).ToArray();
-                Check(pts.Length>0 && pts.All(p=>new Rect(size).Contains(p)) &&
+                Check(pts.Length>0 && pts.All(p=>new Rect(size).Contains(p)) && pts.Distinct().Count()==pts.Length,"distinct in-bounds points: "+name);
+                if(chart.Topology)Check(
                     pts.SelectMany((p,i)=>pts.Skip(i+1).Select(q=>(q-p).Length)).Min()>24,"diagram node clearance: "+name);
             };
             chart.Topology=true;chart.FitRegion(hub);snapshot("vale");
             chart.FitProjection(hub);snapshot("ring");
+            Check(hub.Gates.Length==4 && hub.Gates.All(id=>(chart.Project(atlas.Stars[id])-chart.Project(hub)).Length>110),"four 4-H gates have room around the hub");
             Check(chart.ActiveSlots[hub.Id]==new System.Windows.Point() && chart.ActiveSlots.All(entry=>{
                 var ly=hub.LightYears(atlas.Stars[entry.Key]);
                 var radius=((System.Windows.Vector)entry.Value).Length;
@@ -212,6 +214,14 @@ namespace LocalWatch
             chart.UmbrellaIslands=true;chart.FitProjection(hub);snapshot("islands");
             chart.FitCluster(1);snapshot("north");
             chart.FitCluster(2);snapshot("west");
+            chart.Topology=false;chart.FitRegion(hub);snapshot("vale-2d");
+            var vale=atlas.Stars.Values.Where(s=>s.Plotted && s.Region==hub.Region).ToArray();
+            double x0=vale.Min(s=>s.X),y0=vale.Min(s=>s.Y),dx=vale.Max(s=>s.X)-x0,dy=vale.Max(s=>s.Y)-y0;
+            Check(vale.All(s=>Math.Abs(chart.Project(s).X-54-(s.X-x0)/dx*(size.Width-108))<.001 &&
+                Math.Abs(chart.Project(s).Y-39.5-(s.Y-y0)/dy*(size.Height-89))<.001),"regional CCP points use independent axis scales without relaxation");
+            chart.FitProjection(hub);snapshot("islands-2d");
+            chart.FitCluster(1);snapshot("north-2d");
+            chart.FitCluster(2);snapshot("west-2d");
         }
         static void CollectText(DependencyObject node,System.Text.StringBuilder output)
         {
@@ -253,7 +263,7 @@ namespace LocalWatch
             Check(!pending.FirstRunSeen && !blocked.Main.IsEnabled && !blocked.Tactical.ServicesRunning && captures==0,"dismissal does not accept or permit background services or capture");
             blocked.Main.Close();
             var guide=board.CreateWelcomeDialog();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.0-beta.1" && Updater.CurrentVersion=="2.6.0-beta.1","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.0-beta.2" && Updater.CurrentVersion=="2.6.0-beta.2","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -1076,6 +1086,18 @@ namespace LocalWatch
                 Check(chart.Reach.Count==shortRange&&settings.RangeLy==6,"back to 6 ly");
                 var oldHome=chart.Home;var hub=atlas.Find("4-HWWF");
                 nav("Projection");Render(board.Main,"projection");
+                Check(board.Main.Get<Button>("Dotlan").Visibility==Visibility.Collapsed,"fixed distance rings have no coordinate switch");
+                Action<int> checkPanelToggle=panel=>{
+                    var selected=chart.Selected;var route=chart.Route.ToArray();var reach=chart.Reach.ToArray();
+                    var slots=chart.ActiveSlots.ToArray();
+                    Check(board.Main.Get<Button>("Dotlan").Visibility==Visibility.Visible && chart.Topology,"projection layout switch visible "+panel);
+                    nav("Dotlan");
+                    Check(chart.Projecting && chart.RegionCluster==panel && !chart.Topology && !settings.Dotlan && chart.Selected==selected &&
+                        route.SequenceEqual(chart.Route) && chart.Reach.SetEquals(reach) && chart.ActiveSlots.Count==slots.Length &&
+                        slots.Any(p=>chart.ActiveSlots[p.Key]!=p.Value),"official panel retains map, route and selection "+panel);
+                    nav("Dotlan");
+                    Check(chart.Topology && settings.Dotlan && slots.All(p=>chart.ActiveSlots[p.Key]==p.Value),"restore exact diagram "+panel);
+                };
                 Check(chart.Projecting&&chart.Rally==hub&&chart.Home==oldHome&&settings.Rally==nfm.Name && settings.RangeLy==6,"fixed projection independent of manual rally and current location");
                 var projected=atlas.Stars.Values.Where(chart.InProjection).ToArray();
                 var nalvula=atlas.Find("Nalvula");var wirashoda=atlas.Find("Wirashoda");
@@ -1105,6 +1127,7 @@ namespace LocalWatch
                 Check(!chart.Projecting && !chart.Regional && chart.Rally==nfm && chart.Reach.Count==shortRange,"restore saved 6 ly after universe");
                 nav("Projection");
                 nav("UmbrellaIslands");Render(board.Main,"umbrella-islands");
+                checkPanelToggle(0);
                 var islandProjected=atlas.Stars.Values.Where(chart.InProjection).ToArray();
                 Check(chart.Projecting && chart.UmbrellaIslands && settings.UmbrellaIslands && islandProjected.Length==152 &&
                     islandProjected.All(a=>a.Region!="波赫文" && a.Region!="J7HZ-F" && a.Security<0.45),"gate islands filter high-sec and Pochven clutter");
@@ -1123,12 +1146,14 @@ namespace LocalWatch
                 Check(board.Main.WindowStyle==WindowStyle.None && board.Main.Get<Button>("WinMin")!=null && board.Main.Get<Button>("WinMax")!=null && board.Main.Get<Button>("WinClose")!=null,"frameless window with top-right min/max/close controls");
                 Check(tactical.IsFastKbGroup(0) && !tactical.IsFastKbGroup(1) && !tactical.IsFastKbGroup(2),"zKB default: core fast, both outer tabs slow");
                 nav("MapNorth");Render(board.Main,"cluster-north");
+                checkPanelToggle(1);
                 var northProjected=atlas.Stars.Values.Where(chart.InProjection).ToArray();
                 Check(chart.InClusterView && chart.RegionCluster==1 && northProjected.Length==257 &&
                     northProjected.All(a=>new[]{"血脉","特纳","维纳尔"}.Contains(a.Region)),"MapNorth renders Branch+Tenal+Venal 257-system gate islands");
                 Check(northProjected.Select(chart.Project).Distinct().Count()==257,"unique northern gate-island positions");
                 Check(tactical.IsFastKbGroup(0) && tactical.IsFastKbGroup(1) && !tactical.IsFastKbGroup(2),"zKB North selected: core & North fast, West slow");
                 nav("MapWest");Render(board.Main,"cluster-west");
+                checkPanelToggle(2);
                 var westProjected=atlas.Stars.Values.Where(chart.InProjection).ToArray();
                 Check(chart.InClusterView && chart.RegionCluster==2 && westProjected.Length==180 &&
                     westProjected.All(a=>new[]{"斐德","德克廉","黑渊"}.Contains(a.Region)),"MapWest renders Fade+Deklein+Pure Blind 180-system gate islands");
@@ -1220,7 +1245,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.0-beta.1" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.0-beta.2" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");

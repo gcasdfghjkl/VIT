@@ -67,7 +67,7 @@ def stress(stars, edges):
     return pts.argsort(axis=0, kind='stable').argsort(axis=0, kind='stable') * (2 / (n - 1)) - 1
 
 
-def place(edges, desired, cells, scale, bands=None):
+def place(edges, desired, cells, scale, bands=None, fixed=None):
     """Snap to unique seats, then swap seats to shorten gates within each band."""
     n = len(desired)
     seats = cells * scale
@@ -75,6 +75,11 @@ def place(edges, desired, cells, scale, bands=None):
     cost = np.sum(delta**2, axis=2)
     if bands is not None:
         cost[bands[0][:, None] != bands[1]] = np.inf
+    for i, j in (fixed or {}).items():
+        if not np.isfinite(cost[i, j]):
+            raise ValueError('route anchor outside its distance band')
+        cost[:, j] = cost[i, :] = np.inf
+        cost[i, j] = 0
     slots = np.full(n, -1)
     free = np.ones(len(cells), dtype=bool)
     for i in np.argsort(-edges.sum(1), kind='stable'):
@@ -86,6 +91,14 @@ def place(edges, desired, cells, scale, bands=None):
     # Correct double-counting of the shared edge when exchanging two neighbours.
     separation = seats[:, None, :] - seats
     length = np.hypot(separation[:, :, 0], separation[:, :, 1])
+    if bands is None:
+        # Prefer a single grid step, then a diagonal. Leave empty cells for
+        # branches instead of filling a rectangle of unrelated neighbours.
+        step = np.array([np.diff(np.unique(axis)).min() for axis in seats.T])
+        jumps = np.abs(separation / step)
+        span = jumps.max(axis=2)
+        length = step.mean() * (.82 * np.hypot(jumps[:,:,0], jumps[:,:,1]) +
+                                .33 * (span > 1.01) + .14 * jumps.min(axis=2))
     rows = np.arange(n)
     for _ in range(8 * n):
         score = .35 * cost + edges @ length[slots]
@@ -104,6 +117,56 @@ def place(edges, desired, cells, scale, bands=None):
         if change[i, j] >= -1e-8:
             break
         slots[i], slots[j] = slots[j], slots[i]
+    return tidy(cells, slots, free, edges, cost, scale)
+
+
+def tidy(cells, slots, free, edges, cost, scale):
+    """Move junctions into gaps to avoid crossings and lines through a third dot."""
+    pts = cells * scale
+    u, v = np.nonzero(np.triu(edges))
+    if not len(u):
+        return cells[slots]
+    unit = sqrt(4 * scale[0] * scale[1] / len(cells))
+    pts = pts / unit
+
+    def cross(a, b):
+        return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+
+    def blocks(p, a, b):
+        d, r = b - a, p - a
+        return (cross(d, r)**2 < .075 * (d*d).sum(-1)) & (((p-b)*r).sum(-1) < 0)
+
+    for sweep in range(6):
+        moved = False
+        for i in np.argsort(-edges.sum(1), kind='stable'):
+            neighbours = np.flatnonzero(edges[i])
+            if not len(neighbours):
+                continue
+            here = slots[i]
+            choices = np.flatnonzero(free & np.isfinite(cost[i]) & (((pts-pts[here])**2).sum(1) <= 6.5))
+            if not len(choices):
+                continue
+            choices = np.r_[here, choices]
+            nodes = pts[slots]
+            a = pts[choices, None, None, :]
+            b = nodes[neighbours][None, :, None, :]
+            others = (u != i) & (v != i)
+            c, d = nodes[u[others]], nodes[v[others]]
+            crossing = ((cross(b-a, c-a)*cross(b-a, d-a) < -1e-8) &
+                        (cross(d-c, a-c)*cross(d-c, b-c) < -1e-8))
+            hit = blocks(np.delete(nodes, i, axis=0), a, b).sum((1, 2)) + blocks(a[:,0], c, d).sum(1)
+            delta = np.abs((a-b)[:,:,0])
+            distance = np.hypot(delta[:,:,0], delta[:,:,1])
+            score = (distance + .16 * (delta.min(2) > .01)).sum(1) + .28 * cost[i, choices] / unit
+            # A line touching an unrelated dot can look like an extra gate.
+            score += 2.2 * crossing.sum((1, 2)) + (5 if sweep < 4 else 16) * hit
+            best = int(score.argmin())
+            if score[best] < score[0] - 1e-7:
+                slots[i] = choices[best]
+                free[here], free[slots[i]] = True, False
+                moved = True
+        if not moved and sweep >= 4:
+            break
     return cells[slots]
 
 
@@ -111,11 +174,10 @@ def diagram(stars, aspect):
     n = len(stars)
     if n == 1:
         return np.zeros((1, 2))
-    # Stagger alternate rows. Reserve more horizontal than vertical room for names.
-    cols = max(2, round(sqrt(n * aspect * .72)))
-    rows = ceil(n / cols)
-    cells = np.array([((x + .36 * (y % 2)) * 2 / (cols - .64) - 1,
-                       y * 2 / (rows - 1) - 1 if rows > 1 else 0.)
+    # A sparse orthogonal lattice makes chains and junctions easy to follow.
+    cols = max(2, round(sqrt(n * aspect * 1.04)))
+    rows = max(2, ceil(1.62 * n / cols))
+    cells = np.array([(x * 2 / (cols - 1) - 1, y * 2 / (rows - 1) - 1)
                       for y in range(rows) for x in range(cols)])
     edges = graph(stars)
     return place(edges, stress(stars, edges), cells, [aspect, 1.])
@@ -124,21 +186,30 @@ def diagram(stars, aspect):
 def rings(stars, hub):
     ly = np.array([dist(s.xyz, hub.xyz) / LY for s in stars])
     bands = np.searchsorted([0., 6., 8.], ly)
-    # All three rings use a common lattice, so adjacent bands cannot collide.
-    for size in range(9, 40):
+    vec = np.array([(s.xyz[0] - hub.xyz[0], hub.xyz[2] - s.xyz[2]) for s in stars], float)
+    radius = np.interp(ly, [0., 6., 8., 9.], [0., .68, .90, .97])
+    desired = vec * (radius / np.maximum(1., np.hypot(vec[:, 0], vec[:, 1])))[:, None]
+    # The four actual 4-H exits form three corridors. Keep the WBR5-R
+    # junction between its three incoming gates and reserve a clear central fan.
+    fan = {'4-HWWF': (0., 0.), 'YMJG-4': (-.18, 0.), 'DAYP-G': (-.36, 0.),
+           '4GYV-Q': (.16, -.22), 'PM-DWE': (.18, 0.), '8TPX-N': (.16, .22),
+           'WBR5-R': (.36, 0.), 'TVN-FM': (.53, 0.), 'MC6O-F': (.27, .43)}
+    ids = {s.name: i for i, s in enumerate(stars)}
+    anchors = np.array(list(fan.values()))
+    # Spare seats let routes bypass one another without changing distance bands.
+    for size in range(12, 40):
         h = round(size * .81)
         cells = np.array([((x + .5 * (y % 2)) / size, y / h)
                           for x in range(-size, size + 1) for y in range(-h, h + 1)])
         r = np.hypot(cells[:, 0], cells[:, 1])
-        valid = r <= 1.02
-        cells = cells[valid]
-        zone = np.searchsorted([0., .68, .90], r[valid])
+        gap = (cells[:, None, :] - anchors) * [1.65, 1.]
+        keep = (r <= 1.02) & (r > .18) & ((gap**2).sum(2).min(1) >= .135**2)
+        cells = np.vstack((anchors, cells[keep]))
+        zone = np.searchsorted([0., .68, .90], np.hypot(*cells.T))
         if np.all(np.bincount(zone, minlength=4) >= np.bincount(bands, minlength=4)):
             break
-    vec = np.array([(s.xyz[0] - hub.xyz[0], hub.xyz[2] - s.xyz[2]) for s in stars], float)
-    radius = np.interp(ly, [0., 6., 8., 9.], [0., .68, .90, .97])
-    desired = vec * (radius / np.maximum(1., np.hypot(vec[:, 0], vec[:, 1])))[:, None]
-    return place(graph(stars), desired, cells, [1.65, 1.], (bands, zone))
+    fixed = {ids[name]: j for j, name in enumerate(fan)}
+    return place(graph(stars), desired, cells, [1.65, 1.], (bands, zone), fixed)
 
 
 def records(stars, pts, prefix=''):

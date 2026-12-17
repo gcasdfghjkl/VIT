@@ -3,7 +3,11 @@
 > Updated by DSH Coordinator / `fast-worker`. Shared-file locks (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) must be recorded here before editing.
 
 ## Active Locks
-- All locks released. Per user instruction, no Claude Opus subagent dispatch; UI integration stays with lead.
+- All locks released. No Claude Opus; UI integration stays with lead.
+
+## Task Queue (v2.6.0-beta.2)
+- Completed: intel-researcher reviewed coordinate and distance constraints, fast-worker synced release docs. Lead took over feature integration, moved Dotlan to the shared toolbar without changing XAML IDs, added panel-scaled CCP 2D, sparse gate diagrams and the 4-H route fan.
+- Both compilers: 740 checks + XAML render. Verified reproducible coordinates (70 regions, 5,485 systems, 788 tactical seats), nine WPF previews, 4-H exits and ZIP contents. Prerelease only, retaining stable Latest.
 
 ## Task Queue (v2.6.0-beta.1)
 - Completed: intel-researcher audited static map paths. feature-dev integrated regional topology, navigation and regression checks, then handed Chart.cs back. fast-worker refreshed docs. Lead generated all maps, integrated label placement, beta filtering, UI, previews, tests and packaging. No changes to XAML names or legacy preference keys.

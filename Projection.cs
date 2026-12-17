@@ -73,7 +73,7 @@ namespace LocalWatch
 
         internal void FitProjection(Star center)
         {
-            Projecting=true;RegionCluster=0;Topology=false;
+            Projecting=true;RegionCluster=0;
             if(center!=Rally){atlasSlots.Clear();islandSlots.Clear();}
             SetReach(center,8);
             var ids=new HashSet<int>(Reach){center.Id};
@@ -89,8 +89,8 @@ namespace LocalWatch
                 PlaceBand(fullCluster.Where(s=>(Reach.Contains(s.Id)&&!inner.Contains(s.Id)) || (s.IsTriglavian && center.LightYears(s)>6 && center.LightYears(s)<=8)),InnerRadius,OuterRadius);
                 PlaceBand(fullCluster.Where(s=>s!=center&&!Reach.Contains(s.Id)&&!(s.IsTriglavian && center.LightYears(s)<=8)),OuterRadius,1.02);
             }
-            if(islandSlots.Count==0)BuildIslandSlots(center,fullCluster);
             if(UmbrellaIslands){
+                BuildIslandSlots(center,fullCluster);
                 cluster=fullCluster.Where(s=>islandSlots.ContainsKey(s.Id)).ToArray();
                 Reach.Clear();inner.Clear();
                 foreach(var a in cluster){
@@ -105,21 +105,20 @@ namespace LocalWatch
 
         internal void FitCluster(int clusterIndex)
         {
-            Projecting=true;RegionCluster=clusterIndex;Topology=false;
+            Projecting=true;RegionCluster=clusterIndex;
             Rally=null;Reach.Clear();inner.Clear();
             string[] names=clusterIndex==1?new[]{"血脉","特纳","维纳尔"}:new[]{"斐德","德克廉","黑渊"};
             var members=nodes.Where(s=>names.Contains(s.Region)).ToArray();
             var target=clusterIndex==1?northSlots:westSlots;
-            if(target.Count==0){
-                if(clusterIndex==1){
-                    PlaceIsland(members,"血脉",NorthBranch,target);
-                    PlaceIsland(members,"特纳",NorthTenal,target);
-                    PlaceIsland(members,"维纳尔",NorthVenal,target);
-                }else{
-                    PlaceIsland(members,"德克廉",WestDeklein,target);
-                    PlaceIsland(members,"斐德",WestFade,target);
-                    PlaceIsland(members,"黑渊",WestPureBlind,target);
-                }
+            target.Clear();
+            if(clusterIndex==1){
+                PlaceIsland(members,"血脉",NorthBranch,target);
+                PlaceIsland(members,"特纳",NorthTenal,target);
+                PlaceIsland(members,"维纳尔",NorthVenal,target);
+            }else{
+                PlaceIsland(members,"德克廉",WestDeklein,target);
+                PlaceIsland(members,"斐德",WestFade,target);
+                PlaceIsland(members,"黑渊",WestPureBlind,target);
             }
             cluster=members.Where(s=>target.ContainsKey(s.Id)).ToArray();
             ResetProjection();
@@ -158,10 +157,15 @@ namespace LocalWatch
 
         void PlaceIsland(IEnumerable<Star> members,string key,Rect box,Dictionary<int,Point> target)
         {
-            var points=panels.Value[key];
             double horizontal=Math.Min(.065,box.Width*.18),header=.135,footer=.09;
+            if(RegionCluster>0)members=members.Where(s=>s.Region==key);
+            if(!Topology){
+                PlaceOfficial(members.ToArray(),new Rect(box.Left+horizontal,box.Top+header,
+                    box.Width-2*horizontal,box.Height-header-footer),target);
+                return;
+            }
+            var points=panels.Value[key];
             foreach(var star in members){
-                if(RegionCluster>0 && star.Region!=key)continue;
                 var p=points[star.Id];
                 target.Add(star.Id,new Point(box.Left+horizontal+(1+p.X)*.5*(box.Width-2*horizontal),
                     box.Top+header+(1+p.Y)*.5*(box.Height-header-footer)));

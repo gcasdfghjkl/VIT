@@ -211,29 +211,18 @@ namespace LocalWatch
                 foreach(var a in cluster)layout[a.Id]=new Point(a.TopologyX*w/2,a.TopologyY*h/2-5);
                 return;
             }
-            double left=cluster.Min(a=>a.X),top=cluster.Min(a=>a.Y);
-            double rangeX=cluster.Max(a=>a.X)-left,rangeY=cluster.Max(a=>a.Y)-top;
-            var pts=cluster.Select(a=>new Point(rangeX==0?0:((a.X-left)/rangeX-.5)*w,rangeY==0?0:((a.Y-top)/rangeY-.5)*h-5)).ToArray();
-            // Only the CCP 2D view needs point separation.
-            double dx=Math.Min(81,Math.Sqrt(w*h/pts.Length)*.96),dy=Math.Max(46,dx*.64);
-            for(int pass=0;pass<55;pass++){
-                bool movedAny=false;
-                for(int i=0;i<pts.Length;i++){
-                    for(int j=0;j<i;j++){
-                        var v=pts[i]-pts[j];
-                        double ax=Math.Abs(v.X)/dx,ay=Math.Abs(v.Y)/dy;
-                        if(ax>=1 || ay>=1)continue;
-                        if(ax>ay)v=new Vector((v.X<0?-1:1)*(1-ax)*dx*.505,0);
-                        else v=new Vector(0,(v.Y<0?-1:1)*(1-ay)*dy*.505);
-                        pts[i]+=v;pts[j]-=v;movedAny=true;
-                    }
-                    pts[i].X=Math.Min(w/2,Math.Max(-w/2,pts[i].X));
-                    pts[i].Y=Math.Min(h/2-5,Math.Max(-h/2-5,pts[i].Y));
-                }
-                if(!movedAny)break;
-            }
             layout.Clear();
-            for(int i=0;i<pts.Length;i++)layout[cluster[i].Id]=pts[i];
+            PlaceOfficial(cluster,new Rect(-w/2,-h/2-5,w,h),layout);
+        }
+        // A single affine transform per panel: move labels, never the CCP points.
+        static void PlaceOfficial(Star[] stars,Rect box,Dictionary<int,Point> target)
+        {
+            if(stars.Length==0)return;
+            double left=stars.Min(s=>s.X),top=stars.Min(s=>s.Y);
+            double dx=stars.Max(s=>s.X)-left,dy=stars.Max(s=>s.Y)-top;
+            foreach(var s in stars)target.Add(s.Id,new Point(
+                box.Left+box.Width*(dx==0?.5:(s.X-left)/dx),
+                box.Top+box.Height*(dy==0?.5:(s.Y-top)/dy)));
         }
         Point P(Star s){
             Point pos;

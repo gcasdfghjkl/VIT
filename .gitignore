@@ -17,6 +17,7 @@
 /.vs/
 /bin/
 /obj/
+__pycache__/
 .env
 .env.*
 Thumbs.db

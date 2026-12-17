@@ -151,7 +151,7 @@ namespace LocalWatch
                 else StartFeed();
             };
             Get<Button>("Fit").Click+=delegate{RegionMode(config.Dotlan);};
-            Get<Button>("Dotlan").Click+=delegate{RegionMode(!Chart.Regional || !Chart.Topology);};
+            Get<Button>("Dotlan").Click+=delegate{ToggleLayout();};
             Get<Button>("KbTabCore").Click+=delegate{SelectKbTab(0);};
             Get<Button>("KbTabNorth").Click+=delegate{SelectKbTab(1);};
             Get<Button>("KbTabWest").Click+=delegate{SelectKbTab(2);};
