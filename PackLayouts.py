@@ -175,7 +175,7 @@ def tidy(cells, slots, free, edges, cost, scale):
     return cells[slots]
 
 
-def diagram(stars, aspect, geographic=True):
+def diagram(stars, aspect, geographic=True, wrap=False):
     n = len(stars)
     if n == 1:
         return np.zeros((1, 2))
@@ -184,6 +184,10 @@ def diagram(stars, aspect, geographic=True):
     rows = max(2, ceil(1.62 * n / cols))
     cells = np.array([(x * 2 / (cols - 1) - 1, y * 2 / (rows - 1) - 1)
                       for y in range(rows) for x in range(cols)])
+    if wrap:
+        # Tribute follows the north and west edges of Vale. Keep the notch empty.
+        cells = np.array([(x / 8 - 1, y / 5 - 1) for y in range(11)
+                          for x in range(17) if x < 4 or y < 3])
     edges = graph(stars)
     target = stress(stars, edges)
     if geographic:
@@ -250,20 +254,12 @@ def main():
     ids = {s.id for s in core} | {g for s in core for g in s.gates}
     full = [s for s in stars if s.id in ids]
     tactical = records(full, rings(full, hub), 'ring\t')
-    islands = defaultdict(list)
-    for s in full:
-        if s != hub and (s.trig or s.region == 'J7HZ-F' or s.security >= 450):
-            continue
-        islands[{'静寂谷': 'vale', '特布特': 'tribute', '维纳尔': 'tribute',
-                 '对舞之域': 'geminate'}.get(s.region, 'fringe')].append(s)
     # Panel aspect ratios correspond to the cards in Projection.cs.
-    for key, aspect in [('vale', 1.08), ('tribute', 1.05), ('geminate', .58), ('fringe', .58)]:
-        group = islands[key]
-        tactical.extend(records(group, diagram(group, aspect, False), key + '\t'))
-    for region, aspect in [('血脉', 1.86), ('维纳尔', 4.65), ('特纳', 1.45),
-                           ('德克廉', 3.0), ('斐德', .38), ('黑渊', 2.65)]:
+    for region, aspect in [('静寂谷', 1.05), ('特布特', 1.6), ('对舞之域', .59),
+                           ('血脉', .69), ('维纳尔', 1.86), ('特纳', 2.38),
+                           ('德克廉', 3.0), ('斐德', .32), ('黑渊', 2.65)]:
         group = regions[region]
-        tactical.extend(records(group, diagram(group, aspect), region + '\t'))
+        tactical.extend(records(group, diagram(group, aspect, wrap=region=='特布特'), region + '\t'))
     for name, rows in [('Regions.tsv', regional), ('TacticalMaps.tsv', tactical)]:
         (ROOT / name).write_text(''.join(rows), encoding='utf-8', newline='\n')
     print(f'{len(regions)} regions / {len(regional)} systems; {len(tactical)} tactical positions')

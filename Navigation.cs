@@ -76,8 +76,6 @@ namespace LocalWatch
         {
             Chart.Pointed=star=>{pointer=star;ShowRoute(star);};
             Chart.Manual=()=>follow=false;
-            Chart.UmbrellaIslands=config.UmbrellaIslands;
-            Get<Button>("UmbrellaIslands").Click+=delegate{ToggleUmbrellaIslands();};
             Get<CheckBox>("UseBridges").IsChecked=config.UseBridges;
             Get<CheckBox>("UseBridges").Click+=delegate{
                 config.UseBridges=Get<CheckBox>("UseBridges").IsChecked==true;
@@ -94,18 +92,10 @@ namespace LocalWatch
             Get<CheckBox>("ShowBubbles").Click+=delegate{
                 Chart.ShowBubbles=Get<CheckBox>("ShowBubbles").IsChecked==true;Chart.InvalidateVisual();
             };
-            Get<Button>("Projection").Click+=delegate{
-                if(Chart.Projecting && Chart.RegionCluster==0){RegionMode(config.Dotlan);return;}
-                OpenUmbrella();
-            };
-            Get<Button>("MapNorth").Click+=delegate{
-                if(Chart.Projecting && Chart.RegionCluster==1){RegionMode(config.Dotlan);return;}
-                OpenCluster(1);
-            };
-            Get<Button>("MapWest").Click+=delegate{
-                if(Chart.Projecting && Chart.RegionCluster==2){RegionMode(config.Dotlan);return;}
-                OpenCluster(2);
-            };
+            Get<Button>("Projection").Click+=delegate{OpenUmbrella();};
+            Get<Button>("UmbrellaIslands").Click+=delegate{OpenCluster(3);};
+            Get<Button>("MapNorth").Click+=delegate{OpenCluster(1);};
+            Get<Button>("MapWest").Click+=delegate{OpenCluster(2);};
             Get<Button>("SetRally").Click+=delegate{
                 var s=Chart.Selected??Chart.Home;
                 if(s==null||!s.Plotted){Write("Hover","请先在星图选中集结星系");return;}
@@ -129,49 +119,28 @@ namespace LocalWatch
         {
             var center=Map.Find("4-HWWF");
             if(center==null||!center.Plotted)return;
-            Chart.UmbrellaIslands=config.UmbrellaIslands;
-            Chart.Topology=config.Dotlan;
+            var target=Chart.Projecting && !Chart.InClusterView && Chart.Selected!=null && Chart.InProjection(Chart.Selected)?Chart.Selected:center;
             Chart.FitProjection(center);
-            MapMode("Projection");Select(center,false);SelectKbTab(0);
+            MapMode("Projection");Select(target,false);SelectKbTab(0);
         }
+        // The Vale cluster is map 3 but shares the core feed (0) with the rings.
+        int ClusterKbGroup {get{return Chart.RegionCluster==3?0:Chart.RegionCluster;}}
+        bool HasLayoutChoice {get{return Chart.Projecting?Chart.RegionCluster==1 || Chart.RegionCluster==2:Chart.Regional;}}
         internal void OpenCluster(int clusterIndex)
         {
+            if(clusterIndex<1 || clusterIndex>3)throw new ArgumentOutOfRangeException("clusterIndex");
             Chart.Topology=config.Dotlan;
             Chart.FitCluster(clusterIndex);
-            string mode=clusterIndex==1?"MapNorth":"MapWest";
-            MapMode(mode);
-            SelectKbTab(clusterIndex);
+            MapMode(clusterIndex==3?"UmbrellaIslands":clusterIndex==1?"MapNorth":"MapWest");
+            SelectKbTab(ClusterKbGroup);
             var target=Chart.Selected!=null && Chart.InProjection(Chart.Selected)?Chart.Selected:
                 Map.Stars.Values.FirstOrDefault(Chart.InProjection);
             if(target!=null)Select(target,false);
-            Write("Hover",clusterIndex==1?"血脉 特纳 维纳尔联合星图（星门分岛）":"斐德 德克廉 黑渊联合星图（星门分岛）");
-        }
-        void ToggleUmbrellaIslands()
-        {
-            config.UmbrellaIslands=Chart.UmbrellaIslands=!Chart.UmbrellaIslands;
-            var center=Map.Find("4-HWWF");
-            if(Chart.Projecting && Chart.RegionCluster==0 && center!=null){
-                Chart.FitProjection(center);
-                var target=Chart.Selected!=null && Chart.InProjection(Chart.Selected)?Chart.Selected:center;
-                MapMode("Projection");
-                Select(target,false);
-                Write("Hover",Chart.UmbrellaIslands?"分区图 已排除高安与波赫文星系":"以 4-HWWF 为中心距离分层 悬停查看三维距离");
-            }else UpdateUmbrellaButton();
-            board.Save();
-        }
-        void UpdateUmbrellaButton()
-        {
-            var btn=Get<Button>("UmbrellaIslands");
-            bool on=Chart.UmbrellaIslands;
-            Get<TextBlock>("UmbrellaLabel").Text=on?"环形分层":"星门分岛";
-            btn.Background=UI.Ink(on?Themes.Current.Active:Themes.Current.Raised);
-            btn.BorderBrush=UI.Ink(on?Themes.Current.Accent:Themes.Current.Line);
-            btn.Foreground=UI.Ink(on?Themes.Current.AccentSoft:Themes.Current.Text);
         }
         void ToggleLayout()
         {
+            if(!HasLayoutChoice)return;
             if(!Chart.Projecting){RegionMode(!Chart.Topology);return;}
-            if(!Chart.InClusterView)return;
             config.Dotlan=Chart.Topology=!Chart.Topology;
             Chart.FitCluster(Chart.RegionCluster);
             MapMode(currentMode);board.Save();
@@ -179,9 +148,8 @@ namespace LocalWatch
         void UpdateTopologyButton()
         {
             var btn=Get<Button>("Dotlan");
-            bool available=Chart.Projecting?Chart.InClusterView:Chart.Regional;
             bool on=Chart.Topology;
-            btn.Visibility=available?Visibility.Visible:Visibility.Collapsed;
+            btn.Visibility=HasLayoutChoice?Visibility.Visible:Visibility.Collapsed;
             Get<TextBlock>("DotlanLabel").Text=on?"2D 布局":"星门拓扑";
             btn.Background=UI.Ink(on?Themes.Current.Active:Themes.Current.Raised);
             btn.BorderBrush=UI.Ink(on?Themes.Current.Accent:Themes.Current.Line);
@@ -229,27 +197,26 @@ namespace LocalWatch
         void MapMode(string key)
         {
             bool umbrella=key=="Projection";
-            bool clusterView=key=="MapNorth" || key=="MapWest";
-            bool special=umbrella || clusterView;
+            bool special=Chart.Projecting;
             var tools=Get<StackPanel>("ProjectionTools");
             bool leaving=!special && tools.Visibility==Visibility.Visible;
             tools.Visibility=special?Visibility.Visible:Visibility.Collapsed;
             Get<StackPanel>("RangeTools").Visibility=special?Visibility.Collapsed:Visibility.Visible;
+            Get<Button>("Nearby").Visibility=key=="All"?Visibility.Visible:Visibility.Collapsed;
             if(special){
-                Write("ProjectionBadge",umbrella?"4-HWWF":key=="MapNorth"?"血脉 特纳 维纳尔":"斐德 德克廉 黑渊");
+                Write("ProjectionBadge",umbrella?"4-HWWF":KbGroupTitles[ClusterKbGroup]);
+                tools.ToolTip=Get<Button>(key).ToolTip;
                 var umbVis=umbrella?Visibility.Visible:Visibility.Collapsed;
                 Get<TextBlock>("InnerCount").Visibility=umbVis;
                 Get<TextBlock>("OuterCount").Visibility=umbVis;
                 Get<TextBlock>("EdgeCount").Visibility=umbVis;
-                Get<Button>("UmbrellaIslands").Visibility=umbVis;
                 if(umbrella){
                     Write("InnerCount","●  ≤ 6 ly   "+Chart.InnerCount);
                     Write("OuterCount","●  6–8 ly   "+(Chart.Reach.Count-Chart.InnerCount));
                     Write("EdgeCount","外围一跳   "+Chart.EdgeCount+(Chart.TriglavianCount>0?"   ▲ 三神裔 "+Chart.TriglavianCount:""));
-                    UpdateUmbrellaButton();
                 }
                 var legend=Get<TextBlock>("RangeLegend");
-                legend.Text=clusterView?(Chart.Topology?"星门拓扑":"官方 2D"):Chart.UmbrellaIslands?"星门分岛":"分层示意";
+                legend.Text=umbrella?"分层示意":Chart.RegionCluster==3?"低安入口":Chart.Topology?"星门拓扑":"官方 2D";
                 legend.Foreground=UI.Ink(Themes.Current.Sub);legend.ToolTip=tools.ToolTip;
             }
             UpdateTopologyButton();
@@ -257,26 +224,24 @@ namespace LocalWatch
                 SetRange(config.RangeEnabled,false);
                 Write("SystemCount",Map.Stars.Values.Count(n=>n.Region==region && n.Plotted)+" 个星系");
             }
-            string activeKey=key;
-            currentMode=activeKey;
-            foreach(var k in new[]{"All","Nearby","Fit","Projection","MapNorth","MapWest"}){
-                var b=Get<Button>(k);
-                b.Background=UI.Ink(k==activeKey?Themes.Current.Active:"Transparent");
-                b.Foreground=UI.Ink(k==activeKey?Themes.Current.Text:Themes.Current.Dim);
-            }
+            currentMode=key;
+            UpdateMapTabs();
             if(Chart!=null){pointer=null;ShowRoute(null);}
         }
         string currentMode="All";
-        internal void RefreshTheme()
+        void UpdateMapTabs()
         {
-            UpdateKbTabs();
-            UpdateUmbrellaButton();
-            UpdateTopologyButton();
-            foreach(var k in new[]{"All","Nearby","Fit","Projection","MapNorth","MapWest"}){
+            foreach(var k in new[]{"Fit","Projection","UmbrellaIslands","MapNorth","MapWest","All"}){
                 var b=Get<Button>(k);
                 b.Background=UI.Ink(k==currentMode?Themes.Current.Active:"Transparent");
                 b.Foreground=UI.Ink(k==currentMode?Themes.Current.Text:Themes.Current.Dim);
             }
+        }
+        internal void RefreshTheme()
+        {
+            UpdateKbTabs();
+            UpdateMapTabs();
+            UpdateTopologyButton();
             bool hist=Get<ScrollViewer>("History").Visibility==Visibility.Visible;
             foreach(string key in new[]{"Intelligence","Records"}){
                 bool active=hist==(key=="Records");

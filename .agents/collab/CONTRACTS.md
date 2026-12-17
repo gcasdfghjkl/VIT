@@ -1,5 +1,7 @@
 # VIT UI ↔ Code-Behind Interface Contracts
 
+2.6.1-beta.1: preserve IDs. Move UmbrellaIslands (UmbrellaLabel) to third tab for the full Vale group (RegionCluster 3), Nearby becomes a contextual universe action. Projection is ring-only. No new keys.
+
 > **CRITICAL**: VIT compiles via `csc.exe` with XAML files embedded as `/resource:*.xaml` and loaded at runtime via `XamlReader` + `FindName("...")`. Renaming or removing any `Name` or `x:Key` below without a synchronized C# update in `App.cs` / `Tactical.cs` / `Splash.cs` / `SoundHistory.cs` / `Tests.cs` will cause runtime `NullReferenceException` failures.
 
 ## 1. Resource Keys (`Main.xaml`)

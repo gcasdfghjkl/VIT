@@ -121,7 +121,11 @@ namespace LocalWatch
                 if(Chart.Home!=null){Select(Chart.Home,true,true);}
                 else Write("Hover","暂无位置，请设置日志目录或开启星系监控");
             };
-            Get<Button>("Nearby").Click+=delegate{if(Chart.Selected!=null){follow=false;Chart.FocusStar(Chart.Selected);MapMode("Nearby");}};
+            Get<Button>("Nearby").Click+=delegate{
+                if(currentMode!="All")return;
+                if(Chart.Selected==null || !Chart.Selected.Plotted){Write("Hover","请先选中有坐标的星系");return;}
+                follow=false;Chart.FocusStar(Chart.Selected);MapMode("All");
+            };
             Get<Button>("Find").Click+=delegate{Search();};
             Get<TextBox>("SystemSearch").KeyDown+=(s,e)=>{if(e.Key==Key.Enter)Search();};
             Get<Button>("Origin").Click+=delegate{
@@ -551,13 +555,13 @@ namespace LocalWatch
             bool stays=!auto && !forceRegion && Chart.InProjection(s);
             if(stays && focus)Chart.ResetProjection();
             if(!stays && (focus || (changed && Chart.Regional) || Chart.Projecting))FitMap(s);
-            Write("SystemCount",Chart.InClusterView?KbGroupTitles[Chart.RegionCluster]+" "+Chart.ActiveSlots.Count+" 星系":
+            Write("SystemCount",Chart.InClusterView?KbGroupTitles[ClusterKbGroup]+" "+Chart.ActiveSlots.Count+" 星系":
                 Chart.Projecting?"跨星域 "+Chart.ActiveSlots.Count+" 星系":Map.Stars.Values.Count(n=>n.Region==region && n.Plotted)+" 个星系");
             ShowRoute(null);
             Describe(s);
             if(!s.Plotted)Write("Hover","此星系没有公开二维坐标");
-            else Write("Hover",Chart.InClusterView?KbGroupTitles[Chart.RegionCluster]+" 联合星图（星门分岛）":
-                Chart.Projecting?(Chart.UmbrellaIslands?"4-HWWF 星门分岛 悬停查看三维距离":"以 4-HWWF 为中心分层 悬停查看三维距离"):
+            else Write("Hover",Chart.InClusterView?KbGroupTitles[ClusterKbGroup]+(Chart.RegionCluster==3?" 全图 · 左下为低安区，图中标出低安入口":" 联合星图"):
+                Chart.Projecting?"以 4-HWWF 为中心分层 悬停查看三维距离":
                 config.Dotlan && Chart.Regional && !Chart.Topology?"此星域缺少拓扑数据，已使用 2D":"滚轮缩放    拖动平移    点击星系查看");
             Chart.InvalidateVisual();if(changed)PaintFeed(true);
         }

@@ -64,7 +64,7 @@ namespace LocalWatch
         public string EffectiveChannels(){return ChannelKeys??(String.IsNullOrWhiteSpace(IntelChannel)?"wc.Vale":IntelChannel);}
         public bool RedOnly;
         public bool AutoMonitor=true,LocalTime=true;
-        public bool UseBridges,Dotlan,RangeEnabled,UmbrellaIslands;
+        public bool UseBridges,Dotlan,RangeEnabled;
         public int RangeLy=6;
         public string Bridges="",Rally="",EsiBridges="";
         public Place BridgePilot=new Place();

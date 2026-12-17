@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No XAML ID changes or Claude Opus.
 
+## Task Queue (v2.6.1-beta.1)
+- Done: research261 checked five gates; nav261 integrated six tabs and merged nearby; docs261 synchronized docs. Lead rebuilt layouts, entry markers, tests and previews. 765 checks + XAML render passed; ZIP verified.
+
 ## Task Queue (v2.6.0-beta.4)
 - Completed: researcher checked layout and filters, feature-dev shortened feed badges, fast-worker synced docs. Lead merged umbrella layouts, weighted cards, added name placement, zoom and highlights. 758 checks + XAML render; both west views 180/180 at 1440×870.
 

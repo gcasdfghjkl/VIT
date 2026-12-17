@@ -219,8 +219,10 @@ namespace LocalWatch
                 var radius=((System.Windows.Vector)entry.Value).Length;
                 return (ly<=6)==(radius<=.68) && (ly<=8)==(radius<=.90);
             }),"all ring positions agree with CCP distance, including Triglavian systems");
-            chart.UmbrellaIslands=true;chart.FitProjection(hub);snapshot("islands");var islandLayout=chart.ActiveSlots.ToArray();
+            chart.FitCluster(3);snapshot("islands");var islandLayout=chart.ActiveSlots.ToArray();
+            Check(names.Count==267,"full core and low-sec labels");
             chart.FitCluster(1);snapshot("north");
+            Check(names.Count==257 && chart.Zoom==1,"entire north at default zoom");
             chart.FitCluster(2);snapshot("west");
             Check(names.Count==180,"all western topology names");
             chart.FocusLabels=true;chart.InvalidateVisual();snapshot("west-focus");
@@ -230,9 +232,9 @@ namespace LocalWatch
             double x0=vale.Min(s=>s.X),y0=vale.Min(s=>s.Y),dx=vale.Max(s=>s.X)-x0,dy=vale.Max(s=>s.Y)-y0;
             Check(vale.All(s=>Math.Abs(chart.Project(s).X-54-(s.X-x0)/dx*(size.Width-108))<.001 &&
                 Math.Abs(chart.Project(s).Y-39.5-(s.Y-y0)/dy*(size.Height-89))<.001),"regional CCP points use independent axis scales without relaxation");
-            chart.FitProjection(hub);Check(islandLayout.All(pair=>chart.ActiveSlots[pair.Key]==pair.Value),"4-H ignores regional layout preference");
+            chart.FitCluster(3);Check(islandLayout.All(pair=>chart.ActiveSlots[pair.Key]==pair.Value),"core ignores regional layout preference");
             var group2d=atlas.Stars.Values.Where(chart.InProjection).ToArray();
-            Check(group2d.Where(a=>a.Region=="特布特").Max(a=>chart.Project(a).X)<group2d.Where(a=>a.Region=="静寂谷").Min(a=>chart.Project(a).X),"Tribute left of Vale");
+            Check(group2d.Where(a=>a.Region=="特布特").All(a=>chart.ActiveSlots[a.Id].X<-.62 || chart.ActiveSlots[a.Id].Y<-.46),"Tribute wraps Vale without entering notch");
             Check(group2d.Where(a=>a.IsLowSec).All(a=>chart.Project(a).X<size.Width/2 && chart.Project(a).Y>size.Height/2),"low sec in southwest");
             chart.FitCluster(1);snapshot("north-2d");
             chart.FitCluster(2);snapshot("west-2d");
@@ -281,7 +283,7 @@ namespace LocalWatch
             Check(!pending.FirstRunSeen && !blocked.Main.IsEnabled && !blocked.Tactical.ServicesRunning && captures==0,"dismissal does not accept or permit background services or capture");
             blocked.Main.Close();
             var guide=board.CreateWelcomeDialog();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.0-beta.4" && Updater.CurrentVersion=="2.6.0-beta.4","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.1-beta.1" && Updater.CurrentVersion=="2.6.1-beta.1","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -1150,19 +1152,21 @@ namespace LocalWatch
                 nav("UmbrellaIslands");Render(board.Main,"umbrella-islands");
                 Check(board.Main.Get<Button>("Dotlan").Visibility==Visibility.Collapsed,"single umbrella island layout");
                 var islandProjected=atlas.Stars.Values.Where(chart.InProjection).ToArray();
-                Check(chart.Projecting && chart.UmbrellaIslands && settings.UmbrellaIslands && islandProjected.Length==152 &&
-                    islandProjected.All(a=>a.Region!="波赫文" && a.Region!="J7HZ-F" && a.Security<0.45),"gate islands filter high-sec and Pochven clutter");
+                Check(chart.InClusterView && chart.RegionCluster==3 && islandProjected.Length==267 && islandProjected.Count(a=>a.IsLowSec)==11 &&
+                    atlas.Stars.Values.Where(a=>new[]{"静寂谷","特布特","对舞之域"}.Contains(a.Region)).All(chart.InProjection),"three complete regions plus nearby lowsec");
+                Check(islandProjected.Count(chart.IsEntrance)==10 && islandProjected.Where(chart.IsEntrance).All(a=>a.Gates.Any(id=>chart.IsEntrance(atlas.Stars[id]) && atlas.Stars[id].IsLowSec!=a.IsLowSec)),"five lowsec entrances at both ends");
                 var positions=islandProjected.Select(chart.Project).ToArray();
-                Check(positions.Distinct().Count()==152 && positions.All(p=>p.X>0 && p.X<chart.ActualWidth && p.Y>0 && p.Y<chart.ActualHeight),"island nodes are distinct and on canvas");
+                Check(positions.Distinct().Count()==267 && positions.All(p=>p.X>0 && p.X<chart.ActualWidth && p.Y>0 && p.Y<chart.ActualHeight),"island nodes are distinct and on canvas");
                 Check(board.Main.Get<Button>("ScreenLogButton").ActualWidth==34 && board.Main.Get<TextBlock>("ScreenStatus").Visibility==Visibility.Collapsed,"rail and opt-in log status");
                 nav("LookupTab");Render(board.Main,"islands-drawer");
                 var searchBox=board.Main.Get<TextBox>("SystemSearch");var modeButton=board.Main.Get<Button>("Projection");
                 var bounds=searchBox.TransformToAncestor((FrameworkElement)board.Main.Content).TransformBounds(new Rect(searchBox.RenderSize));
                 Check(bounds.Width>=86 && bounds.Bottom<=modeButton.TranslatePoint(new System.Windows.Point(),(FrameworkElement)board.Main.Content).Y,"drawer stacks the map tools without shrinking search");
                 nav("LookupTab");
-                Check(Settings.Parse(codec.Serialize(settings)).UmbrellaIslands,"persist umbrella Scheme B choice");
                 nav("UmbrellaIslands");
-                Check(chart.Projecting && !chart.UmbrellaIslands && !settings.UmbrellaIslands && atlas.Stars.Values.Count(chart.InProjection)==199,"toggle back to concentric umbrella rings");
+                Check(chart.RegionCluster==3 && chart.Zoom==1,"refit full three-region diagram");
+                nav("Projection");
+                Check(chart.Projecting && chart.RegionCluster==0 && atlas.Stars.Values.Count(chart.InProjection)==199,"toggle back to concentric umbrella rings");
                 // 2.4.3: North (Branch+Tenal+Venal) and West (Fade+Deklein+Pure Blind) cluster star-chart tabs + zKB fast/slow rules.
                 Check(board.Main.WindowStyle==WindowStyle.None && board.Main.Get<Button>("WinMin")!=null && board.Main.Get<Button>("WinMax")!=null && board.Main.Get<Button>("WinClose")!=null,"frameless window with top-right min/max/close controls");
                 Check(tactical.IsFastKbGroup(0) && !tactical.IsFastKbGroup(1) && !tactical.IsFastKbGroup(2),"zKB default: core fast, both outer tabs slow");
@@ -1183,7 +1187,14 @@ namespace LocalWatch
                 nav("Projection");
                 Check(!tactical.IsFastKbGroup(1) && !tactical.IsFastKbGroup(2) && board.Main.Get<TextBlock>("FeedRegion").Text.StartsWith("静寂谷"),"return to umbrella restores Vale feed");
                 nav("Projection");
+                Check(chart.Projecting && chart.RegionCluster==0,"reselect ring to refit");
+                nav("Fit");
                 Check(!chart.Projecting&&chart.Topology&&chart.Rally==nfm && chart.Reach.Count==shortRange,"toggle back to previous regional layout");
+                var nearbyButton=board.Main.Get<Button>("Nearby");
+                Check(nearbyButton.Visibility==Visibility.Collapsed,"no nearby action in regional view");
+                nav("All");double universeZoom=chart.Zoom;nav("Nearby");
+                Check(nearbyButton.Visibility==Visibility.Visible && chart.Zoom>universeZoom && !chart.Regional && !chart.Projecting,"nearby zoom stays in universe");
+                nav("All");Check(chart.Zoom==universeZoom,"universe resets nearby zoom");nav("Fit");
                 // 2.4.3: Set-location defaults to last focused star and ESI login tracking is temporarily disabled.
                 Check(EsiLocation.EsiTrackingDisabled,"ESI login tracking temporarily disabled");
                 tactical.Select(tama,false);
@@ -1266,7 +1277,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.0-beta.4" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.1-beta.1" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");
@@ -1374,8 +1385,8 @@ namespace LocalWatch
                 Check(Updater.CompareVersions("2.4.5","2.4.4")>0 && Updater.CompareVersions("2.4.4","2.4.4-beta.1")>0 && Updater.CompareVersions("2.4.4","2.4.3-beta.2")>0 && Updater.CompareVersions("2.4.4","2.4.4")==0,"GitHub semantic version comparison");
                 var parsedRel=Updater.ParseLatest("[{\"tag_name\":\"v2.5.0\",\"html_url\":\"https://github.com/gcasdfghjkl/VIT/releases/tag/v2.5.0\",\"draft\":false,\"prerelease\":false}]","2.4.4");
                 Check(parsedRel!=null && parsedRel.IsNewer && parsedRel.Tag=="v2.5.0","GitHub release JSON parser detects newer release");
-                string previews="[{\"tag_name\":\"v2.6.0-beta.4\",\"prerelease\":true},{\"tag_name\":\"v2.5.9-beta.1\"},{\"tag_name\":\"v2.5.4\"}]";
-                Check(Updater.ParseLatest(previews,"2.5.3").Tag=="v2.5.4" && Updater.ParseLatest(previews,"2.6.0-beta.1").Tag=="v2.6.0-beta.4","stable and beta update channels");
+                string previews="[{\"tag_name\":\"v2.6.1-beta.1\",\"prerelease\":true},{\"tag_name\":\"v2.5.9-beta.1\"},{\"tag_name\":\"v2.5.4\"}]";
+                Check(Updater.ParseLatest(previews,"2.5.3").Tag=="v2.5.4" && Updater.ParseLatest(previews,"2.6.0-beta.1").Tag=="v2.6.1-beta.1","stable and beta update channels");
                 board.ApplyUpdateInfo(parsedRel);
                 Check(board.Main.Get<Button>("UpdateBadge").Visibility==Visibility.Visible && ((string)board.Main.Get<Button>("UpdateBadge").Content).Contains("v2.5.0"),"top titlebar update badge shown when newer release found");
                 var aboutUp=board.CreateAboutDialog();

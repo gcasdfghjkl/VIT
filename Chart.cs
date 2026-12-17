@@ -183,6 +183,7 @@ namespace LocalWatch
             }
             string summary=found==null?"":HoverIntel(found);
             string text=summary!=""?summary:found==null?"滚轮缩放    拖动平移    点击星系查看":found.DualName+" / "+(found.FactionId==0?found.Region+" 00":found.Faction)+" / "+found.Sec;
+            if(found!=null && IsEntrance(found))text+=" / 低安入口 ↔ "+entrances[found.Id].DualName;
             Hover(nearby && cluster==null && found!=null?text+" / 星座 "+found.Constellation:text);
         }
         Star[] cluster;
@@ -285,7 +286,8 @@ namespace LocalWatch
                 if(!danger && Intel.Missing.Contains(a.Id))DrawMissing(d,p);
                 if(danger && (home || hot))Warning(d,a,p);
                 if(home||active)d.DrawEllipse(null,PenOf(home?"#63F7C8":"#FFFFFF",2.2),p,home?12:14,home?12:14);
-                bool within=Reach.Contains(a.Id),origin=a==Rally,ringMode=Projecting && RegionCluster==0 && !UmbrellaIslands;
+                bool within=Reach.Contains(a.Id),origin=a==Rally,ringMode=Projecting && RegionCluster==0;
+                if(IsEntrance(a))d.DrawEllipse(null,PenOf(light?"#B45309":"#FBBF24",1.8),p,8.5,8.5);
                 if(a.IsTriglavian && (Projecting || !home)){
                     DrawTriglavian(d,p,hovered==a?7.2:ringMode?5.8:5.0,hovered==a,light);
                 }else if(ringMode && a.IsHighSec && !home && !hot && !origin){
@@ -320,7 +322,7 @@ namespace LocalWatch
             foreach(var a in cluster){
                 var p=P(a);int local;
                 if(!Inside(p,32))continue;
-                double r=a==Selected || a==Home || a==Rally?14:Risk.Contains(a.Id)||Hits.ContainsKey(a.Id)?11:6;
+                double r=a==Selected || a==Home || a==Rally?14:Risk.Contains(a.Id)||Hits.ContainsKey(a.Id)||IsEntrance(a)?11:6;
                 taken.Add(new Rect(p.X-r,p.Y-r,r*2,r*2));
                 if(Local.TryGetValue(a.Id,out local))taken.Add(LocalBadge(p,ChartText(local.ToString(),12,"#FFFAFA").Width));
             }
