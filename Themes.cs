@@ -48,9 +48,9 @@ namespace LocalWatch
         public const string DefaultMapFont="Segoe UI Semibold";
 
         public static readonly FontOption[] Fonts={
-            new FontOption("default","默认雅黑","清晰高对比默认字体",null,DefaultUiFont,DefaultUiFont),
+            new FontOption("default","默认雅黑","雅黑界面 + 星图常规英数（Segoe UI Semibold）",null,DefaultUiFont,DefaultUiFont),
             new FontOption("cute","手绘可爱体","圆润英文 + 幼圆/楷体（Windows 原生微调，清晰不发虚）",null,"Comic Sans MS, YouYuan, KaiTi, Microsoft YaHei UI",DefaultUiFont),
-            new FontOption("soft","轻柔等线体","圆润手绘英数 + 纤细现代等线中文，耐看清晰",null,"Comic Sans MS, DengXian, Microsoft YaHei UI",DefaultUiFont),
+            new FontOption("soft","轻柔等线体","常规英数（Segoe UI）+ 等线中文",null,"Segoe UI, DengXian, Microsoft YaHei UI",DefaultUiFont),
             new FontOption("comic","圆体英数","Comic Sans 圆体英文数字 + 锐利雅黑中文",null,"Comic Sans MS, Microsoft YaHei UI",DefaultUiFont)
         };
 

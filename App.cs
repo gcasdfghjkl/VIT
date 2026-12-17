@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.5.1.0")]
-[assembly: AssemblyFileVersion("2.5.1.0")]
-[assembly: AssemblyInformationalVersion("2.5.1")]
+[assembly: AssemblyVersion("2.5.2.0")]
+[assembly: AssemblyFileVersion("2.5.2.0")]
+[assembly: AssemblyInformationalVersion("2.5.2")]
 
 namespace LocalWatch
 {
@@ -726,7 +726,6 @@ namespace LocalWatch
                 row.Children.Add(new TextBlock{Text=choice.Description,FontSize=11.5,Foreground=UI.Ink(Themes.Current.Dim)});
                 var item=new MenuItem{Header=row,IsChecked=String.Equals(config.Theme,choice.Id,StringComparison.OrdinalIgnoreCase)};
                 item.Click+=delegate{
-                    if(choice.Cute && config.EffectiveFontStyle()=="default")config.FontStyle="cute";
                     ApplyTheme(choice.Id,true);
                     Log("已切换界面配色 "+choice.Name,false);
                 };

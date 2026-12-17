@@ -3,7 +3,12 @@
 > Updated by DSH Coordinator / `fast-worker`. Shared-file locks (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) must be recorded here before editing.
 
 ## Active Locks
-- Shared-file locks released. Lead owns final integration and disclosure tests. Per user instruction, no further Claude Opus subagent dispatch; UI integration stays with lead.
+- All shared-file locks released. Per user instruction, no further Claude Opus subagent dispatch; UI integration stays with lead.
+
+## Task Queue (v2.5.2)
+- `RES-252` / `FEAT-252`: intel-researcher audited count/clear paths; feature-dev updated ChannelIntel.cs and Intel.cs. Explicit headcounts, round-trip copy, local departure labels. Done.
+- `UI-252` / `DOC-252`: lead held Chart.cs and IntelOverlay.cs locks for font and status integration; fast-worker synchronized docs. No XAML contract changes. Done.
+- `REL-252`: lead verified 620 checks + XAML render with both the Framework compiler and Roslyn; packaged Windows x64 with SHA-256. Done.
 
 ## Task Queue (v2.5.1 Sprint)
 - Integration review: intel-researcher audits privacy (read only); ui-designer checks Welcome.xaml/About.xaml; feature-dev reviews staged work in core C#/build/tests; fast-worker checks README/ReleaseNotes/BETA/FEEDBACK/dist notes. Existing contracts frozen. Lead owns history, GitHub, integration and packaging.

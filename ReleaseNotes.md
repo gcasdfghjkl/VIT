@@ -1,3 +1,34 @@
+### 2.5.2
+
+Vale Intel Tool 2.5.2 正式版，适用于 EVE Online 国际服 Tranquility。
+
+> [!WARNING]
+> **账号风险：本工具并非 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受到限制或封禁。** 不保证符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)，如有疑虑请勿使用。请勿分享配置文件。
+>
+> **截图只在内存中处理，不保存或上传。** 没有游戏内存读取、缓存抓取、自动按键或持续剪贴板监听。
+>
+> 角色查询与频道关注自动核验会向 ESI、zKillboard 提交相关角色名或 ID。点击「分析名单」会将角色名发送至第三方 **LocalThreat**，生成可分享的报告。确认后还会联网获取战报、检查 GitHub 更新，并按配置同步跳桥。
+>
+> **请不要分享配置文件。** 即使未授权，配置也可能包含本地路径、标记、星系、框选坐标和订阅地址。本版已停用 ESI 定位；跳桥授权可能保存角色名、角色 ID 和 Client ID，刷新令牌由当前 Windows 用户的 DPAPI 加密后保存。
+
+### 下载与运行
+
+下载 **VIT-2.5.2-win-x64.zip**，将全部文件解压到同一目录，运行 `VIT.exe`。需要 Windows 10 或 11 x64、.NET Framework 4.8 和 Windows 英语 OCR。旧版用户请先退出程序并备份自行修改过的跳桥表。
+
+### 2.5.2 更新内容
+
+- **减少频道人数误报**：只识别前置加号（如 `+3`、`＋3`）或带「人」或「名」的明确人数（如 `2000人`）；`3+`、`2000`、`4 gate camp`、`x3`、`3艘`、`-3` 等写法不再计入人数。`gate camp` 等风险词仍会触发对应预警。
+- **星图英文跟随字体选择**：默认雅黑的星图英数使用 Segoe UI Semibold；轻柔等线体使用常规 Segoe UI 英数配等线中文；只有手绘可爱体与圆体英数使用 Comic Sans。切换配色不再改动字体选项。
+- **收到 `clr` 后显示「离开本地」**：安全报告仍立即解除当地风险告警，星图气泡与频道列表由「去向不明」改为「离开本地」；无新情报 3 分钟后确认「星系安全」。
+- **复制预警保留人数**：报点改为 `Jita 5人 Chribba PilotTwo nv` 这样的格式，贴回频道后仍能识别总数。
+
+### 作者与鸣谢
+
+- **作者**：冬玥喵（EVE 游戏 ID：`black meow cat`）
+- **鸣谢**：灵感来源 **[SMT (Slazanger's Eve Map Tool)](https://github.com/Slazanger/SMT)**（静态星图布局数据源自 SMT，遵循 MIT 许可，详见 [SMT-LICENSE.txt](SMT-LICENSE.txt)）。
+
+---
+
 ### 2.5.1
 
 Vale Intel Tool 2.5.1 正式版，适用于 EVE Online 国际服 Tranquility。

@@ -131,7 +131,7 @@ namespace LocalWatch
             get
             {
                 if(Incomplete || String.IsNullOrEmpty(SystemName) || Members.Count==0 || Names.Length==0)return "";
-                return SystemName+" "+Members.Count+" "+String.Join(" ",Names.Take(2))+" nv";
+                return SystemName+" "+Members.Count+"人 "+String.Join(" ",Names.Take(2))+" nv";
             }
         }
         // A repeated name can only be merged between different views of the same system.

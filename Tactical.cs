@@ -379,7 +379,7 @@ namespace LocalWatch
                     double age=(now-e.Time).TotalSeconds;
                     if(!latestDanger.ContainsKey(e.At) || latestDanger[e.At]<=e.Time){
                         view=e.Clone();
-                        if(age<IntelFrame.ClearDelaySeconds){view.Kind="去向不明";view.Summary="去向不明";}
+                        if(age<IntelFrame.ClearDelaySeconds)view.Kind=view.Summary=ChannelIntel.ClearState(e);
                         else{view.Kind="安全";view.Summary="星系安全";}
                     }
                 }
@@ -450,7 +450,7 @@ namespace LocalWatch
             foreach(var s in frame.MissingReports.Values)StampJump(s);
             foreach(var s in frame.SafeConfirmed.Values)StampJump(s);
             Chart.SetIntel(frame,config.BubbleSeconds);
-            // #12: Play all-clear sound once when a system transitions from "去向不明" to "星系安全" after 3 minutes quiet.
+            // #12: Play all-clear sound once when a system transitions from a pending clear to "星系安全" after 3 minutes quiet.
             foreach(var kv in frame.SafeConfirmed){
                 var safe=kv.Value;
                 string key=kv.Key+"|"+safe.SafeAt.Ticks;
