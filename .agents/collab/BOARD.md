@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No XAML ID changes or Claude Opus.
 
+## Task Queue (v2.6.0-beta.4)
+- Completed: researcher checked layout and filters, feature-dev shortened feed badges, fast-worker synced docs. Lead merged umbrella layouts, weighted cards, added name placement, zoom and highlights. 758 checks + XAML render; both west views 180/180 at 1440×870.
+
 ## Task Queue (v2.6.0-beta.3)
 - Completed: intel-researcher verified local SDE snapshot; feature-dev separated zKB unread dots from map controls; fast-worker synced docs. Lead integrated map controls, geometry, constellation highlights, release and tests.
 - Standalone gate passed (746 checks); both staged compilers passed 748 checks + XAML render. Nine distinct WPF renders; 351 distance and island seats unchanged. User's running binary left untouched. Prerelease only.

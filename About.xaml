@@ -14,7 +14,7 @@
     <StackPanel Orientation="Horizontal">
      <TextBlock Text="Vale Intel Tool" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
      <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="7,1" Margin="10,0,0,0" VerticalAlignment="Center">
-      <TextBlock Name="AboutVersion" Text="2.6.0-beta.3" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
+      <TextBlock Name="AboutVersion" Text="2.6.0-beta.4" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
      </Border>
     </StackPanel>
     <TextBlock Text="EVE Online 本地监控 / 频道情报 / 星图战术预警工具" FontSize="12.5" Foreground="{DynamicResource Dim}" Margin="0,4,0,0"/>
@@ -44,7 +44,7 @@
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition Width="84"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <TextBlock Text="版本检查" FontSize="13.5" Foreground="{DynamicResource Dim}" VerticalAlignment="Center"/>
-     <TextBlock Grid.Column="1" Name="AboutUpdate" Text="当前版本 2.6.0-beta.3" FontSize="12.5" Foreground="{DynamicResource SubText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+     <TextBlock Grid.Column="1" Name="AboutUpdate" Text="当前版本 2.6.0-beta.4" FontSize="12.5" Foreground="{DynamicResource SubText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
      <Button Grid.Column="2" Name="OpenReleases" Content="GitHub ↗" Height="24" FontSize="12" Padding="8,0" Margin="8,0,0,0"/>
     </Grid>
    </StackPanel>

@@ -326,17 +326,39 @@ namespace LocalWatch
             }
             return taken;
         }
-        bool PlaceName(Point p,FormattedText title,double gap,List<Rect> taken,out Rect box)
+        internal static double NameSize(double basis,double scale)
+        {
+            return Math.Min(16,basis+Math.Min(3,Math.Floor(Math.Max(0,scale-1)*3)/2));
+        }
+        bool PlaceName(DrawingContext d,Point p,FormattedText title,double gap,List<Rect> taken,out Rect box)
         {
             double w=title.Width+6,h=title.Height;
-            for(int side=0;side<4;side++){
-                double left=side<2?p.X-w/2:side==2?p.X+gap:p.X-w-gap;
-                double top=side==0?p.Y+gap:side==1?p.Y-h-gap:p.Y-h/2;
+            // Try the four anchors first, then slide along each edge of the node.
+            int limit=ActualWidth<900 && gap<10?64:224;
+            for(int attempt=0;attempt<limit;attempt++){
+                int i=attempt%32;
+                double distance=gap+attempt/32*10;
+                int side=i%4;
+                double left=side<2?p.X-w/2:side==2?p.X+distance:p.X-w-distance;
+                double top=side==0?p.Y+distance:side==1?p.Y-h-distance:p.Y-h/2;
+                double offset=i<4?0:(i%8<4?-1:1)*(i<12?.25:.5);
+                if(side<2)left+=offset*w;else top+=offset*h;
+                if(i>=20){
+                    double dx=distance*(i<24?.707:i<28?.38:.924);
+                    double dy=distance*(i<24?.707:i<28?.924:.38);
+                    left=side<2?p.X+dx:p.X-w-dx;
+                    top=side%2==0?p.Y+dy:p.Y-h-dy;
+                }
                 box=new Rect(left,top,w,h);
                 if(!Inside(box.TopLeft) || !Inside(box.BottomRight))continue;
                 bool blocked=false;
                 foreach(var other in taken)if(box.IntersectsWith(other)){blocked=true;break;}
                 if(blocked)continue;
+                if(attempt>=20){
+                    var end=new Point(Math.Max(box.Left,Math.Min(box.Right,p.X)),Math.Max(box.Top,Math.Min(box.Bottom,p.Y)));
+                    var delta=end-p;
+                    d.DrawLine(PenOf(Themes.Current.Light?"#475569":"#ACBED5",1),p+delta*(gap/delta.Length),end);
+                }
                 taken.Add(box);
                 return true;
             }
@@ -353,10 +375,10 @@ namespace LocalWatch
                 string label=light?(home?"#047857":a.IsTriglavian?"#9F1239":hot?"#B91C1C":danger?"#B45309":active||origin?"#0F172A":within?"#0369A1":"#1E293B"):
                     (home?"#68F8CF":a.IsTriglavian?"#FF6B81":hot?"#FF9E91":danger?"#FFD572":active||origin?"#FFFFFF":within?RangeColor:"#C8DBF2");
                 double fontSize=home||active?14:ActualWidth<850?11.5:12.5;
-                var title=ChartText(a.DisplayName,fontSize,label);
+                var title=ChartText(a.DisplayName,NameSize(fontSize,zoom),label);
                 double gap=active||home||origin?16:hot||danger?13:within?9:7;
                 Rect box;
-                if(!PlaceName(p,title,gap,taken,out box))continue;
+                if(!PlaceName(d,p,title,gap,taken,out box))continue;
                 string labelFill=light?(origin?"#E8BAE6FD":within?"#E0E0F2FE":"#DCFFFFFF"):
                     (origin?"#FA285975":within?(RangeColor==InnerColor?"#F0173956":"#F037275C"):"#DF0D1C30");
                 d.DrawRoundedRectangle(Ink(labelFill),null,box,2,2);
@@ -403,7 +425,7 @@ namespace LocalWatch
                 bool priority=a==Home||a==Selected||count>0||intel||Local.ContainsKey(a.Id);
                 if((priority && labels.Count<80) || (zoom>12 && labels.Count<42) || (zoom<=12 && a.Gates.Length>=7 && labels.Count<14))
                     Label(d,a.DisplayName+(count>0?"  ×"+count:""),new Point(p.X+(priority?7:0),p.Y),
-                        a==Home?"#72FFD7":count>0?"#FF9888":intel?"#FFD071":a==Selected?"#FFFFFF":"#ADC6DF",labels,priority?14:12);
+                        a==Home?"#72FFD7":count>0?"#FF9888":intel?"#FFD071":a==Selected?"#FFFFFF":"#ADC6DF",labels,NameSize(priority?14:12,zoom/60));
             }
             foreach(var id in Local.Keys){Star a;if(map.Stars.TryGetValue(id,out a)&&OnMap(a))LocalCount(d,a,P(a));}
             DrawIntel(d);

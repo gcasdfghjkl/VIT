@@ -163,7 +163,7 @@ namespace LocalWatch
         {
             var btn=Get<Button>("UmbrellaIslands");
             bool on=Chart.UmbrellaIslands;
-            Get<TextBlock>("UmbrellaLabel").Text=on?"环形分层":Chart.Topology?"星门分岛":"官方 2D";
+            Get<TextBlock>("UmbrellaLabel").Text=on?"环形分层":"星门分岛";
             btn.Background=UI.Ink(on?Themes.Current.Active:Themes.Current.Raised);
             btn.BorderBrush=UI.Ink(on?Themes.Current.Accent:Themes.Current.Line);
             btn.Foreground=UI.Ink(on?Themes.Current.AccentSoft:Themes.Current.Text);
@@ -171,24 +171,22 @@ namespace LocalWatch
         void ToggleLayout()
         {
             if(!Chart.Projecting){RegionMode(!Chart.Topology);return;}
-            if(!Chart.InClusterView && !Chart.UmbrellaIslands)return;
+            if(!Chart.InClusterView)return;
             config.Dotlan=Chart.Topology=!Chart.Topology;
-            if(Chart.InClusterView)Chart.FitCluster(Chart.RegionCluster);
-            else Chart.FitProjection(Chart.Rally);
+            Chart.FitCluster(Chart.RegionCluster);
             MapMode(currentMode);board.Save();
         }
         void UpdateTopologyButton()
         {
             var btn=Get<Button>("Dotlan");
-            bool available=Chart.Projecting?(Chart.InClusterView || Chart.UmbrellaIslands):Chart.Regional;
+            bool available=Chart.Projecting?Chart.InClusterView:Chart.Regional;
             bool on=Chart.Topology;
             btn.Visibility=available?Visibility.Visible:Visibility.Collapsed;
-            bool umbrella=Chart.Projecting && !Chart.InClusterView;
-            Get<TextBlock>("DotlanLabel").Text=umbrella?(on?"官方 2D":"星门分岛"):on?"2D 布局":"星门拓扑";
+            Get<TextBlock>("DotlanLabel").Text=on?"2D 布局":"星门拓扑";
             btn.Background=UI.Ink(on?Themes.Current.Active:Themes.Current.Raised);
             btn.BorderBrush=UI.Ink(on?Themes.Current.Accent:Themes.Current.Line);
             btn.Foreground=UI.Ink(on?Themes.Current.AccentSoft:Themes.Current.Text);
-            btn.ToolTip=umbrella?"切换星门分岛与官方 2D":on?"当前为规整星门拓扑，点击切换官方 2D":"当前为官方 2D，按区域宽高铺开。点击切换星门拓扑";
+            btn.ToolTip=on?"当前为规整星门拓扑，点击切换官方 2D":"当前为官方 2D，按区域宽高铺开。点击切换星门拓扑";
         }
         void PickReach(int radius)
         {
@@ -251,7 +249,7 @@ namespace LocalWatch
                     UpdateUmbrellaButton();
                 }
                 var legend=Get<TextBlock>("RangeLegend");
-                legend.Text=clusterView || Chart.UmbrellaIslands?(Chart.Topology?(umbrella?"星门分岛":"星门拓扑"):"官方 2D"):"分层示意";
+                legend.Text=clusterView?(Chart.Topology?"星门拓扑":"官方 2D"):Chart.UmbrellaIslands?"星门分岛":"分层示意";
                 legend.Foreground=UI.Ink(Themes.Current.Sub);legend.ToolTip=tools.ToolTip;
             }
             UpdateTopologyButton();

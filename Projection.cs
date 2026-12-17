@@ -29,10 +29,14 @@ namespace LocalWatch
         internal bool InProjection(Star s){return Projecting && ActiveSlots.ContainsKey(s.Id);}
 
         // Card areas reflect system counts; each grid reserves a title strip.
-        Rect IslandVale {get{return Topology?new Rect(-1,-.97,1.25,1.97):new Rect(-.25,-.97,1.25,1.37);}}
-        Rect IslandTribute {get{return new Rect(Topology?.28:-1,-.97,.72,1.01);}}
-        Rect IslandLowSec {get{return Topology?new Rect(.28,.08,.35,.92):new Rect(-1,.08,.72,.92);}}
-        Rect IslandGeminate {get{return Topology?new Rect(.65,.08,.35,.92):new Rect(-.25,.44,1.25,.56);}}
+        Rect IslandVale,IslandTribute,IslandLowSec,IslandGeminate;
+        static void SplitColumn(double left,double width,int upper,int lower,out Rect top,out Rect bottom)
+        {
+            // Divide usable space, not title strips or the gutter, by population.
+            double height=.225+1.48*upper/Math.Max(1,upper+lower);
+            top=new Rect(left,-.97,width,height);
+            bottom=new Rect(left,height-.93,width,1.93-height);
+        }
 
         static readonly Rect NorthBranch=new Rect(-1,-.97,1.10,1.09);
         static readonly Rect NorthVenal=new Rect(-1,.16,2,.84);
@@ -127,11 +131,15 @@ namespace LocalWatch
         void BuildIslandSlots(Star center,Star[] fullCluster)
         {
             islandSlots.Clear();
-            var tactical=fullCluster.Where(s=>IsUmbrellaTactical(s,center)).ToArray();
-            PlaceIsland(tactical.Where(s=>IslandGroup(s)==0),"vale",IslandVale,islandSlots);
-            PlaceIsland(tactical.Where(s=>IslandGroup(s)==1),"tribute",IslandTribute,islandSlots);
-            PlaceIsland(tactical.Where(s=>IslandGroup(s)==2),"geminate",IslandGeminate,islandSlots);
-            PlaceIsland(tactical.Where(s=>IslandGroup(s)==3),"fringe",IslandLowSec,islandSlots);
+            var groups=fullCluster.Where(s=>IsUmbrellaTactical(s,center)).ToLookup(IslandGroup);
+            int left=groups[1].Count()+groups[3].Count(),right=groups[0].Count()+groups[2].Count();
+            double width=.13+1.71*left/Math.Max(1,left+right);
+            SplitColumn(-1,width,groups[1].Count(),groups[3].Count(),out IslandTribute,out IslandLowSec);
+            SplitColumn(width-.97,1.97-width,groups[0].Count(),groups[2].Count(),out IslandVale,out IslandGeminate);
+            PlaceIsland(groups[0],"vale",IslandVale,islandSlots);
+            PlaceIsland(groups[1],"tribute",IslandTribute,islandSlots);
+            PlaceIsland(groups[2],"geminate",IslandGeminate,islandSlots);
+            PlaceIsland(groups[3],"fringe",IslandLowSec,islandSlots);
         }
 
         // Panel-local coordinates, produced offline by PackLayouts.py. A system
@@ -159,7 +167,7 @@ namespace LocalWatch
         {
             double horizontal=Math.Min(.065,box.Width*.18),header=.135,footer=.09;
             if(RegionCluster>0)members=members.Where(s=>s.Region==key);
-            if(!Topology){
+            if(RegionCluster>0 && !Topology){
                 PlaceOfficial(members.ToArray(),new Rect(box.Left+horizontal,box.Top+header,
                     box.Width-2*horizontal,box.Height-header-footer),target);
                 return;
@@ -167,6 +175,8 @@ namespace LocalWatch
             var points=panels.Value[key];
             foreach(var star in members){
                 var p=points[star.Id];
+                // Rotate the narrow gate chain into the wide southern strip.
+                if(key=="geminate")p=new Point(-p.Y,p.X);
                 target.Add(star.Id,new Point(box.Left+horizontal+(1+p.X)*.5*(box.Width-2*horizontal),
                     box.Top+header+(1+p.Y)*.5*(box.Height-header-footer)));
             }
@@ -249,6 +259,7 @@ namespace LocalWatch
         }
 
         readonly HashSet<int> routeIds=new HashSet<int>();
+        internal Action<Star,Rect> NameDrawn {get;set;}
         void DrawProjectionNames(DrawingContext d)
         {
             emphasized.Clear();
@@ -270,7 +281,7 @@ namespace LocalWatch
                 var p=P(a);
                 if(!Inside(p,8))continue;
                 int rank=entry.Value;
-                if(rank<40 && (zoom<.74 || (FocusLabels&&zoom<1.45) || (!islandMode && HalfH*zoom<228 && rank<4)))continue;
+                if(rank<40 && (zoom<.74 || (!islandMode && HalfH*zoom<228 && rank<4)))continue;
                 bool hot=Hits.ContainsKey(a.Id),danger=Risk.Contains(a.Id),trig=a.IsTriglavian;
                 bool light=Themes.Current.Light;
                 var color=trig?(light?"#9F1239":(a==hovered?"#FF8FA3":"#FF5C77")):
@@ -278,17 +289,23 @@ namespace LocalWatch
                     a==Selected?(light?"#0F172A":"#FFFFFF"):routeIds.Contains(a.Id)?(light?"#B45309":"#FFD78A"):
                     (!islandMode && a.IsHighSec)?(light?"#64748B":"#7C9694"):
                     inner.Contains(a.Id)?(light?"#0369A1":"#A1DCFB"):Reach.Contains(a.Id)?(light?"#6D28D9":"#D0B9F9"):light?"#334155":RegionCluster>0?"#C8D8EC":"#91A4BC";
-                var title=ChartText(a.DisplayName,a==Rally?14:ActualWidth*zoom>=1420?12.5:rank>=40?12:11,color);
+                var title=ChartText(a.DisplayName,NameSize(a==Rally?14:ActualWidth>=1420?12.5:rank>=40?12:11,zoom),color);
                 double gap=a==Rally || a==Selected || a==Home?16:danger||hot||trig?12:7;
                 Rect box;
-                if(!PlaceName(p,title,gap,occupied,out box))continue;
+                if(!PlaceName(d,p,title,gap,occupied,out box)){
+                    if(!islandMode || zoom>1.2 || ActualWidth<900)continue;
+                    title=ChartText(a.DisplayName,10.5,color);
+                    if(!PlaceName(d,p,title,gap,occupied,out box))continue;
+                }
                 if(hovered!=null&&rank<40)d.PushOpacity(.53);
                 string back=trig?(light?"#EEFFE4E6":"#EB240811"):
                     light?(a==Rally?"#E8BAE6FD":a==Home?"#E8A7F3D0":hot?"#E8FECACA":inner.Contains(a.Id)?"#E0E0F2FE":Reach.Contains(a.Id)?"#E0EDE9FE":"#D9FFFFFF"):
                     (a==Rally?"#FF29597D":a==Home?"#F0164C48":hot?"#F02B202A":inner.Contains(a.Id)?"#DF0E2235":Reach.Contains(a.Id)?"#DF1B1E38":"#CC0C1420");
-                Pen plateBorder=trig?PenOf(light?"#BE123C":"#AAEF233C",a==hovered?1.4:.9):null;
+                Pen plateBorder=trig?PenOf(light?"#BE123C":"#AAEF233C",a==hovered?1.4:.9):
+                    FocusLabels && rank>=40?PenOf(light?"#0369A1":"#7DD3FC",1.2):null;
                 d.DrawRoundedRectangle(Ink(back),plateBorder,box,2.5,2.5);
                 d.DrawText(title,new Point(box.X+3,box.Y-1));
+                if(NameDrawn!=null)NameDrawn(a,box);
                 if(hovered!=null&&rank<40)d.Pop();
             }
         }

@@ -52,16 +52,9 @@ namespace LocalWatch
         static string ShortRegionTag(string reg)
         {
             if(String.IsNullOrEmpty(reg))return "—";
-            if(reg=="静寂谷")return "静寂";
-            if(reg=="特布特")return "特布";
-            if(reg=="对舞之域")return "对舞";
-            if(reg=="血脉")return "血脉";
-            if(reg=="特纳")return "特纳";
-            if(reg=="维纳尔")return "维纳";
-            if(reg=="斐德")return "斐德";
-            if(reg=="德克廉")return "德克";
-            if(reg=="黑渊")return "黑渊";
-            return reg.Length>2?reg.Substring(0,2):reg;
+            if(reg=="静寂谷")return "谷";
+            if(reg=="特纳")return "纳";
+            return reg.Substring(0,1);
         }
         static string RegionBadgeTint(string reg)
         {
