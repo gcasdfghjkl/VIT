@@ -33,6 +33,9 @@ namespace LocalWatch
                 case Cue.Clear:Label="解除警报";Color="#58E4BE";break;
                 case Cue.KillBurst:Label="战报激增";Color="#FFAD56";break;
                 case Cue.BigLoss:Label="乐子提醒";Color="#FFDA76";break;
+                case Cue.Wormhole:Label="虫洞活动";Color="#57E1D9";break;
+                case Cue.KillReport:Label="频道击毁";Color="#8BC7FF";break;
+                case Cue.OwnLoss:Label="队友自损";Color="#FFB962";break;
                 default:Label=cue==Cue.Details?"情报补充":level==3?"近距预警":level==2?"中距预警":"远距预警";
                     Color=level==3?"#FF8493":level==2?"#FFB962":"#76C8FF";break;
             }
@@ -58,11 +61,12 @@ namespace LocalWatch
         }
     }
 
-    // A single layered tool window clips the animation at its own right edge,
+    // A single layered tool window clips the animation at the selected edge,
     // even when the next monitor is immediately adjacent. Never activate it.
     sealed class EdgeWindow : Window
     {
-        const int CardWidth=344,Stride=72;
+        const int CardWidth=292,Stride=60;
+        readonly bool fromLeft;
         const int ExStyle=-20,TransparentStyle=0x20,ToolWindow=0x80,NoActivate=0x08000000;
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd,int index);
         [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr hwnd,int index,int value);
@@ -73,13 +77,15 @@ namespace LocalWatch
         readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(50)};
         readonly TextBlock fold=Text("",12,"#C6D4E7");
         readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
-        public EdgeWindow()
+        public EdgeWindow(bool fromLeft=false)
         {
+            this.fromLeft=fromLeft;
             WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;
             Background=Brushes.Transparent;ShowActivated=false;Focusable=false;ShowInTaskbar=false;
             Topmost=true;IsHitTestVisible=false;Width=CardWidth;Height=Stride*EdgeQueue.Capacity+30;
             Content=panel;fold.Background=UI.Ink("#EB142235");fold.Padding=new Thickness(10,3,10,3);
-            Canvas.SetRight(fold,0);panel.Children.Add(fold);
+            if(fromLeft)Canvas.SetLeft(fold,0);else Canvas.SetRight(fold,0);
+            panel.Children.Add(fold);
             SourceInitialized+=delegate{
                 var hwnd=new WindowInteropHelper(this).Handle;
                 SetWindowLong(hwnd,ExStyle,GetWindowLong(hwnd,ExStyle)|TransparentStyle|ToolWindow|NoActivate);
@@ -95,16 +101,16 @@ namespace LocalWatch
             return new TextBlock{Text=value,FontSize=size,Foreground=UI.Ink(color),FontFamily=new FontFamily("Microsoft YaHei UI"),
                 TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center};
         }
-        internal static Border Card(EdgeItem item)
+        internal static Border Card(EdgeItem item,bool left=false)
         {
-            var body=new StackPanel{Margin=new Thickness(14,0,14,0),VerticalAlignment=VerticalAlignment.Center};
+            var body=new StackPanel{Margin=new Thickness(10,0,10,0),VerticalAlignment=VerticalAlignment.Center};
             var heading=new DockPanel();
             var badge=Text(item.Label,12,item.Color);badge.FontWeight=FontWeights.Bold;badge.Margin=new Thickness(0,0,13,0);
-            var name=Text(item.Title,16,"#F4F8FF");name.FontWeight=FontWeights.SemiBold;
+            var name=Text(item.Title,14,"#F4F8FF");name.FontWeight=FontWeights.SemiBold;
             heading.Children.Add(badge);heading.Children.Add(name);body.Children.Add(heading);
-            var detail=Text(item.Detail,13,"#C8D7E9");detail.Margin=new Thickness(0,3,0,0);body.Children.Add(detail);
-            return new Border{Width=CardWidth,Height=66,Background=UI.Ink("#F5111E30"),CornerRadius=new CornerRadius(6,0,0,6),
-                BorderThickness=new Thickness(5,0,0,0),BorderBrush=UI.Ink(item.Color),Child=body};
+            var detail=Text(item.Detail,12,"#C8D7E9");detail.Margin=new Thickness(0,2,0,0);body.Children.Add(detail);
+            return new Border{Width=CardWidth,Height=54,Background=UI.Ink("#F5111E30"),CornerRadius=left?new CornerRadius(0,6,6,0):new CornerRadius(6,0,0,6),
+                BorderThickness=left?new Thickness(0,0,4,0):new Thickness(4,0,0,0),BorderBrush=UI.Ink(item.Color),Child=body};
         }
         static DoubleAnimation Slide(double to,int ms)
         {
@@ -124,13 +130,14 @@ namespace LocalWatch
                     var move=Slide(y,160);move.From=shift.Y;
                     shift.BeginAnimation(TranslateTransform.YProperty,move);continue;
                 }
-                views[item]=card=Card(item);panel.Children.Add(card);
-                var transform=new TranslateTransform(CardWidth,y);card.RenderTransform=transform;
+                views[item]=card=Card(item,fromLeft);panel.Children.Add(card);
+                double offset=fromLeft?-CardWidth:CardWidth;
+                var transform=new TranslateTransform(offset,y);card.RenderTransform=transform;
                 var hold=TimeSpan.FromMilliseconds(Math.Max(200,item.Until-clock.ElapsedMilliseconds));
                 var path=new DoubleAnimationUsingKeyFrames();
                 path.KeyFrames.Add(new EasingDoubleKeyFrame(0,TimeSpan.FromMilliseconds(200),new CubicEase{EasingMode=EasingMode.EaseOut}));
                 path.KeyFrames.Add(new DiscreteDoubleKeyFrame(0,hold));
-                path.KeyFrames.Add(new EasingDoubleKeyFrame(CardWidth,hold+TimeSpan.FromMilliseconds(200),new CubicEase{EasingMode=EasingMode.EaseIn}));
+                path.KeyFrames.Add(new EasingDoubleKeyFrame(offset,hold+TimeSpan.FromMilliseconds(200),new CubicEase{EasingMode=EasingMode.EaseIn}));
                 transform.BeginAnimation(TranslateTransform.XProperty,path);
                 if(item.Flash && SystemParameters.ClientAreaAnimation){
                     var pulse=new DoubleAnimation(1,.64,TimeSpan.FromMilliseconds(360)){AutoReverse=true,RepeatBehavior=new RepeatBehavior(7)};
@@ -144,7 +151,7 @@ namespace LocalWatch
                 var work=System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(main).Handle).WorkingArea;
                 var dpi=VisualTreeHelper.GetDpi(main);
                 int w=(int)Math.Ceiling(Width*dpi.DpiScaleX),h=(int)Math.Ceiling(Height*dpi.DpiScaleY);
-                var desired=new Rectangle(work.Right-w,work.Bottom-h-12,w,h);
+                var desired=new Rectangle(fromLeft?work.Left:work.Right-w,work.Bottom-h-12,w,h);
                 var zones=settings.Zones.Where(z=>z.Enabled).SelectMany(z=>new[]{z,z.Location==null?null:z.Location.Box})
                     .Concat(new[]{settings.LogZone}).Where(z=>z!=null && z.Configured()).Select(z=>z.Bounds()).ToArray();
                 var target=Dashboard.PlaceWindow(desired,work,w,h,zones);
@@ -182,7 +189,7 @@ namespace LocalWatch
                 specialEdges[key]=now+190000;
             }
             try{
-                if(edge==null)edge=new EdgeWindow();
+                if(edge==null)edge=new EdgeWindow(config.EdgeLeft);
                 edge.Push(Main,config,cue,tone,title,detail);
             }catch(Exception e){CloseEdges();Log("桌面滑条显示失败："+e.Message,true);}
         }

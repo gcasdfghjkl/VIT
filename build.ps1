@@ -29,6 +29,7 @@ $common += @('/win32icon:VIT.ico','/resource:VIT.ico','/resource:VIT.xaml','/res
 $common += 'ScreenLog.cs'
 $common += 'Themes.cs'
 $common += 'EdgeAlerts.cs'
+$common += 'LocalRisk.cs'
 $common += '/resource:Welcome.xaml'
 $output='VIT.exe'
 if ($Staged) {

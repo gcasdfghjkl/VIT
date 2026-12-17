@@ -20,6 +20,54 @@ namespace LocalWatch
             if(!test)throw new Exception("Failed: "+name);
             passed++;
         }
+        static void VerifyChannelEvents(Universe atlas)
+        {
+            var book=new LogBook(atlas);
+            var now=DateTime.UtcNow;
+            string header="[ "+now.ToString("yyyy.MM.dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)+" ] Vex Marlow > ";
+            Func<string,Signal> parse=text=>book.Parse(header+text,"Observer",null,false);
+            foreach(var word in new[]{"WH","wh","Wormhole","worm hole","虫洞","洞","有洞","4-HWWF WH","4-HWWF 有洞"}){
+                var s=parse(word);
+                Check(s.Wormhole && s.Kind=="虫洞" && s.Targets.Length==0 && s.Hull=="","wormhole activity without a false contact: "+word+" / "+s.Kind);
+            }
+            foreach(var word in new[]{"WH-JCA nv","WH-2EZ","NPL-WH","who","white","洞察","漏洞","频道公告 WH","https://example.com/WH"})
+                Check(!parse(word).Wormhole,"not a wormhole: "+word);
+            var live=parse("4-HWWF WH +2 nv");
+            Check(live.Wormhole && live.Kind=="危险" && live.At==atlas.Find("4-HWWF"),"wormhole with explicit live sighting");
+            var own=parse("Kill: Vex Marlow (Sabre)*");var other=parse("Loss: Kira Vale (Prospect)");
+            Check(own.OwnLoss && own.KillReport && own.Victim=="Vex Marlow" && own.Hull=="" && own.Targets.Length==0,"sender's KM based on victim, not label");
+            Check(!other.OwnLoss && other.KillReport && other.Kind=="战报" && other.At==null && other.Tint!=own.Tint,"forwarded loss remains ordinary");
+            foreach(var text in new[]{"击毁：Vex Marlow（军刀级）","损失: VEX MARLOW","击杀: Other (Sabre) Loss: Vex Marlow (Raven)","<url=killReport:121:hash>Kill: Vex Marlow (Sabre)</url>"})
+                Check(parse(text).OwnLoss,"localized, multiple or marked up kill: "+text);
+            var link=parse("https://zkillboard.com/kill/123456/");
+            Check(link.ReportKillId==123456 && link.KillReport && !link.OwnLoss && !parse("https://zkillboard.com/character/123456/").KillReport,"bare kill ID is not proof of victim");
+            Check(!parse("Kill: WH (Sabre)").Wormhole && !parse("Kill: Horkkisen (Sabre)").SpecialWatch,"victim names cannot trigger special watches");
+            string path=Directory.CreateDirectory("check/events").FullName;
+            File.WriteAllLines(Path.Combine(path,"Fleet_20261217_000000.txt"),new[]{header+"WH",header+own.Text,header+other.Text,header+own.Text});
+            File.WriteAllText(Path.Combine(path,"Elsewhere_20261217_000000.txt"),header+"虫洞\n");
+            book.Update(path,"Fleet","unmatched-keyword");
+            Check(book.Intel.Count==3 && book.Intel.All(s=>s.Channel=="Fleet"),"channel filter, keyword exceptions and deduplication");
+            var settings=new Settings();var board=new Dashboard(settings,false,atlas);
+            board.Tactical.ShowLog(book.Events,"test",book.Intel);
+            Check(board.Tactical.Chart.Risk.Count==0 && board.History.Count==1 && board.History[0].Cause=="队友自损" && board.History[0].Level=="中档","own KM first without map risk");
+            board.NotifyChannelReports(book.Intel.Select(s=>s.Clone()),now.AddSeconds(2),3000);board.Tactical.UpdateOverlay(now.AddSeconds(3),5000);
+            Check(board.History.Count==3 && board.History[0].Cause=="频道击毁" && board.History[1].Cause=="虫洞活动" && board.History[0].Level=="轻提示","queued KM and wormhole both reach history");
+            board.NotifyChannelReports(book.Intel.Select(s=>s.Clone()),now.AddSeconds(10),12000);
+            board.NotifyChannelReports(new[]{link},now.AddMinutes(2),13000);
+            Check(board.History.Count==3,"reparse and old reports stay silent");
+            settings.ChannelSound=false;board.NotifyChannelReports(new[]{link},now,14000);
+            settings.ChannelSound=true;board.NotifyChannelReports(new[]{link},now,15000);
+            Check(board.History.Count==3,"channel mute consumes event without late playback");
+            var forwarded=parse("zkillboard.com/kill/123456/");
+            board.NotifyChannelReports(new[]{forwarded},now.AddSeconds(1),21000);
+            Check(board.History.Count==3,"KM ID deduplicates different link forms");
+            settings.ExcludedMuteAll=true;board.NotifyChannelReports(new[]{parse("4-HWWF WH")},now.AddSeconds(1),22000);
+            Check(board.History.Count==3,"excluded systems suppress special channel notifications");
+            board.Main.Get<Button>("Mute").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            board.NotifyChannelReports(new[]{parse("Wormhole")},now.AddSeconds(2),23000);
+            Check(board.History.Count==3,"global mute covers wormhole sounds");
+            board.Main.Close();
+        }
         static void VerifyColor(Universe atlas)
         {
             Check(atlas.Find("Zarzakh").Region=="雅斯纳·扎赫" && atlas.Find("Manifest").Region=="始源星域","CCP 20261211 region names");
@@ -288,9 +336,22 @@ namespace LocalWatch
             blocked.Tactical.StartServices();
             blocked.StartOnce(capture);blocked.Poll(capture);
             Check(!pending.FirstRunSeen && !blocked.Main.IsEnabled && !blocked.Tactical.ServicesRunning && captures==0,"dismissal does not accept or permit background services or capture");
+            pending.FirstRunSeen=true;blocked.Poll(capture);
+            Check(captures==0 && !pending.LocalRiskAccepted,"welcome is not permission for local monitoring");
+            pending.FirstRunSeen=false;
             blocked.Main.Close();
+            Check(LocalRiskDialog.Remaining(0)==5 && LocalRiskDialog.Remaining(4999)==1 && LocalRiskDialog.Remaining(5000)==0,"each confirmation requires a full five seconds");
+            string asks="";
+            Check(!LocalRiskDialog.ConfirmBoth(n=>{asks+=n;return false;}) && asks=="1","cancel first step");
+            Check(!LocalRiskDialog.ConfirmBoth(n=>n==1) && LocalRiskDialog.ConfirmBoth(n=>true),"cancel second step or explicitly agree twice");
+            foreach(int step in new[]{1,2}){
+                var warning=new LocalRiskDialog(board.Main,step){Height=408};
+                Render(warning,"local-risk-"+step);
+                Check(!warning.Accept.IsEnabled && warning.Accept.Content.ToString().Contains("5 秒") && warning.Title.Contains(step+" / 2"),"warning starts locked: "+step);
+                warning.Close();
+            }
             var guide=board.CreateWelcomeDialog();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.1-beta.3" && Updater.CurrentVersion=="2.6.1-beta.3","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.1-beta.4" && Updater.CurrentVersion=="2.6.1-beta.4","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -553,7 +614,10 @@ namespace LocalWatch
                 new EdgeItem(0,Cue.BigLoss,1,"13.70 B ISK","吉他  ·  战报示例"),local};
             foreach(var item in entries){var card=EdgeWindow.Card(item);card.Margin=new Thickness(0,3,0,3);panel.Children.Add(card);}
             Check(entries.Select(e=>e.Color).Distinct().Count()==5,"edge color differentiation");
-            var preview=new Window{Content=panel,Width=382,Height=420};Render(preview,"edge-preview");preview.Close();
+            var preview=new Window{Content=panel,Width=330,Height=360};Render(preview,"edge-preview");preview.Close();
+            var mirror=new EdgeWindow(true);mirror.Enqueue(Cue.Wormhole,1,"4-HWWF","侦察员 WH");
+            var leftCard=((Canvas)mirror.Content).Children.OfType<Border>().Single();
+            Check(leftCard.Width==292 && leftCard.Height==54 && leftCard.BorderThickness.Right==4 && ((System.Windows.Media.TranslateTransform)leftCard.RenderTransform).X<0,"compact mirrored card enters from left");mirror.Close();
             var shell=new EdgeWindow();
             Check(shell.Topmost && !shell.ShowActivated && !shell.ShowInTaskbar && !shell.IsHitTestVisible && shell.Owner==null,"independent nonactivating surface");
             var handle=new System.Windows.Interop.WindowInteropHelper(shell).EnsureHandle();
@@ -565,7 +629,7 @@ namespace LocalWatch
             var tick=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(450)};
             tick.Tick+=delegate{tick.Stop();frame.Continue=false;};tick.Start();Dispatcher.PushFrame(frame);
             var transforms=host.Children.OfType<Border>().Select(card=>(System.Windows.Media.TranslateTransform)card.RenderTransform).ToArray();
-            Check(transforms.Length==5 && transforms.All(t=>t.X==0) && transforms.Select(t=>t.Y).SequenceEqual(new double[]{30,102,174,246,318}),"rendered animation slides up in order");
+            Check(transforms.Length==5 && transforms.All(t=>t.X==0) && transforms.Select(t=>t.Y).SequenceEqual(new double[]{30,90,150,210,270}),"rendered animation slides up in order");
             Check(host.Children.OfType<TextBlock>().Single().Text.Contains("4  条"),"actual fold label");shell.Close();
             var oldPrefs=Settings.Parse("{}");Check(oldPrefs.EdgeAlerts && !oldPrefs.BigLossAlerts,"legacy preferences edge defaults");
             var prefs=Settings.Parse("{\"EdgeAlerts\":false,\"BigLossAlerts\":true}");
@@ -577,6 +641,10 @@ namespace LocalWatch
             loss.Id++;loss.Value=double.PositiveInfinity;Check(!filter.Accept(loss,now),"invalid loss");
             loss.Value=1e11;Check(!filter.Accept(loss,now.AddMinutes(16)) && !filter.Accept(loss,now.AddMinutes(-17)),"stale and future losses");
             var board=new Dashboard(oldPrefs,false);
+            var leftOption=board.Main.Get<CheckBox>("EdgeLeft");
+            Check(!oldPrefs.EdgeLeft && !oldPrefs.LocalRiskAccepted && leftOption.IsChecked==false && board.Main.Get<Button>("TestWormhole")!=null,"right side by default; explicit local opt-in");
+            leftOption.IsChecked=true;leftOption.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(oldPrefs.EdgeLeft && Settings.Parse("{\"LocalRiskAccepted\":true,\"EdgeLeft\":true}").LocalRiskAccepted,"side selection and local risk preference");
             Check(board.Main.Get<CheckBox>("EdgeAlerts").IsChecked==true && board.Main.Get<CheckBox>("BigLossAlerts").IsChecked==false && board.Main.Get<Button>("TestLocal")!=null && board.Main.Get<Button>("TestLoss")!=null,"preview controls and defaults");
             board.Main.Get<Button>("SettingsBar").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             board.Main.Width=1618;board.Main.Height=960;Render(board.Main,"edge-settings");
@@ -613,10 +681,12 @@ namespace LocalWatch
                 stream.Position=40;writer.Write((int)stream.Length-44);
                 File.WriteAllBytes("check/white-orange-red.wav",stream.ToArray());
                 stream.SetLength(0);stream.Position=0;
-                foreach(Cue cue in new[]{Cue.Initial,Cue.Details,Cue.Suspected,Cue.Confirmed,Cue.Horkkisen,Cue.Clear,Cue.Local,Cue.MassEntry,Cue.KillBurst,Cue.BigLoss}){
+                foreach(Cue cue in new[]{Cue.Initial,Cue.Details,Cue.Suspected,Cue.Confirmed,Cue.Horkkisen,Cue.Clear,Cue.Local,Cue.MassEntry,Cue.KillBurst,Cue.Wormhole,Cue.BigLoss}){
                     var clip=Chime.Wave(2,Settings.DefaultVolume,cue);
                     Check(Chime.Duration(2,cue)==(clip.Length-44)*500/22050 && Chime.Duration(2,cue)<1000,"WAV duration agrees with cooldown: "+cue);
                     Check(Chime.Wave(2,0,cue).Skip(44).All(b=>b==0),"silent PCM: "+cue);
+                    var full=Chime.Wave(2,100,cue);
+                    Check(Enumerable.Range(0,(full.Length-44)/2).Max(i=>Math.Abs((int)BitConverter.ToInt16(full,44+2*i)))<30000,"peak headroom: "+cue);
                     if(stream.Length==0)writer.Write(clip,0,44);else writer.Write(new byte[22050]);
                     writer.Write(clip,44,clip.Length-44);
                 }
@@ -624,8 +694,12 @@ namespace LocalWatch
                 stream.Position=40;writer.Write((int)stream.Length-44);
                 File.WriteAllBytes("check/alert-cues.wav",stream.ToArray());
                 Func<Cue,byte[]> pcm=c=>Chime.Wave(2,30,c).Skip(44).ToArray();
-                Check(pcm(Cue.Details).Take(pcm(Cue.Initial).Length).SequenceEqual(pcm(Cue.Initial)) && pcm(Cue.MassEntry).Take(pcm(Cue.Local).Length).SequenceEqual(pcm(Cue.Local)),"two motif families");
-                Check(new[]{Cue.Confirmed,Cue.Horkkisen}.All(c=>pcm(c).Take(10584).SequenceEqual(pcm(Cue.Suspected).Take(10584))),"covert shared opening");
+                var ordinary=Chime.Wave(1,30).Skip(44).ToArray();
+                Check(pcm(Cue.Details).Take(ordinary.Length).SequenceEqual(ordinary) && pcm(Cue.MassEntry).Take(pcm(Cue.Local).Length).SequenceEqual(pcm(Cue.Local)),"two motif families");
+                Check(new[]{Cue.Confirmed,Cue.Horkkisen}.All(c=>pcm(c).Take(17640).SequenceEqual(pcm(Cue.Suspected).Take(17640))),"covert shared opening");
+                Check(Chime.Wave(1,30,Cue.KillReport).Skip(44).SequenceEqual(ordinary) && pcm(Cue.OwnLoss).SequenceEqual(pcm(Cue.Initial)),"KM urgency maps to single and double tones");
+                var near=Chime.Wave(3,30).Skip(44).ToArray();
+                Check(near.Take(7056).SequenceEqual(near.Skip(9702)) && pcm(Cue.BigLoss).SequenceEqual(pcm(Cue.BigLoss)) && !pcm(Cue.Wormhole).SequenceEqual(pcm(Cue.Initial)),"repeated near pair and distinct deterministic effects");
             }
         }
         [STAThread] public static int Main(string[] args)
@@ -817,6 +891,7 @@ namespace LocalWatch
                 Check(Math.Abs(nfm.LightYears(h5)-8.61)<.01 && h5.LightYears(nfm)==nfm.LightYears(h5),"SDE 3D light years");
                 Check(distances[atlas.Find("Perimeter").Id]==1 && distances[tama.Id]>1 && distances.Count>5000,"gate graph");
                 VerifyColor(atlas);
+                VerifyChannelEvents(atlas);
                 var logs=new LogBook(atlas);
                 var move=logs.Parse("\uFEFF[ 2026.12.15 01:02:17 ] EVE系统 > 频道更换为本地：吉他*","Test",null,true);
                 Check(move.At==jita && move.Kind=="移动","Chinese channel");
@@ -1347,7 +1422,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.1-beta.3" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.1-beta.4" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");

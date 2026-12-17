@@ -351,6 +351,7 @@ namespace LocalWatch
                 d.Get<Button>("Forget").Click+=delegate{draft.Forget();location=new Locator();update();};
                 d.Get<Button>("ClearBox").Click+=delegate{draft.Box=null;update();};
                 d.Get<Button>("Select").Click+=async delegate{
+                    if(!ConfirmLocalRisk(d))return;
                     d.Opacity=0;d.IsHitTestVisible=false;save.IsEnabled=false;
                     try
                     {

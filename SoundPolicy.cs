@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 namespace LocalWatch
 {
-    enum Cue { Initial, Details, Suspected, Confirmed, Clear, KillBurst, MassEntry, Horkkisen, Local, BigLoss }
+    enum Cue { Initial, Details, Suspected, Confirmed, Clear, KillBurst, MassEntry, Horkkisen, Local, BigLoss, Wormhole, KillReport, OwnLoss }
 
     // One observation per system, even if several screens or channels see it.
     sealed class SoundSite
@@ -151,6 +151,51 @@ namespace LocalWatch
     partial class Dashboard
     {
         readonly SoundPolicy soundPolicy=new SoundPolicy();
+        // These are discrete messages, not live hostiles. A log rescan or a later
+        // color match must not replay an already presented message.
+        readonly Dictionary<string,DateTime> channelSeen=new Dictionary<string,DateTime>();
+        readonly Dictionary<Cue,string> channelPending=new Dictionary<Cue,string>();
+        static string ChannelEventKey(Signal e)
+        {
+            return e.ReportKillId>0?"km/"+e.ReportKillId+"/"+e.OwnLoss:String.Join("\u001f",e.Channel,e.Time.Ticks.ToString(),e.Pilot,e.Text);
+        }
+        internal void NotifyChannelReports(IEnumerable<Signal> reports,DateTime now,long? nowMs=null)
+        {
+            if(exiting || editing || confirmingLocalRisk || (interactive && !startupHandled))return;
+            var since=now.AddSeconds(-15);
+            foreach(var key in channelSeen.Where(p=>p.Value<now).Select(p=>p.Key).ToArray())channelSeen.Remove(key);
+            var recent=reports.Where(e=>(e.KillReport || e.Wormhole) && e.Time>=since && e.Time<=now && !e.SpecialWatch &&
+                !(config.ExcludedMuteAll && e.At!=null && IsExcludedSystem(e.At.Name)))
+                .OrderBy(e=>e.Time).ToArray();
+            foreach(var e in recent){
+                Cue cue=e.OwnLoss?Cue.OwnLoss:e.Wormhole?Cue.Wormhole:Cue.KillReport;
+                string key=ChannelEventKey(e);
+                if(channelSeen.ContainsKey(key))continue;
+                channelSeen[key]=now.AddMinutes(3);
+                string title=e.At==null?e.Pilot:e.Place+"  /  "+e.Pilot;
+                ShowEdge(cue,cue==Cue.OwnLoss?2:1,title,e.Text);
+                if(!muted && config.ChannelSound)channelPending[cue]=key;
+            }
+            if(muted || !config.ChannelSound){channelPending.Clear();return;}
+            if(channelPending.Count==0)return;
+            long ms=nowMs??watch.ElapsedMilliseconds;
+            foreach(var cue in new[]{Cue.OwnLoss,Cue.Wormhole,Cue.KillReport}){
+                string key;
+                if(!channelPending.TryGetValue(cue,out key))continue;
+                var e=recent.FirstOrDefault(item=>ChannelEventKey(item)==key);
+                if(e==null){channelPending.Remove(cue);continue;}
+                if(!soundPolicy.CanPlayCue(cue,ms))continue;
+                channelPending.Remove(cue);
+                int level=cue==Cue.OwnLoss?2:1;
+                if(interactive && !Play(level,cue))return;
+                soundPolicy.RecordCue(cue,level,ms);
+                string cause=cue==Cue.Wormhole?"虫洞活动":cue==Cue.OwnLoss?"队友自损":"频道击毁";
+                Tactical.StampJump(e);
+                RecordSound(level,e.Jumps,false,cause,new SoundSite(e.At==null?e.Channel:e.Place,e.Jumps));
+                History[0].Note=e.Channel+"  ·  "+e.Detail;
+                break;
+            }
+        }
         internal int ClearCuesPlayed,BurstCuesPlayed,SpikeCuesPlayed,HorkCuesPlayed;
         internal bool NotifyHorkkisen(string title,string detail,long? nowMs=null)
         {

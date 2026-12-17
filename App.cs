@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.6.1.3")]
-[assembly: AssemblyFileVersion("2.6.1.3")]
-[assembly: AssemblyInformationalVersion("2.6.1-beta.3")]
+[assembly: AssemblyVersion("2.6.1.4")]
+[assembly: AssemblyFileVersion("2.6.1.4")]
+[assembly: AssemblyInformationalVersion("2.6.1-beta.4")]
 
 namespace LocalWatch
 {
@@ -384,6 +384,10 @@ namespace LocalWatch
             var edgeToggle=Main.Get<CheckBox>("EdgeAlerts");
             edgeToggle.IsChecked=config.EdgeAlerts;
             edgeToggle.Click+=delegate{config.EdgeAlerts=edgeToggle.IsChecked==true;if(!config.EdgeAlerts)CloseEdges();Save();};
+            var left=Main.Get<CheckBox>("EdgeLeft");
+            left.IsChecked=config.EdgeLeft;
+            left.Click+=delegate{config.EdgeLeft=left.IsChecked==true;if(edge!=null){edge.Close();edge=null;}Save();};
+            Main.Get<Button>("TestWormhole").Click+=delegate{Play(1,Cue.Wormhole);ShowEdge(Cue.Wormhole,1,"4-HWWF  /  试听","侦察员  ·  发现虫洞");};
             var lossToggle=Main.Get<CheckBox>("BigLossAlerts");
             lossToggle.IsChecked=config.BigLossAlerts;
             lossToggle.Click+=delegate{config.BigLossAlerts=lossToggle.IsChecked==true;Save();};
@@ -617,7 +621,7 @@ namespace LocalWatch
         }
         async void Edit(RegionView target,bool select)
         {
-            if(editing)return;
+            if(editing || !ConfirmLocalRisk())return;
             CloseDeletion();
             editing=true;timer.Stop();CloseEdges();if(historyWindow!=null)historyWindow.Hide();Main.Hide();
             try
@@ -1044,7 +1048,6 @@ namespace LocalWatch
             if(!config.FirstRunSeen){Main.Close();return;}
             Main.IsEnabled=true;
             Tactical.StartServices();
-            if(!startupHandled && config.AutoMonitor && AnyZone())AvoidCaptureAreas();
             StartOnce(Reader.Capture);
             if(config.ShowHistory)SetHistory(true);
             CheckForUpdatesAsync();
@@ -1066,6 +1069,8 @@ namespace LocalWatch
             if(interactive && !config.FirstRunSeen)return;
             startupHandled=true;
             if(!running && !AnyZone()){SetZones(true);Log("请先框选并启用至少一个区域。",true);return;}
+            if(!running && !ConfirmLocalRisk()){SetState("未启动","#99ABC4");return;}
+            if(!running && interactive && capture!=null)AvoidCaptureAreas();
             running=!running;
             foreach(var area in Areas)area.Clear();
             var b=Main.Get<Button>("Toggle");
@@ -1115,7 +1120,7 @@ namespace LocalWatch
         }
         internal void Poll(Func<Zone,Bitmap> capture)
         {
-            if(interactive && !config.FirstRunSeen)return;
+            if(interactive && (!config.FirstRunSeen || !config.LocalRiskAccepted || !running))return;
             int highest=0,alertAreas=0,bad=0,paused=0;
             bool desktop=capture==new Func<Zone,Bitmap>(Reader.Capture);
             bool switching=desktop && windows.Switching(watch.ElapsedMilliseconds);

@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No Claude Opus.
 
+## Task Queue (v2.6.1-beta.4)
+- Done: audit64 checked local monitor gating; audio64 restored the beta.2 covert/clear waveforms and rebuilt cues; parse64 isolated KM and WH messages in chat and color matching; notes64 synced docs. Lead integrated compact mirrored cards, UI, double confirmation, event queue, build.ps1 and tests. Staged gate passed 871 checks + XAML render; three reference WAV hashes match beta.2.
+
 ## Task Queue (v2.6.1-beta.3)
 - Done: audit63 reviewed alert routing; audio63 rebuilt Chime; tags63 added CYNO history and loss filter; maps63 optimized 3 tactical groups; notes63 synced docs. Lead owned UI, build.ps1, routing and integration. 812 checks + XAML render, including native overlay styles and animation. Clean and staged builds matched while the previous binary was running.
 

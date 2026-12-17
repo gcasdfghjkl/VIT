@@ -48,9 +48,10 @@ namespace LocalWatch
             bool clear=cause=="解除警报";
             bool burst=cause.StartsWith("战报激增");
             bool loss=cause.StartsWith("乐子提醒");
+            bool message=cause=="虫洞活动" || cause=="频道击毁" || cause=="队友自损";
             bool spike=cause.StartsWith("大量进人") || cause=="人数大量增长";
             History.Insert(0,new SoundEntry{Time=now,Place=place,Source=burst||loss?"zKB":local?"本地":"频道",
-                Distance=loss?"全宇宙":hops<0?"外围":hops+" 跳",Level=loss?"乐子":clear?"安全":burst?"激增":spike?"进人":tone==3?"紧急":tone==2?"中档":"轻提示",Cause=cause,
+                Distance=loss?"全宇宙":hops<0?(message?"—":"外围"):hops+" 跳",Level=loss?"乐子":clear?"安全":burst?"激增":spike?"进人":tone==3?"紧急":tone==2?"中档":"轻提示",Cause=cause,
                 Tint=loss?"#FFDA76":clear?"#6AE6C5":burst?"#FDBA74":spike?"#FF576B":tone==3?"#FF8493":tone==2?"#FFBA6F":"#A9D6FC",Note=detail});
             if(History.Count>200)History.RemoveAt(200);
             RefreshHistory();

@@ -121,17 +121,16 @@ namespace LocalWatch
             // Any white-text (plain) span identified in the sentence is strictly excluded from pilot IDs.
             if(plainWords.Count>0)pilots.RemoveAll(p=>plainWords.Contains(p));
             var entry=new Signal{Pilot=source.Pilot,Text=body,Time=source.Time,Channel=source.Channel,Colored=true,PlainWords=plainWords.ToArray()};
-            if(keywords.Length>0 && !ChannelIntel.MatchAny(body,keywords) && source.Kind!="安全" && !ChannelIntel.IsHorkkisenText(body))return null;
             // Apply the user's rule to the original text, never to invented OCR words.
             // In enhanced recognition mode, white words are explicitly excluded and only color-verified amber links may become pilot IDs.
             ChannelIntel.Analyze(map,entry,false,null,keywords,new string(mask),pilots.ToArray(),true,plainWords,known);
-            return entry;
+            return ChannelIntel.Accepts(entry,keywords) || source.Kind=="安全"?entry:null;
         }
         static void Hide(char[] mask,int start,int end){for(int i=start;i<end;i++)mask[i]='|';}
         static void Classify(Universe map,string body,int begin,int end,char[] mask,List<string> pilots,HashSet<string> known)
         {
             string fullSpan=body.Substring(begin,end-begin).Trim();
-            if(fullSpan.Length>=3 && known!=null && known.Contains(fullSpan) && !Ships.IsHull(fullSpan) && map.Find(fullSpan)==null){
+            if(fullSpan.Length>=3 && known!=null && known.Contains(fullSpan) && !ChannelIntel.IsReportCue(fullSpan) && !Ships.IsHull(fullSpan) && map.Find(fullSpan)==null){
                 pilots.Add(fullSpan);Hide(mask,begin,end);return;
             }
             // Split only at vocabulary boundaries. A surname such as Vale and a hull such
@@ -142,7 +141,7 @@ namespace LocalWatch
                 int length=0;
                 for(int k=Math.Min(6,pieces.Length-i);k>0;k--){
                     string term=String.Join(" ",pieces.Skip(i).Take(k).Select(p=>p.Value));
-                    if(k==1 && ChannelIntel.IsHedgeWord(term)){length=1;break;}
+                    if(k==1 && ChannelIntel.IsReportCue(term)){length=1;break;}
                     bool hull=Ships.IsHull(term);
                     if(!hull && map.Find(term)==null)continue;
                     if(k==1 && i>pending && !term.Contains("-") && !hull && term[0]<128)continue;

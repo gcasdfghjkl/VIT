@@ -327,7 +327,7 @@ namespace LocalWatch
             catch(Exception e){Write("Logs","日志读取失败");Get<TextBlock>("Logs").ToolTip=e.Message;}
             finally{reading=false;if(version!=settingsRevision && !closed)Reload();}
         }
-        void StampJump(Signal s)
+        internal void StampJump(Signal s)
         {
             int d;
             s.Jumps=(s.At!=null && jumps.TryGetValue(s.At.Id,out d))?d:-1;
@@ -346,7 +346,7 @@ namespace LocalWatch
         internal void ShowLog(List<Signal> entries,string status,List<Signal> alerts=null)
         {
             messages=entries;logStatus=status;
-            reports=alerts??entries.Where(e=>e.Kind=="危险" || e.Kind=="安全").ToList();
+            reports=alerts??entries.Where(e=>e.Kind=="危险" || e.Kind=="安全" || e.KillReport || e.Wormhole).ToList();
             UpdateOverlay();RefreshMessages();
         }
         void RefreshMessages()
@@ -364,6 +364,7 @@ namespace LocalWatch
             var sourceRows=(filter?reports.Where(e=>{
                 if(e.Time>now)return false;
                 double age=(now-e.Time).TotalSeconds;
+                if(e.Kind=="战报" || e.Kind=="虫洞")return age<config.RiskSeconds;
                 if(e.Kind=="安全"){
                     if(e.At!=null && latestDanger.ContainsKey(e.At) && latestDanger[e.At]>e.Time)return false;
                     return age<IntelFrame.ClearDelaySeconds+Math.Min(12,config.BubbleSeconds);
@@ -484,6 +485,7 @@ namespace LocalWatch
                 if(banner.Tag as string==null || !(banner.Tag as string).StartsWith("kb/"))banner.Visibility=Visibility.Collapsed;
             }
             if(announcedHork.Count>200)announcedHork.Clear();
+            board.NotifyChannelReports(reports,now,soundNowMs);
             var tracked=Chart.Intel.Watches;
             ApplyChecks(tracked);
             var b=Get<Button>("Watchlist");b.Visibility=tracked.Count==0&&Chart.PilotTags.Count==0?Visibility.Collapsed:Visibility.Visible;

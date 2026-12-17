@@ -1,5 +1,7 @@
 # VIT UI ↔ Code-Behind Interface Contracts
 
+2.6.1-beta.4: Main.xaml adds CheckBox EdgeLeft and Button TestWormhole; lead owns controls, bindings, code-built risk prompts and tests. Preserve existing keys and names.
+
 2.6.1-beta.3: lead adds Main.xaml CheckBox EdgeAlerts (default enabled) and BigLossAlerts (opt-in), Button TestLocal and TestLoss; App.cs owns binding, Tests.cs verifies. No changed keys. Edge cards created in code.
 
 2.6.1-beta.1: preserve IDs. Move UmbrellaIslands (UmbrellaLabel) to third tab for the full Vale group (RegionCluster 3), Nearby becomes a contextual universe action. Projection is ring-only. No new keys.
