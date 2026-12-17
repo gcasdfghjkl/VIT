@@ -351,15 +351,16 @@ namespace LocalWatch
                 .Distinct(StringComparer.OrdinalIgnoreCase).Take(3).ToArray();
             return String.Join(" / ",all);
         }
-        static string BuildSummary(Signal e,string fallback)
+        static string BuildSummary(Signal e,string fallback,bool includePilots=true)
         {
-            string known=String.Join("/",e.Targets.Take(2));
+            string known=includePilots?String.Join("/",e.Targets.Take(2)):"";
             string essPart=FormatEssPart(e);
             string hullPart=e.Hull!=""?(e.Likely?"疑似"+e.Hull:e.Hull)+(e.HullMemoryAt!=DateTime.MinValue?"（记忆）":""):(!e.EssTheft && nvWord.IsMatch(e.Text??"")?"船型不明":(e.Likely?"疑似":""));
             var parts=new[]{e.SpecialTag,essPart,e.Quantity==""?"":e.Quantity+"人",known,hullPart,e.WatchReason==""?e.Tags:"疑隐投 "+e.WatchReason};
             string summary=String.Join(" ",parts.Where(p=>!String.IsNullOrEmpty(p)));
             return summary!=""?summary:fallback;
         }
+        internal static string PilotRow(Signal e){return (e.Colored?"[增] ":"")+BuildSummary(e,"",false);}
         internal static void RefreshSummary(Signal e){e.Summary=BuildSummary(e,e.Text);}
         // Short-range continuity is distinct from long-range ID memory. In
         // particular an unrelated pilot or a subset of a fleet cannot inherit
@@ -713,11 +714,10 @@ namespace LocalWatch
             e.Kind="发言";e.Quantity="";
             if(topic.IsMatch(e.Text))return;
             string body=StripReport(e,ref masked);
-            if(!local && !e.KillReport && body.IndexOf("dscan.info",StringComparison.OrdinalIgnoreCase)>=0){
-                e.ScanId=DScan.IdFrom(body);
+            if(!local && !e.KillReport && body.IndexOf("dscan.",StringComparison.OrdinalIgnoreCase)>=0){
+                int index,length;
+                e.ScanId=DScan.IdFrom(body,out index,out length);
                 if(e.ScanId!=null){
-                    int index=body.IndexOf("https://dscan.info/v/"+e.ScanId,StringComparison.OrdinalIgnoreCase);
-                    int length="https://dscan.info/v/".Length+e.ScanId.Length;
                     body=body.Remove(index,length).Insert(index,"|");
                     if(masked!=null)masked=masked.Length>=index+length?masked.Remove(index,length).Insert(index,"|"):null;
                     if(skip.IsMatch(body)){e.ScanId=null;return;}

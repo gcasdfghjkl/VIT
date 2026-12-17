@@ -89,6 +89,19 @@ namespace LocalWatch
         static void VerifyScans(Universe atlas)
         {
             const string id="a0a012345678",url="https://dscan.info/v/"+id;
+            const string shortId="ZLCRJNG3I2",icu="https://dscan.icu/v/"+shortId;
+            const string json="{\"code\":200,\"data\":{\"short_id\":\"ZLCRJNG3I2\",\"processed_data\":{\"stats\":{\"ship_count\":3},\"ship_types\":{\"Black Ops\":[{\"name\":\"Widow\",\"count\":3}]},\"capital_types\":{\"duplicate\":[{\"name\":\"Widow\",\"count\":3}]}}}}";
+            var fleet=DScan.ParseIcu(json,shortId);
+            Check(fleet!=null && fleet.Total==3 && fleet.Summary.Contains("寡妇级×3"),"ICU counts ships once");
+            foreach(var invalid in new[]{json.Replace(shortId,"0000000000"),json.Replace(":3}",":0}"),json.Replace("count\":3}]","count\":1}]"),json.Replace(":200",":400"),"{"})
+                Check(DScan.ParseIcu(invalid,shortId)==null,"reject unrelated or malformed scan");
+            foreach(var invalid in new[]{icu+"x",icu+"?url=test",icu+"#fragment",icu.ToLowerInvariant(),icu.Replace("icu/","icu.example/"),"https://example.org/"+icu})
+                Check(DScan.IdFrom(invalid)==null,"ICU link allowlist: "+invalid);
+            var remembered=new Signal{Targets=new[]{"Hekke1664"},Hull="赫卡特级",Colored=true,HullMemoryAt=DateTime.UtcNow};
+            ChannelIntel.RefreshSummary(remembered);
+            Check(ChannelIntel.PilotRow(remembered)=="[增] 赫卡特级（记忆）","enhanced tracked pilot shows remembered hull once");
+            remembered.Hull="赫卡特级 / 寡妇级";remembered.HullMemoryAt=DateTime.MinValue;
+            Check(ChannelIntel.PilotRow(remembered)=="[增] 赫卡特级 / 寡妇级","multi-hull row does not repeat components");
             Check(DScan.IdFrom("扫描："+url)==id && DScan.IdFrom("("+url+")")==id,"scan links in chat");
             foreach(string bad in new[]{id,url+"/",url+"?x=1",url+"f",url.Replace("https:","http:"),url.Replace("info/","info.example/"),"https://example.com/"+url,"x"+url,url+"@example.com"})
                 Check(DScan.IdFrom(bad)==null,"do not open other destinations: "+bad);
@@ -103,6 +116,7 @@ namespace LocalWatch
             Func<string,Signal> parse=text=>{var s=book.Parse(header+text,"Observer",null,false);s.Channel="Fleet";return s;};
             var danger=parse("4-HWWF* +12 nv");var link=parse(url);
             Func<Signal[],int> matches=rows=>ScanBinding.Match(rows,now,150).Count;
+            Check(parse(icu).ScanId=="icu:"+shortId && matches(new[]{danger,parse(icu)})==1 && matches(new[]{parse("4-HWWF* +8 nv "+icu)})==1,"ICU inline and follow-up binding");
             Check(link.Kind=="扫描" && link.ScanId==id && link.Targets.Length==0 && matches(new[]{link})==0 && matches(new[]{link,danger})==0,"no scan-only threat or retroactive binding");
             Check(matches(new[]{danger,link})==1 && matches(new[]{parse("4-HWWF* +8 nv "+url)})==1 && matches(new[]{parse("4-HWWF nv"),parse("DScan: "+url)})==1,"same-second, inline and unknown-size eligible");
             foreach(var n in new[]{"+1","+7","7人","7","x6"})Check(matches(new[]{parse("4-HWWF* "+n+" nv"),link})==0,"small report skipped: "+n);
@@ -390,7 +404,8 @@ namespace LocalWatch
             chart.FitProjection(hub);snapshot("ring");
             var ringStars=atlas.Stars.Values.Where(chart.InProjection).ToArray();
             Console.WriteLine("Straight gates: "+chart.StraightRingGateCount+"/"+chart.RoutedRingGateCount);
-            Check(chart.RoutedRingGateCount==237 && chart.StraightRingGateCount>=210,"ring predominantly direct");
+            Console.WriteLine("Bends: {0}, max per gate: {1}, max turn: {2:F1}°",chart.RingGateBendCount,chart.MaxRingGateBends,chart.MaxRingGateTurnDegrees);
+            Check(chart.RoutedRingGateCount==237 && chart.StraightRingGateCount>=225 && chart.MaxRingGateBends<=1 && chart.MaxRingGateTurnDegrees<=45,"direct or shallow single bend");
             Check(chart.DrawnGateCount>4 && chart.DrawnGateCount==ringStars.Sum(a=>a.Gates.Count(id=>id>a.Id && chart.ActiveSlots.ContainsKey(id))),"ring draws every internal gate without hover");
             Check(hub.Gates.Length==4 && hub.Gates.All(id=>(chart.Project(atlas.Stars[id])-chart.Project(hub)).Length>110),"four 4-H gates have room around the hub");
             Check(chart.ActiveSlots[hub.Id]==new System.Windows.Point() && chart.ActiveSlots.All(entry=>{
@@ -427,7 +442,19 @@ namespace LocalWatch
             Check(names.Count==180,"all western 2D names including Fade");
             Check(atlas.Stars.Values.All(a=>a.ConstellationId>0 && !String.IsNullOrWhiteSpace(a.Constellation)),"SDE constellation coverage");
             chart.FocusStar(hub);Check(chart.Zoom<=226.21 && chart.Zoom>12,"nearby zoom reduced");
-            snapshot("nearby");chart.All();snapshot("world");
+            snapshot("nearby");Check(chart.WorldCard(hub).Width>=60,"nearby selection uses a readable card");
+            chart.All();snapshot("world");
+            var cards=atlas.Stars.Values.Where(a=>a.Plotted).OrderBy(a=>chart.WorldCard(a).Left).ToArray();
+            bool separate=true;
+            for(int i=0;i<cards.Length;i++){
+                var box=chart.WorldCard(cards[i]);
+                for(int j=i+1;j<cards.Length && chart.WorldCard(cards[j]).Left<=box.Right;j++)
+                    if(box.IntersectsWith(chart.WorldCard(cards[j])))separate=false;
+            }
+            Check(separate && cards.All(a=>!chart.WorldCard(a).IsEmpty && chart.Closest(chart.WorldCard(a).TopLeft+new Vector(chart.WorldCard(a).Width/2,chart.WorldCard(a).Height/2))==a),"world cards separate and hittable");
+            chart.Risk.Add(hub.Id);chart.Intel.Crowds.Add(hub.Id);chart.Intel.Valuable.Add(hub.Id);chart.Hits[hub.Id]=1;
+            Check(chart.AtlasEvents(hub,false).Distinct().Count()==3 && chart.AtlasEvents(hub,true).Distinct().Count()==3,"simultaneous event diamonds in both themes");
+            chart.InvalidateVisual();snapshot("world-events");
             Check(!chart.Projecting && !chart.Regional && chart.Selected==hub,"world overview retains selection");
         }
         static void CollectText(DependencyObject node,System.Text.StringBuilder output)
@@ -483,7 +510,7 @@ namespace LocalWatch
                 warning.Close();
             }
             var guide=board.CreateWelcomeDialog();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.1-beta.7" && Updater.CurrentVersion=="2.6.1-beta.7","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.6.1-beta.8" && Updater.CurrentVersion=="2.6.1-beta.8","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -1361,7 +1388,8 @@ namespace LocalWatch
                 var departure=board.Main.Get<ListBox>("ChannelLog").Items.Cast<Signal>().Single();
                 Check(departure.Kind=="离开本地" && departure.Summary==chart.Intel.Bubbles.Single().Summary && clrTama.Kind=="安全","list and bubble agree without mutating the source clear");
                 int clearsBefore=board.ClearCuesPlayed;
-                tactical.UpdateOverlay(now.AddSeconds(181),10000);
+                // Leave time for earlier audio to finish, before the 50s spike fixtures.
+                tactical.UpdateOverlay(now.AddSeconds(181),30000);
                 Check(board.ClearCuesPlayed==clearsBefore+1,"all-clear chime plays after 3 minutes quiet");
                 tactical.ShowLog(new[]{firstReport}.ToList(),"Test");
                 Check(ring(13000)==null,"rapid return does not reset quota");
@@ -1582,7 +1610,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.1-beta.7" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.6.1-beta.8" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");

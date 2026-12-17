@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
+using System.Linq;
 
 namespace LocalWatch
 {
@@ -12,60 +12,27 @@ namespace LocalWatch
         const int CellSize=5;
         readonly Dictionary<long,List<Star>> cells=new Dictionary<long,List<Star>>();
         readonly Dictionary<string,FormattedText> textCache=new Dictionary<string,FormattedText>();
-        readonly StreamGeometry network=new StreamGeometry();
-        readonly StreamGeometry crossRegion=new StreamGeometry();
+        readonly List<Tuple<Star,Star>> worldGates=new List<Tuple<Star,Star>>();
         readonly HashSet<int> worldPorts=new HashSet<int>();
-        static readonly string[] worldDarkDots={"#91EBDA","#FFBC77","#BAA4FF"},worldLightDots={"#007560","#B34A00","#6445AE"};
-        readonly Dictionary<int,StreamGeometry> dots=new Dictionary<int,StreamGeometry>();
+        static readonly string[] worldDark={"#91EBDA","#FFBC77","#BAA4FF"},worldLight={"#007560","#B34A00","#6445AE"};
         readonly System.Diagnostics.Stopwatch clock=new System.Diagnostics.Stopwatch();
         double targetZoom;
         Point anchor;
         Star hovered;
         static long Key(int i,int j){return ((long)i<<32)+(uint)j;}
         static int Cell(double value){return (int)Math.Floor(value/CellSize);}
-        readonly List<Star> hubs=new List<Star>();
-        IEnumerable<Star> Overview()
-        {
-            foreach(var a in hubs)if(Inside(P(a),10))yield return a;
-            foreach(var id in Special()){
-                Star a;if(map.Stars.TryGetValue(id,out a)&&a.Gates.Length<7&&OnMap(a))yield return a;
-            }
-        }
-        HashSet<int> Special()
-        {
-            var ids=new HashSet<int>(Risk);ids.UnionWith(Hits.Keys);ids.UnionWith(Local.Keys);
-            if(Home!=null)ids.Add(Home.Id);if(Selected!=null)ids.Add(Selected.Id);
-            return ids;
-        }
         void PrepareWorld()
         {
-            using(var roads=network.Open())
-            using(var crossings=crossRegion.Open())
-            {
-                foreach(var a in nodes){
-                    if(a.Gates.Length>=7)hubs.Add(a);
-                    var key=Key(Cell(a.X),Cell(a.Y));
-                    List<Star> group;
-                    if(!cells.TryGetValue(key,out group))cells.Add(key,group=new List<Star>());
-                    group.Add(a);
-                    var p=new Point(a.X,a.Y);
-                    foreach(int id in a.Gates){
-                        Star b;if(id<=a.Id||!map.Stars.TryGetValue(id,out b)||!b.Plotted)continue;
-                        var path=roads;
-                        if(a.Region!=b.Region){path=crossings;worldPorts.Add(a.Id);worldPorts.Add(id);}
-                        path.BeginFigure(p,false,false);path.LineTo(new Point(b.X,b.Y),true,false);
-                    }
+            foreach(var a in nodes){
+                var key=Key(Cell(a.X),Cell(a.Y));
+                List<Star> group;
+                if(!cells.TryGetValue(key,out group))cells.Add(key,group=new List<Star>());
+                group.Add(a);
+                foreach(int id in a.Gates){
+                    Star b;if(id<=a.Id||!map.Stars.TryGetValue(id,out b)||!b.Plotted)continue;
+                    if(a.Region!=b.Region){worldPorts.Add(a.Id);worldPorts.Add(id);}
+                    worldGates.Add(Tuple.Create(a,b));
                 }
-            }
-            network.Freeze();crossRegion.Freeze();
-            // World security colours are independent of faction and regional map palettes.
-            foreach(var batch in System.Linq.Enumerable.GroupBy(nodes,s=>s.Security>=.45?0:s.Security>0?1:2)){
-                var geometry=new StreamGeometry();
-                using(var layer=geometry.Open())foreach(var a in batch){
-                    layer.BeginFigure(new Point(a.X,a.Y),false,false);
-                    layer.LineTo(new Point(a.X+.0001,a.Y),true,false);
-                }
-                geometry.Freeze();dots.Add(batch.Key,geometry);
             }
         }
         IEnumerable<Star> InBox(double cx,double cy,double rx,double ry)
@@ -80,139 +47,161 @@ namespace LocalWatch
                 foreach(var a in group)if(Math.Abs(a.X-cx)<=rx&&Math.Abs(a.Y-cy)<=ry)yield return a;
             }
         }
-        BitmapSource overviewImage;
-        bool overviewLight;
-        Rect worldBounds;
+        Rect worldBounds=Rect.Empty;
         void CacheOverview()
         {
-            if(overviewImage!=null&&overviewLight==Themes.Current.Light)return;
-            // The interface and changing overlays stay vector-based. Cache the static overview once.
-            Rect bounds=Rect.Empty;
-            foreach(var s in nodes)bounds.Union(new Point(s.X,s.Y));
-            bounds.Inflate(bounds.Width*.035,bounds.Height*.035);
-            double scale=Math.Min(14,2048/Math.Max(bounds.Width,bounds.Height));
-            int width=(int)Math.Ceiling(bounds.Width*scale),height=(int)Math.Ceiling(bounds.Height*scale);
-            var drawing=new DrawingVisual();
-            using(var dc=drawing.RenderOpen()){
-                dc.PushTransform(new MatrixTransform(scale,0,0,scale,-bounds.Left*scale,-bounds.Top*scale));
-                DrawGraph(dc,4.8);
-                dc.Pop();
-            }
-            var image=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
-            image.Render(drawing);image.Freeze();
-            worldBounds=new Rect(bounds.Left,bounds.Top,width/scale,height/scale);
-            overviewImage=image;overviewLight=Themes.Current.Light;
+            if(!worldBounds.IsEmpty)return;
+            foreach(var a in nodes)worldBounds.Union(new Point(a.X,a.Y));
+            worldBounds.Inflate(worldBounds.Width*.035,worldBounds.Height*.035);
         }
-        void DrawGraph(DrawingContext d,double zoom)
+        Point RawWorldPoint(Star a){return new Point((a.X-x)*zoom+ActualWidth/2,(a.Y-y)*zoom+ActualHeight/2);}
+        readonly Dictionary<int,Rect> worldCards=new Dictionary<int,Rect>();
+        readonly HashSet<int> worldNames=new HashSet<int>();
+        readonly List<Star> worldDetails=new List<Star>();
+        readonly StreamGeometry[] worldLayers=new StreamGeometry[5]; // gates, borders, three security bands
+        HashSet<int> worldEvents=new HashSet<int>();
+        double worldX,worldY,worldW,worldH,worldZoom,worldDpi;
+        Star worldHome,worldSelected;
+        Typeface worldFont;
+        internal Rect WorldCard(Star a)
         {
-            d.DrawGeometry(null,PenOf(zoom<=12?"#46627F":"#497DA1",(zoom<=12?.5:1.15)/zoom),network);
-            bool light=Themes.Current.Light;
-            d.DrawGeometry(null,PenOf(light?"#223954":zoom<=12?"#8798AD":"#DAE8F6",(zoom<=12?.78:1.55)/zoom),crossRegion);
-            foreach(var batch in dots){
-                string color=(light?worldLightDots:worldDarkDots)[batch.Key];
-                var pen=PenOf(color,(zoom<6?2.1:zoom<=12?3.6:6)/zoom,null,true);
-                d.DrawGeometry(null,pen,batch.Value);
+            Rect box;return worldCards.TryGetValue(a.Id,out box)?box:Rect.Empty;
+        }
+        Point WorldPoint(Star a)
+        {
+            if(worldX!=x || worldY!=y || worldZoom!=zoom || worldW!=ActualWidth || worldH!=ActualHeight)return RawWorldPoint(a);
+            Rect box=WorldCard(a);
+            return box.IsEmpty?RawWorldPoint(a):AtlasCenter(box);
+        }
+        Star WorldCardAt(Point at)
+        {
+            Star result=null;double best=16;
+            foreach(var pair in worldCards){
+                if(pair.Value.Contains(at))return map.Stars[pair.Key];
+                double distance=(AtlasCenter(pair.Value)-at).LengthSquared;
+                if(distance<best){best=distance;result=map.Stars[pair.Key];}
             }
+            return result;
+        }
+        // Occupancy is measured in micro-card slots. A name consumes a contiguous
+        // block of the same slots; it never has a second symbol underneath it.
+        sealed class WorldGrid
+        {
+            readonly int cols,rows;
+            readonly double dx,dy;
+            readonly bool[] used;
+            int spare;
+            internal WorldGrid(double width,double height,double step,int count)
+            {
+                dx=step;dy=step*.6;
+                cols=(int)(width/dx);rows=(int)(height/dy);used=new bool[cols*rows];
+                spare=used.Length-count;
+            }
+            internal Rect Place(Point p,double w,double h,double top,int limit=-1)
+            {
+                if(limit<0)limit=Math.Max(cols,rows);
+                int nx=(int)Math.Ceiling(w/dx),ny=(int)Math.Ceiling((h+top)/dy);
+                // Always keep a slot for every other visible star, even during an alert burst.
+                if(nx>cols || ny>rows || nx*ny-1>spare)return Rect.Empty;
+                int ox=Math.Max(0,Math.Min(cols-nx,(int)Math.Round(p.X/dx-nx*.5)));
+                int oy=Math.Max(0,Math.Min(rows-ny,(int)Math.Round((p.Y-top*.5)/dy-ny*.5)));
+                for(int r=0;r<=limit;r++){
+                    for(int j=Math.Max(0,oy-r);j<=Math.Min(rows-ny,oy+r);j++){
+                        int stride=Math.Abs(j-oy)==r?1:2*r;
+                        for(int i=ox-r;i<=ox+r;i+=stride){
+                            if(i<0 || i+nx>cols || used[j*cols+i])continue;
+                            bool free=true;
+                            for(int v=j;free && v<j+ny;v++)for(int u=i;u<i+nx;u++)if(used[v*cols+u]){free=false;break;}
+                            if(!free)continue;
+                            for(int v=j;v<j+ny;v++)for(int u=i;u<i+nx;u++)used[v*cols+u]=true;
+                            spare-=nx*ny-1;
+                            return new Rect((i+nx*.5)*dx-w/2,(j+ny*.5)*dy+(top-h)/2,w,h);
+                        }
+                    }
+                }
+                return Rect.Empty;
+            }
+        }
+        static int WorldBand(Star a){return a.Security>=.45?0:a.Security>0?1:2;}
+        void ArrangeWorld()
+        {
+            var visible=InBox(x,y,ActualWidth/(2*zoom),ActualHeight/(2*zoom)).ToList();
+            var events=new HashSet<int>(visible.Where(HasAtlasEvent).Select(a=>a.Id));
+            if(worldX==x && worldY==y && worldZoom==zoom && worldW==ActualWidth && worldH==ActualHeight &&
+               worldFont==font && worldDpi==renderDpi && worldHome==Home && worldSelected==Selected && worldEvents.SetEquals(events))return;
+            worldX=x;worldY=y;worldZoom=zoom;worldW=ActualWidth;worldH=ActualHeight;
+            worldFont=font;worldDpi=renderDpi;worldHome=Home;worldSelected=Selected;worldEvents=events;
+            worldCards.Clear();worldNames.Clear();worldDetails.Clear();
+            double step=Math.Min(zoom<=12?5:8,Math.Max(2,zoom*1.05));
+            while(Math.Floor(ActualWidth/step)*Math.Floor(ActualHeight/(step*.6))<visible.Count)step*=.8;
+            var grid=new WorldGrid(ActualWidth,ActualHeight,step,visible.Count);
+            var mini=new List<Star>();
+            var neighbors=Selected==null?new HashSet<int>():new HashSet<int>(Selected.Gates);
+            var priority=visible.Where(a=>a==Selected || a==Home || events.Contains(a.Id)).OrderByDescending(a=>a==Selected?2:a==Home?1:0);
+            var rest=visible.Where(a=>a!=Selected && a!=Home && !events.Contains(a.Id));
+            if(zoom>12)rest=rest.OrderByDescending(a=>neighbors.Contains(a.Id)).ThenByDescending(a=>a.Gates.Length);
+            foreach(var a in priority.Concat(rest)){
+                bool alert=events.Contains(a.Id),focus=a==Home || a==Selected;
+                var p=RawWorldPoint(a);Rect box=Rect.Empty;
+                if(zoom>12 && (focus || alert || worldNames.Count<160)){
+                    var title=ChartText(a.DisplayName,NameSize(14,zoom/60),"#F3F9FF");
+                    box=grid.Place(p,Math.Max(62,title.Width+16+(alert?26:0))+8,title.Height+16,alert?10:0,focus?16:alert?8:neighbors.Contains(a.Id)?5:2);
+                    if(!box.IsEmpty){box.Inflate(-4,-4);worldNames.Add(a.Id);}
+                }
+                if(box.IsEmpty && (alert || focus)){
+                    box=grid.Place(p,alert?58:22,20,alert?10:0,24);
+                    if(!box.IsEmpty)box.Inflate(-4,-4);
+                }
+                if(box.IsEmpty){mini.Add(a);continue;}
+                worldCards.Add(a.Id,box);worldDetails.Add(a);
+            }
+            for(int i=0;i<worldLayers.Length;i++)worldLayers[i]=new StreamGeometry();
+            using(var high=worldLayers[2].Open())using(var low=worldLayers[3].Open())using(var nul=worldLayers[4].Open()){
+                var bands=new[]{high,low,nul};
+                foreach(var a in mini){
+                    var box=grid.Place(RawWorldPoint(a),step*.8,step*.4,0);
+                    worldCards.Add(a.Id,box);
+                    var layer=bands[WorldBand(a)];
+                    layer.BeginFigure(box.TopLeft,true,true);layer.LineTo(box.TopRight,true,false);
+                    layer.LineTo(box.BottomRight,true,false);layer.LineTo(box.BottomLeft,true,false);
+                }
+            }
+            using(var gates=worldLayers[0].Open())using(var borders=worldLayers[1].Open()){
+                foreach(var pair in worldGates){
+                    Star a=pair.Item1,b=pair.Item2;
+                    Point p=WorldPoint(a),q=WorldPoint(b);
+                    if(Math.Max(p.X,q.X)<0 || Math.Max(p.Y,q.Y)<0 || Math.Min(p.X,q.X)>ActualWidth || Math.Min(p.Y,q.Y)>ActualHeight)continue;
+                    var path=a.Region==b.Region?gates:borders;
+                    path.BeginFigure(p,false,false);path.LineTo(q,true,false);
+                }
+            }
+            foreach(var layer in worldLayers)layer.Freeze();
         }
         void DrawWorld(DrawingContext d)
         {
-            worldCards.Clear();
-            if(zoom<9)CacheOverview();
-            d.PushTransform(new MatrixTransform(zoom,0,0,zoom,ActualWidth/2-x*zoom,ActualHeight/2-y*zoom));
-            if(overviewImage!=null && zoom<9)d.DrawImage(overviewImage,worldBounds);
-            else DrawGraph(d,zoom);
-            d.Pop();
-            foreach(var a in new[]{Home,Selected}){
-                if(a==null||!a.Plotted)continue;
-                foreach(var id in a.Gates){Star b;if(map.Stars.TryGetValue(id,out b)&&b.Plotted)d.DrawLine(a==Selected?PenOf("#FFDE69",1.5):near,P(a),P(b));}
-            }
-        }
-        readonly List<KeyValuePair<Rect,Star>> worldCards=new List<KeyValuePair<Rect,Star>>();
-        Star WorldCardAt(Point at)
-        {
-            foreach(var card in worldCards)if(card.Key.Contains(at))return card.Value;
-            return null;
-        }
-        // 'taken' is also the label budget. Query real positions separately, including
-        // unlabelled systems and local-count badges drawn after the name pass.
-        bool WorldCardFits(Rect box,List<Rect> taken,Star covered)
-        {
-            if(!Inside(box.TopLeft)||!Inside(box.BottomRight))return false;
-            foreach(var other in taken)if(box.IntersectsWith(other))return false;
-            double cx=x+(box.Left+box.Width/2-ActualWidth/2)/zoom;
-            double cy=y+(box.Top+box.Height/2-ActualHeight/2)/zoom;
-            foreach(var s in InBox(cx,cy,(box.Width/2+22)/zoom,(box.Height/2+22)/zoom)){
-                if(s==covered)continue;
-                var p=P(s);
-                double r=Risk.Contains(s.Id)?21:s==Selected||s==Home?17:Hits.ContainsKey(s.Id)||Intel.Missing.Contains(s.Id)?12:zoom<=12?2:4;
-                if(box.IntersectsWith(new Rect(p.X-r,p.Y-r,2*r,2*r)))return false;
-            }
-            foreach(var entry in Local){
-                Star s;if(!map.Stars.TryGetValue(entry.Key,out s)||!OnMap(s))continue;
-                if(box.IntersectsWith(LocalBadge(P(s),ChartText(entry.Value.ToString(),12,"#FFFAFA").Width)))return false;
-            }
-            return true;
-        }
-        bool DrawWorldCard(DrawingContext d,Star a,Point p,List<Rect> taken)
-        {
-            int count;Hits.TryGetValue(a.Id,out count);
-            bool alert=Risk.Contains(a.Id)||Intel.Missing.Contains(a.Id);
-            bool marked=a==Home||a==Selected||alert||count>0||Local.ContainsKey(a.Id);
-            bool port=zoom>12&&worldPorts.Contains(a.Id);
-            bool solid=port||a==Selected||a==Home;
-            string tint=a==Selected?"#FFDE69":a==Home?"#91EBDA":count>0||a.IsLowSec?"#FF8E99":alert?"#FFBC77":
-                a.Region=="静寂谷"?"#63CBFF":a.Region=="特布特"?"#FFBC77":a.Region=="伏尔戈"?"#BAA4FF":a.Region=="长征"?"#91EBDA":a.Tint;
-            var title=ChartText(a.DisplayName+(count>0?"  ×"+count:""),NameSize(marked?14:12,zoom/60),solid?"#081524":"#F3F9FF");
-            double w=Math.Max(zoom>12?62:0,title.Width+14),h=Math.Max(23,title.Height+6);
-            double pad=a==Selected?8:solid?5:2;
-            // Place ordinary cards on the gate junction. Never cover a locator or
-            // warning: attach its card with a short leader, leaving the marker live.
-            int limit=zoom<=12 && a==Selected?240:marked?64:zoom>12?8:16;
-            for(int i=zoom>12&&!marked?-1:0;i<limit;i++){
-                double dx=0,dy=0;
-                if(i>=0){
-                    double gap=pad+(marked?23:6)+i/8*9;
-                    int side=i%8;
-                    dx=side==2||side==3?0:(side==0||side==4||side==6?1:-1)*(w/2+gap);
-                    dy=side<2?0:(side==2||side==4||side==5?1:-1)*(h/2+gap);
-                }
-                var box=new Rect(p.X+dx-w/2,p.Y+dy-h/2,w,h);
-                var bounds=Rect.Inflate(box,pad,pad);
-                if(!WorldCardFits(bounds,taken,i<0?a:null))continue;
-                if(i>=0){
-                    var end=new Point(Math.Max(box.Left,Math.Min(box.Right,p.X)),Math.Max(box.Top,Math.Min(box.Bottom,p.Y)));
-                    var delta=end-p;
-                    d.DrawLine(PenOf(tint,1),p+delta*((marked?18:3)/delta.Length),end);
-                }
-                if(a==Selected)d.DrawRoundedRectangle(null,PenOf(tint,1),Rect.Inflate(box,6,6),8,8);
-                if(solid)d.DrawRoundedRectangle(null,PenOf(a==Selected?tint:"#F3F9FF",1),Rect.Inflate(box,3,3),6,6);
-                if(!solid)d.DrawRoundedRectangle(Ink("#081524"),null,box,5,5);
-                d.DrawRoundedRectangle(Ink(solid?tint:"#30"+tint.Substring(1)),PenOf(tint,1),box,5,5);
-                d.DrawText(title,new Point(box.X+(w-title.Width)/2,box.Y+(h-title.Height)/2-.5));
-                taken.Add(bounds);worldCards.Add(new KeyValuePair<Rect,Star>(box,a));
-                return true;
-            }
-            return false;
-        }
-        void DrawConstellation(DrawingContext d,IEnumerable<Star> visible)
-        {
+            ArrangeWorld();
+            bool light=Themes.Current.Light;
+            var colors=light?worldLight:worldDark;
+            d.DrawGeometry(null,PenOf(zoom<=12?"#8046627F":"#497DA1",zoom<=12?.5:1.15),worldLayers[0]);
+            d.DrawGeometry(null,PenOf(light?"#223954":zoom<=12?"#8798AD":"#DAE8F6",zoom<=12?.78:1.55),worldLayers[1]);
             var focus=hovered??Selected;
-            if(focus==null || focus.ConstellationId==0)return;
-            bool lit=hovered!=null;
-            var glow=Ink(Themes.Current.Light?"#240284C7":"#265ADFFF");
-            var outline=PenOf(Themes.Current.Light?"#990284C7":"#996EE7FF",lit?1.6:1);
-            var link=PenOf(Themes.Current.Light?"#660284C7":"#706EE7FF",lit?2:1.25);
-            foreach(var a in visible){
-                if(a.ConstellationId!=focus.ConstellationId)continue;
-                var p=P(a);
-                foreach(int id in a.Gates){
-                    Star b;
-                    if(id>a.Id && map.Stars.TryGetValue(id,out b) && b.Plotted && b.ConstellationId==a.ConstellationId)
-                        d.DrawLine(link,p,P(b));
+            if(nearby && zoom>12 && focus!=null && focus.ConstellationId!=0){
+                var link=PenOf(light?"#990284C7":"#996EE7FF",2);
+                foreach(var id in worldCards.Keys){
+                    var a=map.Stars[id];if(a.ConstellationId!=focus.ConstellationId)continue;
+                    foreach(int gate in a.Gates){
+                        Star b;if(gate>id && map.Stars.TryGetValue(gate,out b) && b.Plotted && b.ConstellationId==a.ConstellationId)
+                            d.DrawLine(link,WorldPoint(a),WorldPoint(b));
+                    }
                 }
-                if(lit){d.DrawEllipse(glow,null,p,14,14);d.DrawEllipse(glow,null,p,10,10);}
-                d.DrawEllipse(null,outline,p,6,6);
             }
+            foreach(var a in new[]{Home,Selected}.Distinct()){
+                if(a==null||!a.Plotted)continue;
+                foreach(var id in a.Gates){Star b;if(map.Stars.TryGetValue(id,out b)&&b.Plotted)d.DrawLine(a==Selected?PenOf("#FFDE69",1.5):near,WorldPoint(a),WorldPoint(b));}
+            }
+            DrawNavigation(d);
+            for(int i=0;i<3;i++)d.DrawGeometry(Ink(colors[i]),null,worldLayers[i+2]);
+            foreach(var a in worldDetails)DrawWorldCard(d,a,worldCards[a.Id],worldNames.Contains(a.Id),colors[WorldBand(a)],zoom>12 && worldPorts.Contains(a.Id));
         }
         internal FormattedText ChartText(string value,double size,string color)
         {
@@ -238,7 +227,7 @@ namespace LocalWatch
             CompositionTarget.Rendering-=ZoomFrame;clock.Stop();
         }
         internal double Zoom {get{return zoom;}}
-        internal Point Project(Star s){return P(s);}
+        internal Point Project(Star s){return cluster==null?RawWorldPoint(s):P(s);}
         public void Scale(double factor,Point? where=null)
         {
             ClearHover();anchor=where??new Point(ActualWidth/2,ActualHeight/2);

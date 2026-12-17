@@ -3,7 +3,10 @@
 > Updated by DSH Coordinator / `fast-worker`. Shared-file locks (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) must be recorded here before editing.
 
 ## Active Locks
-- All locks released. No Claude Opus.
+- All locks released. No XAML ID changes or Claude Opus.
+
+## Task Queue (v2.6.1-beta.8)
+- Done: scan68 dual site, cards68 event diamonds, world68 card layout, ring68 single bends, docs68 release text. Lead integrated, fixed repeated hull, verified 48 ships live and 990 checks + XAML.
 
 ## Task Queue (v2.6.1-beta.7)
 - Done: grid67 Vale B and North C, globe67 world B, cards67 atlas labels, straight67 ring gates, notes67 docs. Lead integrated Chart.cs, build.ps1, independent layout preferences, previews and tests. 972 checks + XAML render; 220/237 straight at 1440×870. No XAML IDs changed.

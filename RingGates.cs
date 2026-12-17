@@ -16,6 +16,9 @@ namespace LocalWatch
         double ringWidth,ringHeight,ringZoom;
         internal int StraightRingGateCount {get;private set;}
         internal int RoutedRingGateCount {get{return ringRoutes.Count;}}
+        internal int RingGateBendCount {get;private set;}
+        internal int MaxRingGateBends {get;private set;}
+        internal double MaxRingGateTurnDegrees {get;private set;}
 
         void DrawRingGate(DrawingContext d,Pen pen,Star a,Star b)
         {
@@ -23,6 +26,7 @@ namespace LocalWatch
             if(ringMembers!=cluster || ringWidth!=ActualWidth || ringHeight!=ActualHeight || ringZoom!=zoom){
                 ringMembers=cluster;ringWidth=ActualWidth;ringHeight=ActualHeight;ringZoom=zoom;
                 ringRoutes.Clear();StraightRingGateCount=0;
+                RingGateBendCount=MaxRingGateBends=0;MaxRingGateTurnDegrees=0;
                 ringCards=new Rect[cluster.Length];
                 for(int i=0;i<cluster.Length;i++){
                     var box=AtlasCard(cluster[i]);
@@ -38,6 +42,12 @@ namespace LocalWatch
                 offsets=RingOffsets(a,b,start,end);
                 ringRoutes.Add(key,offsets);
                 if(offsets.Length==0)StraightRingGateCount++;
+                else{
+                    RingGateBendCount+=offsets.Length;
+                    MaxRingGateBends=Math.Max(MaxRingGateBends,offsets.Length);
+                    MaxRingGateTurnDegrees=Math.Max(MaxRingGateTurnDegrees,
+                        Math.Abs(Vector.AngleBetween(offsets[0],end-start-offsets[0])));
+                }
             }
             var origin=P(a);var previous=origin;
             foreach(var offset in offsets){
@@ -60,63 +70,59 @@ namespace LocalWatch
 
         Vector[] RingOffsets(Star a,Star b,Point start,Point end)
         {
-            var offsets=ringDirect;
-            List<Rect> blockers=null;
-            // Solve only for cards actually hit. If a detour encounters another
-            // card, add that constraint and solve again instead of routing the
-            // entire atlas through an all-pairs visibility graph.
-            while(true){
-                int known=blockers==null?0:blockers.Count;
-                for(int i=0;i<ringCards.Length;i++){
-                    if(cluster[i]==a || cluster[i]==b)continue;
-                    var box=ringCards[i];
-                    var p=start;
-                    for(int j=0;j<=offsets.Length;j++){
-                        var q=j==offsets.Length?end:start+offsets[j];
-                        if(RingHits(p,q,box)){
-                            if(blockers==null)blockers=new List<Rect>();
-                            if(!blockers.Contains(box))blockers.Add(box);
-                            break;
-                        }
-                        p=q;
-                    }
-                }
-                if(blockers==null || blockers.Count==known)return offsets;
-                offsets=RingDetour(start,end,blockers);
+            Vector axis=end-start;
+            bool ambiguous=false;
+            for(int i=0;i<ringCards.Length;i++){
+                var other=cluster[i];
+                if(other==a || other==b)continue;
+                var box=ringCards[i];
+                if(!RingHits(start,end,box))continue;
+                // A long straight run remains traceable under the edge of an
+                // opaque plate. Don't let it appear to join a real neighbour
+                // or pass through the centre as if it were two separate gates.
+                if(axis.Length>=3*box.Width && !RingHits(start,end,RingCore(a,b,other,box)))continue;
+                ambiguous=true;break;
             }
+            if(!ambiguous)return ringDirect;
+
+            // Search both sides for a single shallow turn. Never chain bends
+            // along card corners: if the corridor is too tight, go underneath.
+            Vector normal=new Vector(-axis.Y,axis.X),best=new Vector();
+            double limit=45;
+            for(int step=1;step<=16;step++){
+                double height=step/80.0;
+                // The midpoint has the smallest turn at this lateral distance.
+                if(2*Math.Atan(2*height)*180/Math.PI>=limit)break;
+                for(int quarter=1;quarter<=3;quarter++)for(int side=-1;side<=1;side+=2){
+                    Vector bend=axis*(quarter*.25)+normal*(height*side);
+                    double turn=Math.Abs(Vector.AngleBetween(bend,axis-bend));
+                    if(turn>=limit)continue;
+                    Point corner=start+bend;
+                    bool clear=true;
+                    for(int i=0;i<ringCards.Length;i++){
+                        if(cluster[i]==a || cluster[i]==b)continue;
+                        var box=ringCards[i];
+                        // Keep the turn visible. The straight legs may still skim
+                        // unrelated plates in a tight cluster, just like a direct gate.
+                        double pad=Math.Min(1.5,box.Height*.1);
+                        box.Inflate(pad,pad);
+                        if(!RingHits(start,corner,box) && !RingHits(corner,end,box))continue;
+                        if(box.Contains(corner)){clear=false;break;}
+                        box=RingCore(a,b,cluster[i],ringCards[i]);
+                        box.Inflate(pad,pad);
+                        if(RingHits(start,corner,box) || RingHits(corner,end,box)){clear=false;break;}
+                    }
+                    if(clear){best=bend;limit=turn;}
+                }
+            }
+            return limit<45?new[]{best}:ringDirect;
         }
 
-        // Shortest visible polyline through slightly outset card corners.
-        static Vector[] RingDetour(Point start,Point end,List<Rect> blockers)
+        static Rect RingCore(Star a,Star b,Star other,Rect box)
         {
-            var points=new List<Point>{start,end};
-            foreach(var box in blockers){
-                var r=box;
-                double pad=Math.Min(2,Math.Min(r.Height,r.Width)*.1);
-                r.Inflate(pad,pad);
-                points.Add(r.TopLeft);points.Add(r.TopRight);points.Add(r.BottomLeft);points.Add(r.BottomRight);
-            }
-            int n=points.Count;
-            var done=new bool[n];var previous=new int[n];var cost=new double[n];
-            for(int i=1;i<n;i++)cost[i]=double.PositiveInfinity;
-            while(true){
-                int u=-1;
-                for(int i=0;i<n;i++)if(!done[i] && (u<0 || cost[i]<cost[u]))u=i;
-                if(u<0 || double.IsInfinity(cost[u]))return ringDirect; // Overlapping cards in a degenerate layout.
-                if(u==1)break;
-                done[u]=true;
-                for(int v=1;v<n;v++){
-                    if(done[v])continue;
-                    double next=cost[u]+(points[v]-points[u]).Length;
-                    if(next>=cost[v])continue;
-                    bool clear=true;
-                    foreach(var box in blockers)if(RingHits(points[u],points[v],box)){clear=false;break;}
-                    if(clear){cost[v]=next;previous[v]=u;}
-                }
-            }
-            var result=new List<Vector>();
-            for(int i=previous[1];i!=0;i=previous[i])result.Add(points[i]-start);
-            result.Reverse();return result.ToArray();
+            if(Array.IndexOf(a.Gates,other.Id)<0 && Array.IndexOf(b.Gates,other.Id)<0)
+                box.Inflate(-box.Width*.3,-box.Height*.3);
+            return box;
         }
     }
 }

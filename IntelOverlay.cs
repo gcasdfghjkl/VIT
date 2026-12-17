@@ -29,49 +29,7 @@ namespace LocalWatch
             return String.Join("   /   ",new[]{watch==null?"":watch.Detail,
                 item==null?"":item.Brief,loss==null?"":"zKB 损失 "+loss.Brief}.Where(t=>t!=""));
         }
-        void DrawMissing(DrawingContext d,Point p)
-        {
-            var pen=PenOf("#CA8A04",1.5,DashStyles.Dash);
-            d.PushOpacity(0.75);
-            d.DrawEllipse(null,pen,p,11,11);
-            d.Pop();
-        }
-        void Warning(DrawingContext d,Star a,Point p)
-        {
-            if(Intel.EssAlerts.ContainsKey(a.Id)){
-                d.DrawEllipse(Ink("#38F59E0B"),PenOf("#F59E0B",2.2,essDash),p,15.5,15.5);
-                d.DrawEllipse(Ink("#FBBF24"),null,new Point(p.X+11,p.Y-11),3.2,3.2);
-            }
-            bool crowd=Intel.Crowds.Contains(a.Id),valuable=Intel.Valuable.Contains(a.Id);
-            if(crowd){
-                d.DrawEllipse(Ink("#A80B1937"),PenOf("#FF526E",1.8),p,14,14);
-                d.DrawEllipse(Ink("#920D28"),PenOf("#EF4562",2.6),p,10,10);
-            }
-            if(valuable){
-                var crown=PenOf("#FFE053",2.4);
-                d.PushTransform(new RotateTransform(45,p.X,p.Y));
-                d.DrawRectangle(null,crown,new Rect(p.X-10,p.Y-10,20,20));d.Pop();
-                if(!crowd)d.DrawEllipse(Ink("#FFD640"),null,p,5,5);
-            }
-            if(Intel.Watches.Any(w=>w.Latest.At==a)){
-                var pulse=new DoubleAnimation(.45,1,TimeSpan.FromSeconds(.95)){AutoReverse=true,
-                    RepeatBehavior=RepeatBehavior.Forever,BeginTime=TimeSpan.FromSeconds(-(DateTime.UtcNow.TimeOfDay.TotalSeconds%1.9))};
-                d.PushOpacity(1,pulse.CreateClock());
-                d.DrawEllipse(null,PenOf("#FF85DB",2.7),p,17,17);
-                d.Pop();
-                d.DrawEllipse(Ink("#FF85DB"),null,new Point(p.X,p.Y-17),3.3,3.3);
-                return;
-            }
-            if(crowd || valuable)return;
-            double energy;if(!Intel.Strength.TryGetValue(a.Id,out energy))return;
-            bool low=Intel.LowPriority.Contains(a.Id);
-            d.PushOpacity(low?0.42:(.16+.84*energy));
-            var warning=PenOf(low?"#71717A":"#FFAA79",low?1.2:1.3+energy);
-            d.PushTransform(new RotateTransform(45,p.X,p.Y));
-            d.DrawRectangle(null,warning,new Rect(p.X-10,p.Y-10,20,20));d.Pop();
-            d.DrawEllipse(Ink(low?"#94A3B8":"#FF935E"),null,p,low?3.8:4.5,low?3.8:4.5);
-            d.Pop();
-        }
+
         Typeface uiFont=Themes.ActiveUiTypeface;
         readonly Dictionary<string,FormattedText> noteCache=new Dictionary<string,FormattedText>();
         internal void SetIntel(IntelFrame next,int seconds)
@@ -242,12 +200,8 @@ namespace LocalWatch
                 string[] pilots=loss||clear||missing?new string[0]:item.Targets;
                 string essCountdown=ess?(item.EssDurationSeconds>0?"倒计时 "+ChannelIntel.FormatCountdown((int)Math.Ceiling(left)):"等待倒计时确认")+(item.EssBank!=""?" "+item.EssBank:""):"";
                 string row=ess?essCountdown:missing?"等待新情报 "+(int)Math.Ceiling(left)+"s 后报安全":loss?item.Brief:focus?(hull==""&&watch.Manual?"手标 "+watch.Name:hull==""?watch.Evidence.WatchReason:hull):
-                    pilots.Length==0?item.Brief:String.Join(" ",new[]{item.Quantity==""?"":item.Quantity+"人",hull}.Where(v=>v!=""));
-                if(pilots.Length>0 && !focus && !missing && !ess){
-                    var tags=item.Brief.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries)
-                        .Where(t=>t!=hull&&!t.EndsWith("人")&&!pilots.Any(n=>t.IndexOf(n,StringComparison.OrdinalIgnoreCase)>=0));
-                    row=String.Join(" ",new[]{row,String.Join(" ",tags)}.Where(v=>v!=""));
-                }
+                    pilots.Length==0?item.Brief:ChannelIntel.PilotRow(item);
+
                 string detail=ess?(hull!=""?hull:(item.Quantity!=""?item.Quantity+"人":"")):focus?(watch.Name==""?"星系线索":(item.Targets.Length>1?watch.Name+" ":"")+watch.Verification)+"  "+(int)Math.Ceiling(left)+"s":
                     track!=null?String.Join(" → ",track.Stops.Select(s=>s.At.Name)):"";
                 bool scan=item.Scan!=null && !clear && !missing && !loss;

@@ -529,27 +529,17 @@ namespace LocalWatch
 
         void DrawReach(DrawingContext d)
         {
-            bool far=cluster==null && zoom<12;
-            double radius=far?2.6:9;
-            var blue=PenOf(InnerColor,far?1:2.2);
-            var purple=PenOf(OuterColor,blue.Thickness);
-            if(!Projecting)foreach(var id in Reach){
+            if(Projecting)return; // ring cards already encode reach and rally
+            bool far=cluster==null && zoom<=12;
+            foreach(var id in Reach){
                 var star=map.Stars[id];
                 if(!OnMap(star))continue;
-                var point=P(star);
-                bool cyan=ReachColor(star)==InnerColor;
-                if(!far)d.DrawEllipse(Ink(cyan?"#3657D7FF":"#3CC09AFF"),null,point,13,13);
-                d.DrawEllipse(Ink(cyan?"#852186B4":"#85583C9C"),cyan?blue:purple,point,radius,radius);
+                var box=cluster==null?WorldCard(star):AtlasCard(star);
+                if(!box.IsEmpty)d.DrawRoundedRectangle(null,PenOf(ReachColor(star),far?1:2),AtlasRim(box,far?1:3),far?0:4,far?0:4);
             }
             if(!OnMap(Rally))return;
-            var p=P(Rally);
-            d.DrawEllipse(Ink("#544ADAEF"),null,p,17,17);
-            var bracket=PenOf("#E8FAFF",2.4);
-            for(int i=-1;i<=1;i+=2)for(int j=-1;j<=1;j+=2){
-                var corner=new Point(p.X+i*13,p.Y+j*13);
-                d.DrawLine(bracket,corner,new Point(corner.X-i*7,corner.Y));
-                d.DrawLine(bracket,corner,new Point(corner.X,corner.Y-j*7));
-            }
+            var rally=cluster==null?WorldCard(Rally):AtlasCard(Rally);
+            if(!rally.IsEmpty)d.DrawRoundedRectangle(null,PenOf("#FFDE69",2),AtlasRim(rally,far?2:5),4,4);
         }
     }
 }

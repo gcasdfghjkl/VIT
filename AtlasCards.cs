@@ -20,6 +20,8 @@ namespace LocalWatch
         static readonly string[] atlasBright={"#63CBFF","#FFBC77","#BAA4FF","#91EBDA","#FFA7C4","#C0E38A"};
         static readonly string[] atlasDeep={"#0369A1","#B45309","#6D28D9","#047857","#BE185D","#4D7C0F"};
         static readonly Geometry atlasTriangle=Geometry.Parse("M0,-1 L1,1 -1,1 Z").GetAsFrozen() as Geometry;
+        static readonly Geometry atlasDiamond=Geometry.Parse("M0,-1 L1,0 0,1 -1,0 Z").GetAsFrozen() as Geometry;
+        static readonly string[] noAtlasEvents=new string[0];
 
         Rect AtlasCard(Star a)
         {
@@ -134,6 +136,87 @@ namespace LocalWatch
             if(!Reach.Contains(a.Id))return light?"#475569":"#A2B5D0";
             return (light?atlasDeep:atlasBright)[inner.Contains(a.Id)?0:2];
         }
+        bool HasAtlasEvent(Star a)
+        {
+            int id=a.Id;
+            // Watches, crowds, ESS and active reports are also members of Risk.
+            if(Risk.Contains(id) || Hits.ContainsKey(id) || Local.ContainsKey(id) || Intel.Missing.Contains(id) || Intel.SafeConfirmed.ContainsKey(id))return true;
+            foreach(var loss in Losses)if(loss.At==a)return true;
+            return false;
+        }
+        internal string[] AtlasEvents(Star a,bool light)
+        {
+            if(!HasAtlasEvent(a))return noAtlasEvents;
+            int id=a.Id;
+            var colors=new List<string>();
+            if(Intel.EssAlerts.ContainsKey(id))colors.Add(light?"#B45309":"#FF9B33");
+            if(Intel.Watches.Any(w=>w.Latest.At==a))colors.Add(light?"#A21CAF":"#F58BFA");
+            if(Intel.Crowds.Contains(id))colors.Add(light?"#BE123C":"#FF4874");
+            if(Intel.Valuable.Contains(id))colors.Add(light?"#967100":"#FFE255");
+            Signal report;
+            if(Intel.ActiveReports.TryGetValue(id,out report)){
+                if(report.SpecialWatch)colors.Add(light?"#6D28D9":"#BBA0FF");
+                if(report.Scan!=null)colors.Add(light?"#0369A1":"#69CBFF");
+                if(report.Wormhole)colors.Add(light?"#0F766E":"#5DE9D6");
+                if(report.KillReport)colors.Add(light?"#1D4ED8":"#88A7FF");
+            }
+            if(Risk.Contains(id) && (report!=null || colors.Count==0))colors.Add(Intel.LowPriority.Contains(id)?
+                light?"#475569":"#B7C6D8":light?"#C2410C":"#FF895F");
+            if(Hits.ContainsKey(id))colors.Add(Newest.Contains(id)?light?"#DC0000":"#FF4646":light?"#991B1B":"#EB6363");
+            if(Losses.Any(e=>e.At==a))colors.Add(light?"#9D174D":"#FF94B5");
+            if(Intel.Missing.Contains(id))colors.Add(light?"#854D0E":"#E8BD72");
+            if(Intel.SafeConfirmed.ContainsKey(id))colors.Add(light?"#15803D":"#74ED91");
+            if(Local.ContainsKey(id))colors.Add(light?"#075985":"#55E5FF");
+            return colors.ToArray();
+        }
+        // Keep the rail within the plate's horizontal footprint. At tight CCP
+        // coordinates use the available gap first, then reserve the rest inside.
+        double AtlasRailTop(Rect box)
+        {
+            double top=Math.Max(0,box.Top-10);
+            foreach(var r in atlasCards.Values)
+                if(r.Bottom<=box.Top && r.Bottom>top && r.Right>=box.Left && r.Left<=box.Right)top=r.Bottom+1;
+            if(Projecting)foreach(var r in mapCaptions)
+                if(r.Bottom<=box.Top && r.Bottom>top && r.Right>=box.Left && r.Left<=box.Right)top=r.Bottom+1;
+            return Math.Min(box.Top,top);
+        }
+        void DrawAtlasEvents(DrawingContext d,Star a,Rect box,string[] colors,bool light)
+        {
+            if(colors.Length==0)return;
+            int n;
+            if(Local.TryGetValue(a.Id,out n)){
+                var count=ChartText(n.ToString(),10,"#FFFFFF");
+                double width=Math.Min(box.Width*.43,count.Width+5);
+                d.DrawRoundedRectangle(Ink(n>=10?"#890D27":"#A12245"),null,new Rect(box.Left,box.Top,width,box.Height),2,2);
+                AtlasText(d,count,new Rect(box.Left,box.Top,width,box.Height));
+                box.X+=width;box.Width-=width;
+            }
+            double step=Math.Min(Math.Min(10,box.Height),box.Width/colors.Length);
+            if(step<=0)return;
+            double size=step*.46;
+            var outline=Ink(light?"#FFFFFF":"#08111F");
+            for(int i=0;i<colors.Length;i++){
+                d.PushTransform(new MatrixTransform(size,0,0,size,box.Right-step*(i+.5),box.Bottom-step/2));
+                d.DrawGeometry(outline,null,atlasDiamond);
+                d.PushTransform(new ScaleTransform(.78,.78));
+                d.DrawGeometry(Ink(colors[i]),null,atlasDiamond);d.Pop();d.Pop();
+            }
+        }
+        static void AtlasText(DrawingContext d,FormattedText title,Rect box)
+        {
+            if(box.Width<=1 || box.Height<=1 || title.Width<=0)return;
+            var center=AtlasCenter(box);
+            double sx=Math.Min(1,(box.Width-1)/title.Width);
+            double sy=Math.Min(Math.Min(1,sx*1.32),(box.Height-1)/title.Height);
+            sx=Math.Min(sx,sy);
+            d.PushTransform(new MatrixTransform(sx,0,0,sy,center.X-title.Width*sx/2,center.Y-title.Height*sy/2));
+            d.DrawText(title,new Point());d.Pop();
+        }
+        void DrawWorldCard(DrawingContext d,Star a,Rect box,bool named,string tint,bool port)
+        {
+            bool light=Themes.Current.Light;
+            DrawAtlasPlate(d,a,box,light,tint,port,false,false,a==Selected || a==hovered,named,true);
+        }
         void DrawAtlasCards(DrawingContext d,bool light)
         {
             var focus=hovered??Selected;
@@ -156,51 +239,53 @@ namespace LocalWatch
             var view=new Rect(RenderSize);
             foreach(var a in cluster){
                 Rect box=AtlasCard(a);if(box.IsEmpty || !view.IntersectsWith(box))continue;
-                var p=AtlasCenter(box);bool hub=AtlasHub(a),port=atlasPorts.Contains(a.Id),home=a==Home;
-                bool danger=Risk.Contains(a.Id),hot=Hits.ContainsKey(a.Id),missing=Intel.Missing.Contains(a.Id);
-                bool selected=a==Selected || a==hovered,highlight=marked.Contains(a.Id) || selected;
-                bool low=Projecting && RegionCluster==0 && a.IsLowSec;
-                bool solid=hub || port || home;
-                string accent=AtlasInk(a,light),fill=home && !hub?"#6EE7B7":accent;
-                string color=solid?(hub || home || !light?"#081524":"#FFFFFF"):light?"#0F172A":"#F3F9FF";
-                double radius=Math.Min(6,box.Height*.21);
-                if(danger || hot || home)d.DrawEllipse(home?beacon:flare,null,p,box.Width*.88,box.Height*1.4);
-                if(danger)Warning(d,a,p);
-                if(hub || port || low){
-                    string edge=hub?"#FFDE69":low?light?"#C2410C":"#FFBC77":light?"#334155":"#F3F9FF";
-                    d.DrawRoundedRectangle(null,PenOf(edge,low?1.6:1.15),AtlasRim(box,2),radius+1,radius+1);
-                    if(hub)d.DrawRoundedRectangle(null,PenOf(edge,1.25),AtlasRim(box,4.5),radius+2,radius+2);
-                }
-                if(danger || hot || home || highlight || missing || FocusLabels && Local.ContainsKey(a.Id)){
-                    string edge=danger?"#FF935E":hot?"#FF554C":home?light?"#047857":"#6EE7B7":missing?"#CA8A04":
-                        selected?light?"#0369A1":"#FFFFFF":light?"#0F766E":"#65F6CE";
-                    d.DrawRoundedRectangle(null,PenOf(edge,FocusLabels || selected || danger?2:1.4,missing && !danger?DashStyles.Dash:null),
-                        AtlasRim(box,hub?6.5:port || low?4:2),radius+2,radius+2);
-                }
-                if(!solid){
-                    d.DrawRoundedRectangle(Ink(light?"#FFFFFF":"#080F1D"),null,box,radius,radius);
-                    fill=(light?"#16":"#2E")+accent.Substring(1);
-                }
-                d.DrawRoundedRectangle(Ink(fill),PenOf(accent,1),box,radius,radius);
-                if(box.Width>5 && box.Height>3){
-                    double offset=a.IsTriglavian?box.Width*.096:0;
-                    if(offset>0){
-                        double k=Math.Min(offset*.85,box.Height*.26);
-                        d.PushTransform(new MatrixTransform(k,0,0,k,box.Left+offset+1,p.Y));
-                        d.DrawGeometry(Ink(light || solid?"#B91C1C":"#FF526E"),null,atlasTriangle);d.Pop();
-                    }
-                    var title=ChartText(a.DisplayName,Math.Max(6,Math.Min(20,Math.Round(box.Width*.26))),color);
-                    double scale=Math.Min(1,Math.Min((box.Width-4-2*offset)/title.Width,(box.Height-1)/title.Height));
-                    d.PushTransform(new MatrixTransform(scale,0,0,scale,p.X+offset-title.Width*scale/2,p.Y-title.Height*scale/2));
-                    d.DrawText(title,new Point());d.Pop();
-                    if(NameDrawn!=null)NameDrawn(a,box);
-                }
+                DrawAtlasPlate(d,a,box,light,AtlasInk(a,light),atlasPorts.Contains(a.Id),AtlasHub(a),
+                    Projecting && RegionCluster==0 && a.IsLowSec,marked.Contains(a.Id),true,false);
             }
             if(!Projecting && atlasExits.Count>0)DrawAtlasExits(d,light);
-            foreach(var a in cluster){
-                Rect box=AtlasCard(a);if(box.IsEmpty || !view.IntersectsWith(box))continue;
-                if(Hits.ContainsKey(a.Id))d.DrawEllipse(Ink(Newest.Contains(a.Id)?"#FF554C":"#E86570"),PenOf("#271A1A",1),box.TopRight,4,4);
-                if(Local.ContainsKey(a.Id))LocalCount(d,a,new Point(AtlasCenter(box).X,box.Top));
+        }
+        void DrawAtlasPlate(DrawingContext d,Star a,Rect box,bool light,string accent,bool port,bool hub,bool low,bool highlight,bool named,bool world)
+        {
+            bool selected=a==Selected || a==hovered,home=a==Home;
+            bool solid=hub || home || (port && !world);
+            string color=solid?(hub || home || !light?"#030B16":"#FFFFFF"):light?"#050E1C":"#FFFFFF";
+            double radius=Math.Min(5,box.Height*.2);
+            if(hub || port || low){
+                string edge=hub?light?"#926000":"#FFDE69":low?light?"#C2410C":"#FFBC77":light?"#334155":"#E5F0FF";
+                d.DrawRoundedRectangle(null,PenOf(edge,low?1.5:1),AtlasRim(box,2),radius+1,radius+1);
+                if(hub)d.DrawRoundedRectangle(null,PenOf(edge,1),AtlasRim(box,4),radius+2,radius+2);
+            }
+            if(home || highlight || selected || FocusLabels && Local.ContainsKey(a.Id)){
+                string edge=selected?light?"#0369A1":"#FFFFFF":light?"#047857":"#6EE7B7";
+                d.DrawRoundedRectangle(null,PenOf(edge,selected?2:1.5),AtlasRim(box,hub?6:port || low?4:2),radius+2,radius+2);
+            }
+            string fill=home && !hub?"#6EE7B7":accent;
+            if(!solid){
+                d.DrawRoundedRectangle(Ink(light?"#FFFFFF":"#050C18"),null,box,radius,radius);
+                fill=(light?"#10":"#20")+accent.Substring(1);
+            }
+            d.DrawRoundedRectangle(Ink(fill),PenOf(accent,1),box,radius,radius);
+            var textBox=box;
+            var colors=AtlasEvents(a,light);
+            if(colors.Length>0){
+                double top=world?box.Top-10:AtlasRailTop(box);
+                double inset=Math.Min(box.Height*.32,Math.Max(0,top+8-box.Top));
+                DrawAtlasEvents(d,a,new Rect(box.Left,top,box.Width,box.Top-top+inset),colors,light);
+                textBox.Y+=inset;textBox.Height-=inset;
+            }
+            if((named || world && colors.Length>0) && box.Width>5 && box.Height>3){
+                double offset=a.IsTriglavian?Math.Min(12,box.Width*.17):0;
+                if(offset>0){
+                    double k=Math.Min(offset*.44,textBox.Height*.26);
+                    d.PushTransform(new MatrixTransform(k,0,0,k,box.Left+offset/2+1,AtlasCenter(textBox).Y));
+                    d.DrawGeometry(Ink(light && port && !world && !home && !hub?"#FFFFFF":light || solid?"#9F1239":"#FF7087"),null,atlasTriangle);d.Pop();
+                }
+                double size=world && named?NameSize(14,zoom/60):Math.Max(7,Math.Min(16,Math.Round(box.Height*.78)));
+                textBox.X+=offset+1;textBox.Width-=offset+2;
+                int kills;
+                string label=world && named && Hits.TryGetValue(a.Id,out kills) && kills>0?a.DisplayName+" ×"+kills:a.DisplayName;
+                AtlasText(d,ChartText(label,size,color),textBox);
+                if(NameDrawn!=null)NameDrawn(a,box);
             }
         }
         // Separating-axis test for a gate segment against a caption rectangle.
@@ -213,6 +298,10 @@ namespace LocalWatch
         void DrawAtlasExits(DrawingContext d,bool light)
         {
             var taken=atlasCards.Values.Select(r=>AtlasRim(r,3)).ToList();
+            foreach(var a in cluster){
+                var card=AtlasCard(a);
+                if(!card.IsEmpty && HasAtlasEvent(a))taken.Add(new Rect(card.Left,card.Top-10,card.Width,10));
+            }
             var gates=new List<Tuple<Point,Point>>();
             foreach(var a in cluster)foreach(int id in a.Gates)
                 if(a.Id<id && layout.ContainsKey(id))gates.Add(Tuple.Create(P(a),P(map.Stars[id])));

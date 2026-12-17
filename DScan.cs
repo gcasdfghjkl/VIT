@@ -9,6 +9,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using JsonMap = System.Collections.Generic.Dictionary<string, object>;
 
 namespace LocalWatch
 {
@@ -19,17 +21,33 @@ namespace LocalWatch
 
         const int MaxBytes = 512 * 1024;
         const string Origin = "https://dscan.info/v/";
+        const string IcuOrigin = "https://dscan.icu/api/v/";
+        const string IcuKey = "icu:";
+        const string ShortId = "[A-Z0-9]{10}";
         const string Hex = "[0-9a-fA-F]{12}";
         static readonly Regex Id = new Regex(@"\A" + Hex + @"\z");
+        static readonly Regex IcuId = new Regex(@"\A" + ShortId + @"\z");
         static readonly Regex Link = new Regex(
-            @"(?:\A|[\s(<\[【（：])(?i:https://dscan\.info)/v/(" + Hex + @")(?=\z|[\s)>\]】），。！？]|[.,!;](?:\s|\z))",
+            @"(?:\A|[\s(<\[【（：])(?<url>(?i:https://dscan\.)(?:(?i:info)/v/(?<info>" + Hex +
+            @")|(?i:icu)/v/(?<icu>" + ShortId + @")))(?=\z|[\s)>\]】），。！？]|[.,!;](?:\s|\z))",
             RegexOptions.CultureInvariant);
 
         internal static string IdFrom(string text)
         {
+            int index, length;
+            return IdFrom(text, out index, out length);
+        }
+
+        internal static string IdFrom(string text, out int index, out int length)
+        {
+            index = length = 0;
             if (String.IsNullOrEmpty(text)) return null;
             Match match = Link.Match(text);
-            return match.Success ? match.Groups[1].Value.ToLowerInvariant() : null;
+            if (!match.Success) return null;
+            index = match.Groups["url"].Index;
+            length = match.Groups["url"].Length;
+            // Keep legacy cache keys; never send a key or a chat URL directly to an HTTP client.
+            return match.Groups["icu"].Success ? IcuKey + match.Groups["icu"].Value : match.Groups["info"].Value.ToLowerInvariant();
         }
 
         static Regex HtmlPattern(string pattern)
@@ -74,23 +92,39 @@ namespace LocalWatch
                     start = tag.Index + tag.Length;
                 }
                 if (start < 0) return null;
-                var counts = new Dictionary<string, int>();
-                var order = new List<string>();
-                int total = 0;
+                var tally = new Tally();
                 // Require a complete, flat list. Never continue matching into #shipclasses.
                 for (;;) {
                     Match row = Row.Match(html, start);
                     if (!row.Success) return null;
                     if (!row.Groups[1].Success) break;
                     start += row.Length;
-                    string name;
-                    if (!Ships.TryEnglishName(WebUtility.HtmlDecode(row.Groups[2].Value).Trim(), out name)) continue;
                     int count = Int32.Parse(row.Groups[1].Value, CultureInfo.InvariantCulture);
-                    total += count;
-                    if (total > 9999) return null;
-                    if (!counts.ContainsKey(name)) { order.Add(name); counts[name] = 0; }
-                    counts[name] += count;
+                    if (!tally.Add(WebUtility.HtmlDecode(row.Groups[2].Value).Trim(), count)) return null;
                 }
+                return tally.Result();
+            } catch (RegexMatchTimeoutException) { return null; }
+        }
+
+        sealed class Tally
+        {
+            readonly Dictionary<string, int> counts = new Dictionary<string, int>();
+            readonly List<string> order = new List<string>();
+            int total;
+
+            internal bool Add(string raw, int count)
+            {
+                string name;
+                if (!Ships.TryEnglishName(raw, out name)) return true;
+                if (count < 1 || count > 9999 - total) return false;
+                total += count;
+                if (!counts.ContainsKey(name)) { order.Add(name); counts[name] = 0; }
+                counts[name] += count;
+                return true;
+            }
+
+            internal DScan Result()
+            {
                 if (total == 0) return null;
                 var ranked = order.OrderByDescending(n => counts[n]).ToList();
                 return new DScan {
@@ -98,7 +132,46 @@ namespace LocalWatch
                     Summary = total + " 艘 · " + String.Join(" / ", ranked.Take(3).Select(n => Ships.Translate(n) + "×" + counts[n])),
                     Detail = String.Join(" / ", ranked.Take(12).Select(n => n + "×" + counts[n])) + (ranked.Count > 12 ? " …" : "")
                 };
-            } catch (RegexMatchTimeoutException) { return null; }
+            }
+        }
+
+        static object Field(object obj, string key)
+        {
+            var map = obj as JsonMap;
+            object value;
+            return map != null && map.TryGetValue(key, out value) ? value : null;
+        }
+
+        internal static DScan ParseIcu(string json, string shortId)
+        {
+            if (String.IsNullOrEmpty(json) || json.Length > MaxBytes || shortId == null || !IcuId.IsMatch(shortId)) return null;
+            object root;
+            try {
+                root = new JavaScriptSerializer { RecursionLimit = 12, MaxJsonLength = MaxBytes }.DeserializeObject(json);
+            } catch (ArgumentException) { return null; }
+              catch (InvalidOperationException) { return null; }
+              catch (FormatException) { return null; }
+              catch (OverflowException) { return null; }
+            var data = Field(root, "data");
+            if (!Object.Equals(Field(root, "code"), 200) || !Object.Equals(Field(data, "short_id"), shortId)) return null;
+            var processed = Field(data, "processed_data");
+            var groups = Field(processed, "ship_types") as JsonMap;
+            int remaining = (Field(Field(processed, "stats"), "ship_count") as int?) ?? 0;
+            if (groups == null || remaining < 1 || remaining > 9999) return null;
+            // capital_types is a subset of ship_types. Validate the full count, but display only known hulls.
+            var tally = new Tally();
+            foreach (var group in groups.Values) {
+                var rows = group as object[];
+                if (rows == null) return null;
+                foreach (var row in rows) {
+                    var name = Field(row, "name") as string;
+                    int count = (Field(row, "count") as int?) ?? 0;
+                    if (String.IsNullOrWhiteSpace(name) || name.Length > 100 || count < 1 || count > remaining) return null;
+                    remaining -= count;
+                    if (!tally.Add(name.Trim(), count)) return null;
+                }
+            }
+            return remaining == 0 ? tally.Result() : null;
         }
 
         static readonly HttpClient Client = new HttpClient(new HttpClientHandler {
@@ -109,11 +182,19 @@ namespace LocalWatch
         internal static async Task<DScan> FetchAsync(string id, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            if (id == null || !Id.IsMatch(id)) return null;
+            if (id == null) return null;
+            string url, shortId = null;
+            if (Id.IsMatch(id)) url = Origin + id.ToLowerInvariant();
+            else {
+                if (!id.StartsWith(IcuKey, StringComparison.Ordinal)) return null;
+                shortId = id.Substring(IcuKey.Length);
+                if (!IcuId.IsMatch(shortId)) return null;
+                url = IcuOrigin + shortId + "?game_lang=en";
+            }
             using (var limit = CancellationTokenSource.CreateLinkedTokenSource(token)) {
                 limit.CancelAfter(TimeSpan.FromSeconds(6));
                 try {
-                    using (var response = await Client.GetAsync(Origin + id.ToLowerInvariant(), HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false)) {
+                    using (var response = await Client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, limit.Token).ConfigureAwait(false)) {
                         if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentLength > MaxBytes) return null;
                         // Framework network streams may ignore ReadAsync cancellation; close the stream on timeout too.
                         using (var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
@@ -126,7 +207,8 @@ namespace LocalWatch
                                 body.Write(buffer, 0, read);
                             }
                             limit.Token.ThrowIfCancellationRequested();
-                            var result = Parse(Encoding.UTF8.GetString(body.GetBuffer(), 0, (int)body.Length));
+                            string text = Encoding.UTF8.GetString(body.GetBuffer(), 0, (int)body.Length);
+                            var result = shortId == null ? Parse(text) : ParseIcu(text, shortId);
                             limit.Token.ThrowIfCancellationRequested();
                             return result;
                         }

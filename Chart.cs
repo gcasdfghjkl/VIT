@@ -25,19 +25,7 @@ namespace LocalWatch
             if(counts.Count==Local.Count && counts.All(p=>Local.ContainsKey(p.Key)&&Local[p.Key]==p.Value))return;
             Local=counts;InvalidateVisual();
         }
-        Rect LocalBadge(Point p,double textWidth)
-        {
-            double width=Math.Max(20,textWidth+10);
-            return new Rect(p.X+12+width>ActualWidth?p.X-width-11:p.X+11,p.Y<23?p.Y:p.Y-22,width,19);
-        }
-        void LocalCount(DrawingContext d,Star star,Point p)
-        {
-            int n;if(!Local.TryGetValue(star.Id,out n))return;
-            var t=ChartText(n.ToString(),12,"#FFFAFA");
-            var box=LocalBadge(p,t.Width);
-            d.DrawRoundedRectangle(Ink(n>=10?"#890D27":"#B53D5A"),PenOf(n>=10?"#FF556D":"#FF97A7",n>=10?2:1),box,5,5);
-            d.DrawText(t,new Point(box.X+(box.Width-t.Width)/2,box.Y+(19-t.Height)/2-1));
-        }
+
         public Action<Star> Chosen;
         public Action<string> Hover;
         Typeface font=Themes.ActiveMapTypeface;
@@ -48,7 +36,7 @@ namespace LocalWatch
             var dash=new DashStyle(new[]{on,off},0);dash.Freeze();return dash;
         }
         static readonly DashStyle islandDash=Dashes(2.5,3),trigDash=Dashes(3.5,2.5),axisDash=Dashes(4,5),
-            edgeDash=Dashes(2,5),essDash=Dashes(3,2);
+            edgeDash=Dashes(2,5);
         struct Stroke : IEquatable<Stroke>
         {
             public Brush Color;
@@ -87,22 +75,13 @@ namespace LocalWatch
             var next=new DrawingGroup();
             using(var d=next.Open()){
                 d.DrawRectangle(Ink(p.ChartSky),null,new Rect(0,0,1100,650));
-                var rng=new Random(14);
-                for(int i=0;i<380;i++){
-                    double r=rng.NextDouble()*0.72;
-                    d.DrawEllipse(Ink(i%3==0?p.StarDust:p.StarDim),null,new Point(rng.Next(1100),rng.Next(650)),r,r);
-                }
+
             }
             next.Freeze();
             sky=next;
             InvalidateVisual();
         }
-        static Brush Glow(string hex)
-        {
-            var color=(Color)ColorConverter.ConvertFromString(hex);
-            var brush=new RadialGradientBrush(color,Color.FromArgb(0,color.R,color.G,color.B));brush.Freeze();return brush;
-        }
-        readonly Brush flare=Glow("#A8F43F5E"),beacon=Glow("#8E38BDF8");
+
         static Brush Ink(string hex){return UI.Ink(hex);}
         internal bool IsUnclickable(Star s){return s!=null && Projecting && RegionCluster==0 && s.IsTriglavian;}
         static readonly Geometry trigMark=MakeTrigMark();
@@ -226,6 +205,7 @@ namespace LocalWatch
                 box.Top+box.Height*(dy==0?.5:(s.Y-top)/dy)));
         }
         Point P(Star s){
+            if(cluster==null)return WorldPoint(s);
             Point pos;
             if(cluster!=null && layout.TryGetValue(s.Id,out pos))
                 return new Point((pos.X-x)*zoom+ActualWidth/2,(pos.Y-y)*zoom+ActualHeight/2);
@@ -233,11 +213,8 @@ namespace LocalWatch
         internal Star Closest(Point at)
         {
             if(cluster!=null)return AtlasCardAt(at);
-            var card=WorldCardAt(at);
-            if(card!=null)return card;
-            Star result=null;double best=13*13;
-            foreach(var n in InBox(x+(at.X-ActualWidth/2)/zoom,y+(at.Y-ActualHeight/2)/zoom,13/zoom,13/zoom)){double d=(P(n)-at).LengthSquared;if(d<best){result=n;best=d;}}
-            return result;
+            return WorldCardAt(at);
+
         }
         bool nearby;
         public void All()
@@ -298,40 +275,8 @@ namespace LocalWatch
             d.DrawDrawing(sky);d.Pop();
             if(ActualWidth<=0||ActualHeight<=0)return;
             if(cluster!=null){DrawRegion(d);DrawIntel(d);return;}
-            var labels=new List<Rect>();
-            var visible=InBox(x,y,(ActualWidth/2+15)/zoom,(ActualHeight/2+15)/zoom);
             DrawWorld(d);
-            if(nearby && zoom>12)DrawConstellation(d,visible);
-            DrawNavigation(d);
-            var ordered=(zoom<=12?Overview():visible).Where(a=>a==Home || a==Selected || Risk.Contains(a.Id) || Hits.ContainsKey(a.Id) ||
-                Local.ContainsKey(a.Id) || (zoom<=12?a.Gates.Length>=7:Inside(P(a),6))).OrderByDescending(a=>a==Home?6:a==Selected?5:
-                Risk.Contains(a.Id)?4:Hits.ContainsKey(a.Id)?3:(Selected!=null && Selected.Gates.Contains(a.Id))?2:1).ThenByDescending(a=>a.Gates.Length).ToArray();
-            foreach(var a in ordered)
-            {
-                var p=P(a);int count;Hits.TryGetValue(a.Id,out count);bool intel=Risk.Contains(a.Id);
-                if(count>0){
-                    double r=Math.Min(12,4+Math.Log(count+1)*2.5)*(zoom<8?0.62:1);
-                    d.DrawEllipse(flare,null,p,r*3.3,r*3.3);
-                    d.DrawEllipse(Ink("#FF7261"),PenOf("#FFA497",1),p,r*.65,r*.65);
-                }
-                if(count>0 && Newest.Contains(a.Id))d.DrawEllipse(null,PenOf("#FF987D",1.5),p,9,9);
-                if(!intel && Intel.Missing.Contains(a.Id))DrawMissing(d,p);
-                if(intel)Warning(d,a,p);
-            }
-            foreach(var a in ordered)
-            {
-                var p=P(a);int count;Hits.TryGetValue(a.Id,out count);bool intel=Risk.Contains(a.Id);
-                if(a==Home){
-                    d.DrawEllipse(beacon,null,p,32,32);
-                    d.DrawEllipse(null,PenOf("#55F6C1",2.5),p,10,10);
-                    if(count==0)d.DrawEllipse(Ink("#72FFD7"),null,p,4.5,4.5);
-                }
-                if(a==Selected)d.DrawEllipse(null,PenOf("#E3F2FF",1.2),p,15,15);
-                bool priority=a==Home||a==Selected||count>0||intel||Local.ContainsKey(a.Id);
-                if(priority || (zoom>12 && labels.Count<120) || (zoom<=12 && a.Gates.Length>=7 && labels.Count<14))
-                    DrawWorldCard(d,a,p,labels);
-            }
-            foreach(var id in Local.Keys){Star a;if(map.Stars.TryGetValue(id,out a)&&OnMap(a))LocalCount(d,a,P(a));}
+
             DrawIntel(d);
         }
     }
