@@ -561,6 +561,12 @@ namespace LocalWatch
                 previous=sameSender;fromSameSender=true;
             }
             if(previous==null)return;
+            if(pureHull && fromSameSender && senderActive && !message.Colored && message.Targets.Length==0 &&
+                !String.IsNullOrWhiteSpace(message.Pilot) && !previous.Inferred && !previous.ReportedGroup &&
+                previous.Targets.Length==1 && previous.Observation!=null && previous.Observation.Names.Length==1 &&
+                previous.Observation.Matches(previous) && ParseCount(previous.Quantity)<=1 &&
+                !earlier.Skip(earlier.LastIndexOf(previous)+1).Any(e=>e.At==previous.At && e.Kind=="危险"))
+                message.HullFollowupPilot=previous.Targets[0];
             message.At=previous.At;message.Inferred=true;
             if(direction.Success && map!=null)SetDirection(map,message,direction,message.At);
             message.Kind="危险";
@@ -704,7 +710,7 @@ namespace LocalWatch
                     entry.Hull=MergeHulls(prev.Hull,entry.Hull);
                     entry.HighValue=entry.HighValue||prev.HighValue;
                 }
-                if(entry.WatchReason=="" && prev.WatchReason!="")entry.WatchReason=prev.WatchReason;
+                if(entry.WatchReason=="" && prev.WatchReason!="" && (entry.Hull=="" || entry.Targets.Length!=0 || prev.Targets.Length==0))entry.WatchReason=prev.WatchReason;
                 if(entry.Quantity=="" && prev.Quantity!="")entry.Quantity=prev.Quantity;
                 if(entry.WatchReason!="" || entry.HighValue)entry.IsShuttle=false;
                 if(prev.EssTheft || entry.EssTheft){
@@ -819,7 +825,7 @@ namespace LocalWatch
                 // text must not hide a hull or a system from the tactical parser.
                 knownPilots=null;e.Targets=new string[0];e.Observation=null;
             }
-            e.Kind="发言";e.Quantity="";e.ReportedGroup=e.EssRaid=false;e.DuPilot=null;
+            e.Kind="发言";e.Quantity="";e.ReportedGroup=e.EssRaid=false;e.DuPilot=null;e.HullFollowupPilot=null;
             if(topic.IsMatch(e.Text))return;
             string body=StripReport(e,ref masked);
             if(!local && !e.KillReport){
@@ -1185,37 +1191,63 @@ namespace LocalWatch
             for(int i=0;i<history.Count;i++)history[i]=ChannelIntel.EssView(history[i],essCounts);
             var pending=new Dictionary<string,Signal>(StringComparer.OrdinalIgnoreCase);
             var watches=new Dictionary<string,PilotWatch>(StringComparer.OrdinalIgnoreCase);
+            var corrections=new Dictionary<string,Signal>(StringComparer.OrdinalIgnoreCase);
+            var ordinary=new Dictionary<string,Signal>(StringComparer.OrdinalIgnoreCase);
+            var special=new Dictionary<string,DateTime>(StringComparer.OrdinalIgnoreCase);
             var current=new Dictionary<int,Signal>();
             var essCurrent=new Dictionary<int,Signal>();
             var tracks=new Dictionary<string,Trace>(StringComparer.OrdinalIgnoreCase);
             var cleared=new Dictionary<int,DateTime>();
-            foreach(var e in history){
+            foreach(var report in history){
+                var e=report;
                 bool identified=e.Targets.Length==1 && (e.Quantity==""||e.Quantity=="1"||e.Quantity=="+1");
                 if(e.At==null){
                     if(identified && e.Kind=="危险" && e.WatchReason!="")pending[e.Targets[0]]=e;
                     continue;
                 }
-                current[e.At.Id]=e;
                 if(e.Kind=="安全"){
+                    current[e.At.Id]=e;
                     cleared[e.At.Id]=e.Time;
                     essCurrent.Remove(e.At.Id);
                     foreach(var key in watches.Where(w=>w.Value.Latest.At==e.At).Select(w=>w.Key).ToArray())watches.Remove(key);
+                    foreach(var key in ordinary.Where(p=>p.Value.At==e.At).Select(p=>p.Key).ToArray())ordinary.Remove(key);
                     continue;
                 }
+                // Replay per pilot, not per system. A new hull ends old suspicion
+                // but never changes the user's tags or renews the ordinary timer.
+                string pilot;
+                int kind=CovertRules.HullEvidence(e,out pilot,true);
+                DateTime conflict;
+                if(kind<0){
+                    special[pilot]=e.Time;ordinary.Remove(pilot);
+                }else if(kind>0 && (!special.TryGetValue(pilot,out conflict) || conflict<e.Time)){
+                    corrections[pilot]=ordinary[pilot]=e;
+                    watches.Remove(pilot);pending.Remove(pilot);
+                }
+                foreach(string name in e.Targets){
+                    Signal original;
+                    if(!ordinary.TryGetValue(name,out original) || original==e)continue;
+                    if((now-original.Time).TotalSeconds>=riskSeconds || (e.WatchReason!="" && CovertRules.HasDirectClue(e)))ordinary.Remove(name);
+                }
+                bool suppressed=e.Targets.Length>0 && e.Targets.All(ordinary.ContainsKey);
+                if(suppressed && e.WatchReason!=""){
+                    e=e.Clone();e.WatchReason="";ChannelIntel.RefreshSummary(e);
+                }
+                current[e.At.Id]=e;
                 if(e.EssTheft)essCurrent[e.At.Id]=e;
                 // Never attribute a probe sighting or a fleet report to its author or to every name.
                 Signal evidence=e;
-                if(identified){
+                if(identified && !suppressed){
                     Signal candidate;
                     if(e.WatchReason=="" && pending.TryGetValue(e.Targets[0],out candidate) && (e.Time-candidate.Time).TotalSeconds<watchSeconds)evidence=candidate;
                     pending.Remove(e.Targets[0]);
                 }
                 bool hasMarked=droppers.Count>0 && e.Targets.Any(droppers.Contains);
                 if(hasMarked){
-                    foreach(string name in e.Targets.Where(droppers.Contains))
+                    foreach(string name in e.Targets.Where(n=>droppers.Contains(n) && !ordinary.ContainsKey(n)))
                         watches[name]=new PilotWatch{Name=name,Manual=true,Evidence=e,Latest=e,Until=e.Time.AddSeconds(watchSeconds)};
                 }
-                if(!hasMarked && evidence.WatchReason!=""){
+                if(!hasMarked && !suppressed && evidence.WatchReason!=""){
                     string name=identified?e.Targets[0]:"";
                     string key=identified?name:"#"+e.At.Id;
                     watches[key]=new PilotWatch{Name=name,Evidence=evidence,Latest=e,
@@ -1243,7 +1275,7 @@ namespace LocalWatch
                 }
             }
             frame.Watches=watches.Values.Where(w=>w.Until>now).OrderByDescending(w=>w.Latest.Time).ToList();
-            CovertRules.Apply(frame,history,now,riskSeconds);
+            CovertRules.Apply(frame,history,now,riskSeconds,corrections);
             foreach(var w in frame.Watches)frame.Risk.Add(w.Latest.At.Id);
             foreach(var kv in essCurrent){
                 var es=kv.Value;

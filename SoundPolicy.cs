@@ -177,7 +177,8 @@ namespace LocalWatch
                     string note=Notable.Find(name);if(note=="")continue;
                     string key="notable/"+name.ToUpperInvariant();if(channelSeen.ContainsKey(key))continue;
                     channelSeen[key]=now.AddMinutes(3);
-                    ShowEdge(Cue.NotablePilot,1,name+" · "+e.Place,note);
+                    Tactical.StampJump(e);
+                    ShowEdge(Cue.NotablePilot,1,name+" · "+e.Place,note,distance:e.JumpBadge);
                     RecordSound(1,e.Jumps,false,"知名角色",new SoundSite(e.Place,e.Jumps),name+" · "+note,"频道");
                 }
             }
@@ -190,9 +191,9 @@ namespace LocalWatch
                 if(channelSeen.ContainsKey(key))continue;
                 channelSeen[key]=now.AddMinutes(3);
                 string title=ChannelTitle(e);
-                ShowEdge(cue,cue==Cue.OwnLoss?2:1,title,e.Text);
-                string cause=cue==Cue.Wormhole?"虫洞活动":cue==Cue.OwnLoss?"队友自损":"频道击毁";
                 Tactical.StampJump(e);
+                ShowEdge(cue,cue==Cue.OwnLoss?2:1,title,e.Text,distance:e.JumpBadge);
+                string cause=cue==Cue.Wormhole?"虫洞活动":cue==Cue.OwnLoss?"队友自损":"频道击毁";
                 RecordSound(cue==Cue.OwnLoss?2:1,e.Jumps,false,cause,new SoundSite(e.At==null?e.Channel:e.Place,e.Jumps),e.Channel+"  ·  "+e.Detail,hasSystem:e.At!=null);
                 if(!muted && config.ChannelSound)channelPending[cue]=key;
             }
@@ -261,7 +262,7 @@ namespace LocalWatch
         internal bool NotifyAllClear(string systemName,int hops,long? nowMs=null,bool record=true)
         {
             long now=nowMs??watch.ElapsedMilliseconds;
-            if(record)ShowEdge(Cue.Clear,1,systemName+"   /   "+hops+" 跳","星系安全 · 四跳内及同星座 180 秒无预警","c/"+systemName);
+            if(record)ShowEdge(Cue.Clear,1,systemName,"星系安全 · 四跳内及同星座 180 秒无预警","c/"+systemName,distance:Tactical.AlertDistance(systemName,hops));
             if(record)RecordSound(1,hops,false,"解除警报",new SoundSite(systemName,hops));
             if(!config.ChannelSound)return true;
             if(!soundPolicy.CanPlayCue(Cue.Clear,now))return false;

@@ -237,7 +237,7 @@ namespace LocalWatch
                 bool soloFocus=focus && item.Targets.Length<2;
                 string accent=ess?"#FCD34D":special?"#F5D0FE":crowd?"#FFE2E7":valuable?"#FFDE62":soloFocus?"#FFB4EC":loss?"#FFB8A0":clear?"#6AE6C5":missing?"#EAB308":lowPri?"#A1A1AA":track!=null?"#FFD16F":"#FF9486";
                 string border=ess?"#F59E0B":special?"#C026D3":crowd?"#E33652":valuable?"#E9B532":soloFocus?"#E475CA":loss?"#C06651":clear?"#3CA58F":missing?"#854D0E":lowPri?"#52525B":track!=null?"#CD9341":"#CF6859";
-                string jumpTag=item.Jumps>=0?" "+item.JumpBadge:"";
+                string jumpTag=item.JumpBadge==""?"":" "+item.JumpBadge;
                 string statusTitle=ess?item.EssTitle:special?(String.IsNullOrEmpty(item.SpecialTag)?"霍尔吉森特别活动":item.SpecialTag):crowd?"大量敌对 "+item.Quantity:soloFocus?watch.Level:valuable?"高价值舰型":loss?"zKB 损失":clear?"星系安全":missing?item.Kind:
                     lowPri?(item.IsShuttle?"穿梭机 低优":"无威胁 低优"):track!=null?"连续报点":"危险报告";
                 string title=item.Place+jumpTag+"  "+(Intel.SquadRows.Contains(item.BubbleKey)?"小队 · ":"")+statusTitle;
@@ -261,6 +261,7 @@ namespace LocalWatch
                 var bridge=item.BridgeHint(BridgeEndpoints);
                 if(bridge!="")row=bridge+" · "+row;
                 double width=Math.Min(ActualWidth-15,scan?360:clear?224:ess?268:missing?248:pilots.Length>0?306:crowd?272:focus||track!=null?264:lowPri?242:loss?250:254);
+                if(jumpTag!="")width=Math.Min(ActualWidth-15,width+(item.ShowOutbound?105:28));
                 double height=clear?32:33+20*(pilots.Length+(row!=""?1:0)+(detail!=""?1:0)+(scan?1:0));
                 Rect box=ChooseBox(p,width,height,taken,points);
                 if(box.IsEmpty)continue;

@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No Claude.
 
+## Task Queue (v2.8.0.7 stable)
+- Done: lead dual routing, settings, bridge manifest and integration. sound2807 alert snapshots, hull2807 current-ship corrections, docs2807 release docs. Welcome 52, Integration 663, Intel 92, Bridges 8, Sound 76, Overlay 21, Edge 38, Workspace 39, OCR 90 passed.
+
 ## Task Queue (v2.8.0.6 stable)
 - Done: lead moved feedback to title and aligned rail. docs2806 synced docs. Workspace 39, Welcome 52 passed; 13 icon centers within 0.5 px at 1600×920.
 

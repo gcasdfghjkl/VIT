@@ -1,5 +1,7 @@
 # VIT UI ↔ Code-Behind Interface Contracts
 
+2.8.0.7: lead adds Main.xaml CheckBox ShowOutbound for optional bridge-assisted outgoing alert distance; App.cs binds Settings.ShowOutbound. Existing identifiers unchanged.
+
 2.8.0.1 supersedes 2.7.2. Lead adds CheckBox LocalPreview in Main.xaml settings and retains OpenManual. Old AutoMonitor ID unchanged.
 
 2.7.2: lead adds Main.xaml Button OpenManual for embedded HELP.md; keep existing keys, tutorial and rules controls.

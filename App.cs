@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.8.0.6")]
-[assembly: AssemblyFileVersion("2.8.0.6")]
-[assembly: AssemblyInformationalVersion("2.8.0.6")]
+[assembly: AssemblyVersion("2.8.0.7")]
+[assembly: AssemblyFileVersion("2.8.0.7")]
+[assembly: AssemblyInformationalVersion("2.8.0.7")]
 
 namespace LocalWatch
 {
@@ -977,6 +977,14 @@ namespace LocalWatch
             var toggle=Main.Get<CheckBox>("ChannelSound");
             toggle.IsChecked=config.ChannelSound;
             toggle.Click+=delegate{config.ChannelSound=toggle.IsChecked==true;DisplayRange();Save();};
+            var outbound=Main.Get<CheckBox>("ShowOutbound");
+            outbound.IsChecked=config.ShowOutbound;
+            outbound.Click+=delegate{
+                config.ShowOutbound=outbound.IsChecked==true;
+                Tactical.RefreshJumpDisplay();
+                if(historyWindow!=null)historyWindow.Get<ListBox>("HistoryRows").Items.Refresh();
+                Save();
+            };
             foreach(string id in new[]{"Urgent","Medium","Sound"}){
                 var field=Main.Get<TextBox>(id+"Limit");
                 field.GotKeyboardFocus+=delegate{field.SelectAll();};
@@ -1027,7 +1035,7 @@ namespace LocalWatch
             string info="本地"+(config.UrgentJumps>0?"至 "+config.UrgentJumps+" 跳":"")+"紧急";
             if(config.MediumJumps>config.UrgentJumps)info+=" / "+(config.UrgentJumps+1)+"–"+config.MediumJumps+" 跳中档";
             if(config.SoundJumps>config.MediumJumps)info+=" / "+(config.MediumJumps+1)+"–"+config.SoundJumps+" 跳轻提示";
-            Main.Get<TextBlock>("RangeInfo").Text=config.ChannelSound?info+" / 更远只显示（从当前定位计算，跟随跳桥开关）":"频道静音 本地选区仍使用紧急音";
+            Main.Get<TextBlock>("RangeInfo").Text=config.ChannelSound?info+" / 更远只显示（按到我星门跳数，不计跳桥）":"频道静音 本地选区仍使用紧急音";
         }
         internal void CheckChannelAudio(){if(!running)CheckAudio();}
         void CheckAudio()

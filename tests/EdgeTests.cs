@@ -27,14 +27,19 @@ namespace LocalWatch
             var trial=new EdgeItem(500,Cue.BigLoss,1,"test","test");
             Check(new EdgeItem(500,Cue.MassEntry,3,"test","test").Until==8500 && trial.Until==12500 && trial.Link==null,"mass entry and loss preview lifetime");
             var panel=new StackPanel{Background=UI.Ink("#0B1421"),Margin=new Thickness(10)};
-            var entries=new[]{new EdgeItem(0,Cue.Initial,1,"7-K5EL   /   6 跳","发现目标  ·  护卫舰 × 1"),
-                new EdgeItem(0,Cue.Details,2,"NFM-0V   /   3 跳","补充舰型  ·  巡洋舰 × 2"),
-                new EdgeItem(0,Cue.Confirmed,3,"H-5GUI   /   1 跳","CYNO  ·  历史活动标签"),
+            var entries=new[]{new EdgeItem(0,Cue.Initial,1,"7-K5EL","发现目标  ·  护卫舰 × 1",distance:Signal.DistanceLabel(6,2,true)),
+                new EdgeItem(0,Cue.Details,2,"NFM-0V","补充舰型  ·  巡洋舰 × 2",distance:Signal.DistanceLabel(3,2,false)),
+                new EdgeItem(0,Cue.Confirmed,3,"H-5GUI","CYNO  ·  历史活动标签",distance:Signal.DistanceLabel(1,1,true)),
                 new EdgeItem(0,Cue.BigLoss,1,"夜神级  /  13.70 B ISK","吉他  ·  12 名攻击者",123456789),local};
             Check(entries[3].Link=="https://zkillboard.com/kill/123456789/" && entries[3].Until==12000 && local.Link==null && EdgeWindow.Card(local).CornerRadius.TopLeft<=1,"angular loss cards show only numeric kill links for twelve seconds");
             foreach(var item in entries){var card=EdgeWindow.Card(item);card.Margin=new Thickness(0,3,0,3);panel.Children.Add(card);}
             Check(entries.Select(e=>e.Color).Distinct().Count()==5,"edge color differentiation");
             var preview=new Window{Content=panel,Width=330,Height=360};Render(preview,"edge-preview");preview.Close();
+            var heading=(DockPanel)((StackPanel)((Border)panel.Children[0]).Child).Children[0];
+            var distance=heading.Children.OfType<TextBlock>().Single(t=>DockPanel.GetDock(t)==Dock.Right);
+            var natural=new TextBlock{Text=distance.Text,FontFamily=distance.FontFamily,FontSize=distance.FontSize};
+            natural.Measure(new System.Windows.Size(double.PositiveInfinity,double.PositiveInfinity));
+            Check(distance.Text=="到我6跳 / 我到2跳" && distance.ActualWidth+1>=natural.DesiredSize.Width && entries[1].Distance=="到我3跳","edge reserves a separate column for directional hops");
             var mirror=new EdgeWindow(true);mirror.Enqueue(Cue.Wormhole,1,"4-HWWF","侦察员 WH");
             var leftCard=((Canvas)mirror.Content).Children.OfType<Border>().Single();
             Check(leftCard.Width==292 && leftCard.Height==54 && leftCard.BorderThickness.Right==4 && ((System.Windows.Media.TranslateTransform)leftCard.RenderTransform).X<0,"compact mirrored card enters from left");mirror.Close();
@@ -97,6 +102,11 @@ namespace LocalWatch
             board.Tactical.Add(loss);Check(board.History.Count==0,"no unsolicited entertainment cue");
             oldPrefs.BigLossAlerts=true;loss.Id++;board.Tactical.Add(loss);board.Tactical.Add(loss);
             Check(board.History.Count==1 && board.History[0].Distance=="全宇宙" && board.History[0].Note.Contains(loss.Link),"out-of-group zKB loss reaches history once");
+            oldPrefs.ShowOutbound=false;
+            var snapshot=new SoundEntry{Preferences=oldPrefs,Inbound=6,Outbound=2};
+            Check(snapshot.DistanceRows=="到我6跳","history hides outbound without dropping snapshot");
+            oldPrefs.ShowOutbound=true;
+            Check(snapshot.DistanceRows=="到我6跳\n我到2跳" && snapshot.Detail.Contains("到我6跳 / 我到2跳"),"history restores both directions on separate lines and in tooltip");
             board.Main.Close();
         }
     }

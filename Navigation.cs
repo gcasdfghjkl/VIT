@@ -267,7 +267,11 @@ namespace LocalWatch
             Chart.BridgeEndpoints.Clear();
             foreach(var link in links){Chart.BridgeEndpoints.Add(link.Item1.Id);Chart.BridgeEndpoints.Add(link.Item2.Id);}
             Chart.Links=config.UseBridges?links:new List<Tuple<Star,Star>>();
-            Network=new Routes(Map,Chart.Home,Chart.Links);jumps=Network.Distance;
+            // Gates and configured bridges are bidirectional. Reuse each BFS for all alerts.
+            var gates=new Routes(Map,Chart.Home,new List<Tuple<Star,Star>>());
+            var assisted=links.Count==0?gates:new Routes(Map,Chart.Home,links);
+            Network=config.UseBridges?assisted:gates;
+            jumps=gates.Distance;outbound=assisted.Distance;
             dirty=true;if(Chart.Selected!=null)Describe(Chart.Selected);
             RefreshJumpDisplay();
             ShowRoute(pointer);UpdateNearest();Chart.InvalidateVisual();
@@ -284,7 +288,7 @@ namespace LocalWatch
             NearestStar=n;
             NearestJumps=n==null?-1:jumps[n.Id];
             b.IsEnabled=n!=null;
-            b.Content=n==null?"无可达警报":"警报 "+n.DisplayName+" "+jumps[n.Id]+"跳";
+            b.Content=n==null?"无可达警报":"警报 "+n.DisplayName+" "+AlertDistance(n.Name,jumps[n.Id]);
         }
         Star distanceFrom,distanceTo;
         void UpdateDistance()

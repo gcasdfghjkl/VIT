@@ -16,7 +16,10 @@ namespace LocalWatch
             11957,11963,11965,11969,33395,33675,44995,45531,48635,85229 // Force Recon
         }.Select(Ships.Name).Concat(new[]{"隐形特勤舰","隐轰"}),StringComparer.OrdinalIgnoreCase);
         // Additional hulls that prevent a stand-down, not covert pairing candidates.
-        static readonly HashSet<string> reconOrTackle=new HashSet<string>(new long[]{
+        static readonly HashSet<string> protectedHulls=new HashSet<string>(new long[]{
+            29984,29986,29988,29990, // Strategic Cruiser: subsystem unknown
+            12729,12733,12735,12743,81046, // Blockade Runner
+            33468,33470,33553,34590,77114,89607,32790, // Other covert-capable hulls
             11959,11961,11971,20125,97904, // Combat Recon Ship
             22452,22456,22460,22464, // Interdictor
             11995,12013,12017,12021,35781,60764, // Heavy Interdiction Cruiser
@@ -28,7 +31,14 @@ namespace LocalWatch
         static readonly Regex heavy=new Regex(@"\bheavy\s+(?:inter)?dictors?\b",Flags);
         static readonly Regex ambiguous=new Regex(@"也许|似乎|估计|扫描|未知|不明|\b(?:unknown|possible|probably|likely|d[ -]?scan)\b",Flags);
         // WatchReason can be inherited even when this line has an explicit new hull.
-        static readonly Regex otherClue=new Regex(@"隐投|投子|隐诱|隐秘诱导|侦察舰|拦截舰|轻拦|重拦|截击|(?:战斗|作战)探针|\b(?:hot[ -]?drop(?:pers?|ping)?|droppers?|blops?|black\s*ops|cov(?:ert)?\s*cyno|combat\s*probes?|recons?|(?:inter|h)?dictors?|(?:inter)?ceptors?)\b",Flags);
+        static readonly Regex otherClue=new Regex(@"隐投|投子|隐诱|隐秘诱导|侦察舰|拦截舰|轻拦|重拦|截击|(?:战斗|作战)(?:扫描)?探针|\b(?:hot[ -]?drop(?:pers?|ping)?|droppers?|blops?|black\s*ops|cov(?:ert)?\s*cyno|combat\s*(?:scanner\s*)?probes?|recons?|(?:inter|h)?dictors?|(?:inter)?ceptors?)\b",Flags);
+
+        internal static bool HasDirectClue(Signal e)
+        {
+            string hull=e.Observation==null?e.Hull:e.Observation.Hull;
+            return otherClue.IsMatch(e.Text??"") || (e.HullMemoryAt==DateTime.MinValue && !String.IsNullOrEmpty(hull) &&
+                hull.Split('/').Any(h=>covert.Contains(h.Trim())));
+        }
 
         static string Solo(Signal report)
         {
@@ -38,17 +48,29 @@ namespace LocalWatch
             return report.Targets.Length==1?report.Targets[0]:"";
         }
 
-        internal static int HullEvidence(Signal e,out string pilot)
+        // Only the temporary watch may use an explicit pilot/hull whose location
+        // was supplied by Context, or a tightly anchored ship-only reply. Never
+        // count those as independent sightings in the persisted two-report review.
+        internal static int HullEvidence(Signal e,out string pilot,bool current=false)
         {
             pilot="";
-            if(e==null || e.Kind!="危险" || e.Local || e.Inferred || e.Likely || e.KillReport || e.Wormhole ||
-                e.ScanId!=null || e.Scan!=null || e.ReportedGroup || e.HullMemoryAt!=DateTime.MinValue ||
-                e.Targets.Length!=1 || String.IsNullOrWhiteSpace(e.Hull) || e.Hull.Contains("/") ||
-                (e.Observation!=null && e.Observation.Hull!=e.Hull))return 0;
-            string name=Solo(e), body=e.Text??"";
+            if(e==null || e.Kind!="危险" || e.Local || e.Likely || e.KillReport || e.Wormhole ||
+                e.ScanId!=null || e.Scan!=null || e.ReportedGroup || e.HullMemoryAt!=DateTime.MinValue)return 0;
+            var raw=e.Observation;
+            string name,ship=e.Hull,body=e.Text??"";
+            if(current && raw!=null){
+                ship=raw.Hull;
+                if(raw.Names.Length==1 && raw.Matches(e))name=raw.Names[0];
+                else if(e.Inferred && e.Targets.Length==1 && String.Equals(e.HullFollowupPilot,e.Targets[0],StringComparison.OrdinalIgnoreCase))name=e.Targets[0];
+                else return 0;
+            }else{
+                if(e.Inferred || e.Targets.Length!=1 || (raw!=null && raw.Hull!=ship))return 0;
+                name=Solo(e);
+            }
+            if(String.IsNullOrWhiteSpace(ship) || ship.Contains("/"))return 0;
             if(String.IsNullOrWhiteSpace(name) || uncertain.IsMatch(body) || ambiguous.IsMatch(body))return 0;
-            string hull=Ships.Translate(e.Hull.Trim());
-            bool special=covert.Contains(hull) || reconOrTackle.Contains(hull);
+            string hull=Ships.Translate(ship.Trim());
+            bool special=covert.Contains(hull) || protectedHulls.Contains(hull);
             if(!special && (!Ships.IsHull(hull) || otherClue.IsMatch(body)))return 0;
             pilot=name;
             return special?-1:1;
@@ -56,7 +78,7 @@ namespace LocalWatch
 
         // IntelFrame supplies chronological history. Walk backwards so even a new
         // danger after a clr cannot bring back either side of a previous pairing.
-        internal static void Apply(IntelFrame frame,List<Signal> history,DateTime now,int riskSeconds)
+        internal static void Apply(IntelFrame frame,List<Signal> history,DateTime now,int riskSeconds,Dictionary<string,Signal> corrections)
         {
             var cleared=new HashSet<int>();
             var tackle=new Dictionary<int,Signal>();
@@ -71,6 +93,10 @@ namespace LocalWatch
                 string body=e.Text??"";
                 if(uncertain.IsMatch(body))continue;
                 string hull=e.Observation==null?e.Hull:e.Observation.Hull;
+                // A corrected ship cannot be reused on either side of a pairing,
+                // even across gates or after a subsequent fresh scout report.
+                Signal correction;
+                if(corrections.Count!=0 && corrections.TryGetValue(Solo(e),out correction) && e.Time<correction.Time)continue;
                 bool dictor=Ships.HasInterdictor(hull) || (!heavy.IsMatch(body) && (hull=="拦截舰" || light.IsMatch(body)));
                 if(dictor && !tackle.ContainsKey(e.At.Id))tackle.Add(e.At.Id,e);
                 if(!String.IsNullOrEmpty(hull) && hull.Split('/').Any(h=>covert.Contains(h.Trim())))scouts.Add(e);

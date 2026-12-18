@@ -86,7 +86,7 @@ namespace LocalWatch
         public const int DefaultSidebar=408;
         public int Sidebar=DefaultSidebar,RosterHeight=253,FeedShare=50,LookupWidth=400;
         public int Repeat = 15;
-        public bool ChannelSound=true,ShowHistory;
+        public bool ChannelSound=true,ShowHistory,ShowOutbound;
         public bool EdgeAlerts=true,BigLossAlerts;
         public bool EdgeLeft,LocalRiskAccepted;
         public bool LocalPreview,PreviewAccepted;

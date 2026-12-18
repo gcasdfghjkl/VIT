@@ -165,8 +165,9 @@ namespace LocalWatch
             var normalA=parseReport("4-HWWF Vex Marlow Hurricane",4);
             var normalB=parseReport("4-HWWF Vex Marlow Drake",2);
             var reviewBatch=new System.Collections.Generic.List<Signal>{scout272,dictor272,normalA,normalA.Clone()};
+            reviewPanel.ShowLog(reviewBatch.Take(2).ToList(),"Test");reviewPanel.UpdateOverlay(now);
             reviewPanel.ShowLog(reviewBatch,"Test");reviewPanel.UpdateOverlay(now);
-            Check(prefReview.HullReviews["Vex Marlow"].Ordinary==1 && reviewPanel.Chart.Intel.Watches.Any(w=>w.Confirmed),"one later ordinary hull plus replay stays confirmed");
+            Check(prefReview.HullReviews["Vex Marlow"].Ordinary==1 && prefReview.MarkedDroppers.Contains("Vex Marlow") && !reviewPanel.Chart.Intel.Watches.Any(w=>w.Name=="Vex Marlow") && reviewPanel.Chart.Risk.Contains(normalA.At.Id),"one ordinary hull stops this watch without erasing history");
             reviewBatch.Add(normalB);reviewPanel.ShowLog(reviewBatch,"Test");reviewPanel.UpdateOverlay(now);
             Check(reviewPanel.OrdinaryPilot("vex marlow") && prefReview.MarkedDroppers.Count==0 && reviewPanel.Chart.Intel.Watches.Count==0 && reviewPanel.Chart.Risk.Contains(normalA.At.Id),"two ordinary sightings restore ordinary danger");
             var restoredPanel=new Dashboard(Settings.Parse(codec.Serialize(prefReview)),false,atlas).Tactical;
@@ -498,7 +499,16 @@ namespace LocalWatch
             Check(!board.Main.Get<ListBox>("ChannelLog").Items.Cast<Signal>().Single().Brief.Contains("可能被堵"),"route removal clears warning without rewriting source");
             settings.Bridges="Jita ↔ Tama";settings.UseBridges=true;tactical.RebuildRoutes();
             tactical.ShowLog(new[]{parseReport("Tama* Vex Marlow nv",1)}.ToList(),"Test");
-            Check(tactical.NearestJumps==1 && settings.RangeTone(tactical.NearestJumps)==3,"bridge path puts report in urgent sound range");
+            Check(tactical.NearestJumps==distances[tama.Id] && tactical.OutboundJumps("Tama")==1 && distances[tama.Id]>1,"bridge helps outbound only");
+            var dual=board.Main.Get<CheckBox>("ShowOutbound");
+            Check(dual.IsChecked==false && tactical.AlertDistance("Tama",distances[tama.Id])=="到我"+distances[tama.Id]+"跳","inbound only by default");
+            dual.IsChecked=true;dual.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(Settings.Parse(codec.Serialize(settings)).ShowOutbound && board.Main.Get<ListBox>("ChannelLog").Items.Cast<Signal>().Single().JumpBadge=="到我"+distances[tama.Id]+"跳 / 我到1跳","enable and save both distances");
+            settings.UseBridges=false;tactical.RebuildRoutes();
+            Check(tactical.Network.Distance[tama.Id]==distances[tama.Id] && tactical.OutboundJumps("Tama")==1 && tactical.NearestJumps==distances[tama.Id],"navigation toggle never changes alert distances");
+            settings.UseBridges=true;tactical.RebuildRoutes();
+            dual.IsChecked=false;dual.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            settings.SoundJumps=Math.Max(settings.SoundJumps,distances[tama.Id]);
             var livePolicy=new SoundPolicy();
             Func<long,Notice> ring=ms=>{
                 var notice=livePolicy.Next(settings,board.ActiveSounds(),ms);
@@ -507,7 +517,7 @@ namespace LocalWatch
             };
             var firstReport=parseReport("Tama* Vex Marlow nv",9);
             tactical.ShowLog(new[]{firstReport}.ToList(),"Test");
-            Check(firstReport.Jumps==1 && firstReport.JumpBadge=="1跳","channel intel stamped with jump distance");
+            Check(firstReport.Jumps==distances[tama.Id] && firstReport.JumpBadge=="到我"+distances[tama.Id]+"跳","channel intel stamped with gate distance");
             Check(ring(0).Cue==Cue.Initial,"parsed pilot starts short cue");
             var followUp=parseReport("Sabre",7);
             ChannelIntel.Context(followUp,new[]{firstReport}.ToList());

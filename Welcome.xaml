@@ -11,7 +11,7 @@
      <StackPanel Orientation="Horizontal">
       <TextBlock Text="Vale Intel Tool (VIT)" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
       <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="7,1" Margin="10,0,0,0" VerticalAlignment="Center">
-       <TextBlock Name="WelcomeVersion" Text="2.8.0.6" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
+       <TextBlock Name="WelcomeVersion" Text="2.8.0.7" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
       </Border>
      </StackPanel>
      <TextBlock Text="欢迎使用 · 快速上手教程、隐私保护与账号风险须知" FontSize="12.5" Foreground="{DynamicResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
@@ -152,7 +152,7 @@
         </Border>
         <StackPanel Grid.Column="1">
          <TextBlock Text="星系定位与跳桥星图" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0"/>
-         <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"><Run Text="默认打开 "/><Run Text="4-HWWF" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource InkInfo}"/><Run Text=" 8 光年伞图；点击左上"/><Run Text="「我的位置」" Foreground="{DynamicResource TextBrush}"/><Run Text="或预警栏"/><Run Text="「设置星系」" Foreground="{DynamicResource TextBrush}"/><Run Text="手填 / 框选当前星系，勾选"/><Run Text="「使用跳桥」" Foreground="{DynamicResource TextBrush}"/><Run Text="自动计入全图跳数与路线预览。"/></TextBlock>
+         <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"><Run Text="默认打开 "/><Run Text="4-HWWF" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource InkInfo}"/><Run Text=" 8 光年伞图；点击左上"/><Run Text="「我的位置」" Foreground="{DynamicResource TextBrush}"/><Run Text="或预警栏"/><Run Text="「设置星系」" Foreground="{DynamicResource TextBrush}"/><Run Text="手填 / 框选当前星系，勾选"/><Run Text="「使用跳桥」" Foreground="{DynamicResource TextBrush}"/><Run Text="用于导航。预警按星门计算到我，齿轮设置可同时显示含跳桥的我到。"/></TextBlock>
         </StackPanel>
        </Grid>
 

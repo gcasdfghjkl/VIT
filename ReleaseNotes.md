@@ -1,4 +1,4 @@
-## Vale Intel Tool 2.8.0.6 · 正式版
+## Vale Intel Tool 2.8.0.7 · 正式版
 
 > [!WARNING]
 > **账号风险：本工具不是 CCP 官方产品。本地名单监控与彩色频道识别的自动读屏、OCR 都可能导致账号受限或封禁。** 关闭本地预警（灰度）只停用本地名单监控，不会消除彩色频道的 OCR 风险，也不代表其他辅助功能符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)。如有疑虑，请勿开启任何屏幕监控。
@@ -11,25 +11,27 @@
 
 ### 本次更新
 
-| 项目 | 2.8.0.6 的变化 |
+| 项目 | 2.8.0.7 的变化 |
 | --- | --- |
-| 加群反馈图标与群号 | 从本地名单空闲位置移至窗口标题栏最小化按钮左侧常显，名单空闲、有角色或监控中均不隐藏，不再占用本地名单区域。 |
-| 左侧栏对齐 | 左侧栏图标居中对齐。 |
-| 反馈群提示 | 首次启动教程、**关于** 和更新页（**本次更新**）仍提示欢迎加入反馈群 **1134050509**，分享使用感受、反馈 BUG。 |
+| 预警距离改为「到我」 | 频道危险预警默认显示「到我」：报点星系到我的当前位置的纯星门跳数。声音档位始终按「到我」分级（默认阈值仍为 2 / 4 / 6 跳：紧急 / 中档 / 远程轻提示，超过 6 跳仅显示），不再随星图「使用跳桥」开关降档；本地为 0 跳，未定位时省略距离。 |
+| 同时显示我到（含跳桥） | 「声音与预警设置」新增勾选项，**默认关闭**。开启后频道气泡、最近警报与桌面滑条同一行显示「到我6跳 / 我到2跳」；「到我」是报点星系到我的当前位置的纯星门跳数，「我到」是我的当前位置到报点星系的跳数，计入已加载的全部有效跳桥，**不依赖星图「使用跳桥」开关**。事件记录分两行显示，未定位时省略，本地为 0 跳。 |
+| 隐投提示回退 | 同一角色显示「有隐投记录」或「有隐投记录 · 联判」后，收到一次新的、明确报出普通舰型且报敌的危险报点，本轮气泡就按普通危险显示，不再沿用隐投提示；此前报告的隐投标签保留。原「两次独立明确普通舰型报敌」的持久回退记忆规则继续保留，新隐投 / 侦察 / 拦截类明确报点仍会解除记忆。回退不是清场或安全证明。 |
+| 作者跳桥清单 | 更新为 16 条双向线路：YMJG-4 改接 C2X-M5，新增 BWF-ZZ ↔ P-E9GN、IOO-7O ↔ VSJ-PP。手动修改的 `JumpBridges.txt` 不会被自动更新覆盖。 |
 
-本版未改动预警判据或阈值；「有隐投记录」「有隐投记录 · 联判」仍是可能误报或漏报的规则线索，不是安全证明。BLOPS / CYNO 只是 zKillboard 的历史标签、仅作历史参考，不代表此次正在隐投；联判也不是 zKB 命中。**判定规则、门槛、时长、计数、回退记忆、声音与触发时机均不变，自动读屏和 OCR 的账号风险也不降低。** 完整风险、判据和原文示例见 [README](https://github.com/gcasdfghjkl/VIT/blob/v2.8.0.6/README.md) 与 [HELP](https://github.com/gcasdfghjkl/VIT/blob/v2.8.0.6/HELP.md)；[zKillboard 官方说明](https://github.com/zkillboard/zkillboard/blob/master/information/faq.md#character-labels)：BLOPS 指该角色过去 90 天内曾驾驶黑隐特勤战列舰作为攻击方出现在战报中。
+「有隐投记录」「有隐投记录 · 联判」仍是可能误报或漏报的规则线索，不是安全证明。BLOPS / CYNO 只是 zKillboard 的历史标签、仅作历史参考，不代表此次正在隐投；联判也不是 zKB 命中。**一次明确普通舰型报敌只回退本轮提示，不是安全结论；自动读屏和 OCR 的账号风险不因本次调整降低，本地预警（灰度）对新安装仍默认关闭，彩色频道识别与频道危险自动核验独立于该开关。** 完整风险、判据和原文示例见 [README](https://github.com/gcasdfghjkl/VIT/blob/v2.8.0.7/README.md) 与 [HELP](https://github.com/gcasdfghjkl/VIT/blob/v2.8.0.7/HELP.md)；[zKillboard 官方说明](https://github.com/zkillboard/zkillboard/blob/master/information/faq.md#character-labels)：BLOPS 指该角色过去 90 天内曾驾驶黑隐特勤战列舰作为攻击方出现在战报中。
 
 ### 升级提示
 
 - 更新前退出旧版并备份自行修改过的 `JumpBridges.txt`。下载完整 ZIP 并核对 SHA-256，完整解压到独立目录，保留同目录的 `JumpBridges.txt` 后运行 `VIT.exe`。需要 Windows 10 / 11 x64、.NET Framework 4.8 和 Windows 英语 OCR；程序未签名。新版 ZIP 包含 `VIT.exe`、`JumpBridges.txt`、`QuickStart.txt`、`FEEDBACK.txt`、`README.md` 和内嵌同版手册的 `HELP.md`。
-- 升级会沿用旧版配置与选区。**旧版已完成本地风险确认的用户沿用原有本地监控状态与设置，不再重复提示**；原有已启用选区、校准和 **启动时监控** 等偏好继续保留。未确认过本地风险者仍须先阅读风险并自行开启灰度，首次开启要完成两次各 5 秒的确认；旧版已勾选的 **启动时监控** 仅在灰度开启时生效。安装更新后的首次启动会弹出一次本次更新提示，可在 **关于 → 本次更新** 重看；**仅全新安装**首次运行先显示一次 5 秒风险确认的启动教程。首次启动教程、**关于** 和更新页（**本次更新**）均提示欢迎加入反馈群 **1134050509**，分享使用感受、反馈 BUG。
-- 旧版自动更新器可能不识别四段版本号；如无法自动更新或校验失败，请直接前往 [GitHub Releases](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.8.0.6) 手动下载完整 ZIP，不要使用不完整的更新包。
+- 升级会沿用旧版配置与选区。**旧版已完成本地风险确认的用户沿用原有本地监控状态与设置，不再重复提示**；原有已启用选区、校准和 **启动时监控** 等偏好继续保留。未确认过本地风险者仍须先阅读风险并自行开启灰度，首次开启要完成两次各 5 秒的确认；旧版已勾选的 **启动时监控** 仅在灰度开启时生效。安装更新后的首次启动会弹出一次本次更新提示，可在 **关于 → 本次更新** 重看；**仅全新安装**首次运行先显示一次 5 秒风险确认的启动教程。首次启动教程、**关于** 和更新页（**本次更新**）均提示欢迎加入反馈群 **1134050509**，分享使用感受、反馈 BUG。新增的 **同时显示我到（含跳桥）** 默认关闭，升级后保持关闭，可自行在「声音与预警设置」开启。
+- 旧版自动更新器可能不识别四段版本号；如无法自动更新或校验失败，请直接前往 [GitHub Releases](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.8.0.7) 手动下载完整 ZIP，不要使用不完整的更新包。
 
 ### 下载与反馈
 
-- [下载 Windows x64 正式版](https://github.com/gcasdfghjkl/VIT/releases/download/v2.8.0.6/VIT-2.8.0.6-win-x64.zip) · [查看发布页与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.8.0.6) · [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
-- ZIP SHA-256：`716511457C3D0F578BFE5F5227D5E0D81C068ADF9216FED1466269C8677E52D6`
-- 欢迎加入反馈群 1134050509，分享使用感受、反馈 BUG。反馈请注明版本 2.8.0.6、复现步骤与相关设置；请勿附上配置、令牌、原始日志、真实扫描链接或私人聊天记录。提交前请阅读 [README](https://github.com/gcasdfghjkl/VIT/blob/v2.8.0.6/README.md) 与离线 [使用手册](https://github.com/gcasdfghjkl/VIT/blob/v2.8.0.6/HELP.md) 的风险和隐私说明。
+- [下载 Windows x64 正式版](https://github.com/gcasdfghjkl/VIT/releases/download/v2.8.0.7/VIT-2.8.0.7-win-x64.zip)
+- [查看发布页与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.8.0.7) · [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
+- ZIP SHA-256：`D8DE7B02634419A154FB21FEFC1AA371EBAFBB29A73B13EFE4CA2504CBD0ED48`
+- 欢迎加入反馈群 1134050509，分享使用感受、反馈 BUG。反馈请注明版本 2.8.0.7、复现步骤与相关设置；请勿附上配置、令牌、原始日志、真实扫描链接或私人聊天记录。提交前请阅读 [README](https://github.com/gcasdfghjkl/VIT/blob/v2.8.0.7/README.md) 与离线 [使用手册](https://github.com/gcasdfghjkl/VIT/blob/v2.8.0.7/HELP.md) 的风险和隐私说明。
 
 作者：冬玥喵（EVE 游戏 ID：`black meow cat`） · 灵感鸣谢：[SMT](https://github.com/Slazanger/SMT)
 

@@ -375,10 +375,22 @@ namespace LocalWatch
             finally{reading=false;if(version!=settingsRevision && !closed)Reload();}
             if(config.DScanEnabled && scanBindings.Count>0 && version==settingsRevision)ReadNextScan();
         }
+        Dictionary<int,int> outbound=new Dictionary<int,int>();
+        internal int OutboundJumps(string system)
+        {
+            int d;var at=Map.Find(system);
+            return at!=null && outbound.TryGetValue(at.Id,out d)?d:-1;
+        }
+        internal string AlertDistance(string system,int inbound)
+        {
+            return Signal.DistanceLabel(inbound,OutboundJumps(system),config.ShowOutbound);
+        }
         internal void StampJump(Signal s)
         {
             int d;
             s.Jumps=(s.At!=null && jumps.TryGetValue(s.At.Id,out d))?d:-1;
+            s.Outbound=(s.At!=null && outbound.TryGetValue(s.At.Id,out d))?d:-1;
+            s.ShowOutbound=config.ShowOutbound;
         }
         internal void RefreshJumpDisplay()
         {
@@ -389,7 +401,10 @@ namespace LocalWatch
             foreach(var s in Chart.Intel.EssAlerts.Values)StampJump(s);
             foreach(var s in Chart.Intel.MissingReports.Values)StampJump(s);
             foreach(var s in Chart.Intel.SafeConfirmed.Values)StampJump(s);
+            foreach(var s in Chart.Losses)StampJump(s);
             RefreshMessages();
+            Get<ListBox>("ChannelLog").Items.Refresh();
+            UpdateNearest();Chart.InvalidateVisual();dirty=true;
         }
         internal void ShowLog(List<Signal> entries,string status,List<Signal> alerts=null)
         {
@@ -440,7 +455,7 @@ namespace LocalWatch
             }).ToArray();
             if(filter && logStatus.Contains("条报告"))Write("Logs","近期报告  "+rows.Length+" 条");
             var list=Get<ListBox>("ChannelLog");
-            bool same=list.Items.Count==rows.Length && list.Items.Cast<Signal>().Zip(rows,(a,b)=>a.BubbleKey==b.BubbleKey && a.Kind==b.Kind && a.Summary==b.Summary && a.SafeAt==b.SafeAt && a.Scan==b.Scan && a.Jumps==b.Jumps && a.Colored==b.Colored && a.Channel==b.Channel && a.At==b.At).All(x=>x);
+            bool same=list.Items.Count==rows.Length && list.Items.Cast<Signal>().Zip(rows,(a,b)=>a.BubbleKey==b.BubbleKey && a.Kind==b.Kind && a.Summary==b.Summary && a.SafeAt==b.SafeAt && a.Scan==b.Scan && a.Jumps==b.Jumps && a.ShowOutbound==b.ShowOutbound && a.Outbound==b.Outbound && a.Colored==b.Colored && a.Channel==b.Channel && a.At==b.At).All(x=>x);
             if(!same)list.ItemsSource=rows;
             var empty=Get<TextBlock>("NoLog");
             empty.Visibility=rows.Length==0?Visibility.Visible:Visibility.Collapsed;
@@ -669,7 +684,7 @@ namespace LocalWatch
         }
         void Describe(Star s)
         {
-            string jump=Chart.Home==null?"未定位":jumps.ContainsKey(s.Id)?jumps[s.Id]+" 跳":"无已知路线";
+            string jump=Chart.Home==null?"未定位":Network.Distance.ContainsKey(s.Id)?Network.Distance[s.Id]+" 跳":"无已知路线";
             Write("Selected",s.DisplayName+" "+s.Sec+" "+(s==Chart.Home?"当前位置":jump));
         }
         internal void Select(Star s,bool focus,bool auto=false,bool forceRegion=false)
@@ -895,7 +910,7 @@ namespace LocalWatch
             if(old.Count!=next.Count)return false;
             for(int i=0;i<old.Count;i++){
                 var a=old[i];var b=next[i];
-                if(a.At!=b.At || a.KillKey!=b.KillKey || a.Time!=b.Time || a.Jumps!=b.Jumps || a.Hull!=b.Hull || a.Summary!=b.Summary)return false;
+                if(a.At!=b.At || a.KillKey!=b.KillKey || a.Time!=b.Time || a.Jumps!=b.Jumps || a.ShowOutbound!=b.ShowOutbound || a.Outbound!=b.Outbound || a.Hull!=b.Hull || a.Summary!=b.Summary)return false;
             }
             return true;
         }
@@ -933,7 +948,7 @@ namespace LocalWatch
                 if(!ships.TryGetValue(k.ShipId,out type))type=Ships.Translate(k.Ship??"Type "+k.ShipId);
                 if(!ships.TryGetValue(k.AllianceId,out alliance))alliance=k.Alliance??(k.AllianceId>0?"…":"—");
                 list.Add(new KillRow{Kill=k,RegionTag=ShortRegionTag(s.Region),RegionTint=RegionBadgeTint(s.Region),Place=s.DisplayName,Type=type,Alliance=alliance,
-                    Details=s.DualName+" ("+s.Region+") "+alliance+" "+type+"   "+Ships.Description(k.ShipId)+"\n"+DisplayTime.Both(k.Time)+" "+k.Amount+" ISK "+k.Attackers+" 攻击者"+(dist<0?"":" "+dist+" 跳")+(k.Npc?" NPC":"")});
+                    Details=s.DualName+" ("+s.Region+") "+alliance+" "+type+"   "+Ships.Description(k.ShipId)+"\n"+DisplayTime.Both(k.Time)+" "+k.Amount+" ISK "+k.Attackers+" 攻击者"+(" "+AlertDistance(s.Name,dist))+(k.Npc?" NPC":"")});
                 if(list.Count>=200)break;
             }
             var box=Get<ListBox>("Battles");

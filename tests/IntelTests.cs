@@ -14,8 +14,53 @@ namespace LocalWatch
 {
     partial class Tests
     {
+        static void CheckCurrentHull(Universe atlas)
+        {
+            var now=DateTime.UtcNow;
+            Func<int,string,Signal> parse=(age,text)=>{
+                var e=new Signal{Time=now.AddSeconds(-age),Text=text,Channel="Fleet",Pilot="Scout"+age};
+                ChannelIntel.Analyze(atlas,e,false,null,new string[0]);return e;
+            };
+            var marked=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase){"GREY VEIL"};
+            Func<Signal[],IntelFrame> frame=rows=>IntelFrame.Build(rows,now,75,true,150,600,marked);
+            var normal=parse(41,"O-0ERG Grey Veil Osprey Navy Issue");
+            var plain=frame(new[]{normal});
+            Check(normal.Hull=="鱼鹰级海军型" && normal.Targets.Single()=="Grey Veil" && plain.Watches.Count==0 &&
+                plain.Bubbles.Single().Kind=="危险" && plain.Risk.Contains(normal.At.Id) && marked.Contains("Grey Veil"),"ordinary current hull beats saved mark without deleting it");
+            var scout=parse(65,"4-HWWF Grey Veil Hound");var dictor=parse(60,"4-HWWF Sabre");
+            var corrected=frame(new[]{normal,dictor,scout});
+            Check(corrected.Watches.Count==0 && corrected.ActiveReports.ContainsKey(normal.At.Id),"correction blocks stale cross-system covert pairing");
+            Check(IntelFrame.Build(new[]{scout,dictor,normal},now,75,true).Watches.Count==0,"old pairing cannot recreate unmarked pilot");
+            Check(frame(new[]{scout,dictor,normal,parse(1,"4-HWWF Grey Veil Hound")}).Watches.Single().Confirmed,"new scout evidence reopens pairing");
+            var prior=parse(55,"O-0ERG Grey Veil Hound");
+            var same=frame(new[]{prior,normal});
+            Check(same.Watches.Count==0 && same.Bubbles.Single().WatchReason=="" && !same.Bubbles.Single().Summary.Contains("疑隐投") && prior.WatchReason!="","inherited suspicion removed from ordinary bubble only");
+            var nv=parse(1,"T-ZWA1 Grey Veil nv");
+            Check(frame(new[]{normal,nv}).Watches.Count==0,"fresh raw sighting covers a move");
+            var old=parse(150,normal.Text);
+            Check(frame(new[]{old,nv}).Watches.Single().Manual,"expired original and remembered hull cannot suppress a new watch");
+            var memory=nv.Clone();ChannelIntel.ReconcileWithHistory(memory,new[]{normal}.ToList());
+            Check(memory.HullMemoryAt==normal.Time && frame(new[]{memory}).Watches.Single().Manual,"memory alone cannot stand down");
+            foreach(string text in new[]{"Grey Veil Osprey Navy Issue","Osprey Navy Issue"}){
+                var follow=parse(3,text);follow.Pilot=prior.Pilot;
+                ChannelIntel.Context(follow,new[]{prior}.ToList(),atlas);
+                string name;
+                Check(follow.Inferred && frame(new[]{prior,follow}).Watches.Count==0 && CovertRules.HullEvidence(follow,out name)==0,"anchored follow-up changes current alert only: "+text);
+            }
+            var uncertain=normal.Clone();uncertain.Likely=true;
+            Check(frame(new[]{uncertain}).Watches.Single().Manual,"uncertain hull keeps watch");
+            foreach(string ship in new[]{"Tengu","Legion","Proteus","Loki","Astero","Stratios","Crane"})
+                Check(frame(new[]{parse(5,"O-0ERG Grey Veil "+ship)}).Watches.Single().Manual,"covert-capable hull remains protected: "+ship);
+            var group=parse(50,"O-0ERG Grey Veil, PilotTwo Hound");var reply=parse(1,"Drake");reply.Pilot=group.Pilot;
+            ChannelIntel.Context(reply,new[]{group}.ToList(),atlas);
+            Check(frame(new[]{group,reply}).Watches.Any(w=>w.Name=="Grey Veil"),"ship-only follow-up cannot resolve a fleet");
+            marked.Add("PilotTwo");
+            var second=parse(55,"O-0ERG PilotTwo Hound");second.Pilot=normal.Pilot;
+            Check(frame(new[]{second,normal}).Watches.Single().Name=="PilotTwo","original solo hull clears only that pilot after roster merge");
+        }
         static void CheckHullMemory(Universe atlas)
         {
+            CheckCurrentHull(atlas);
             var start=DateTime.UtcNow.AddMinutes(-30);
             Func<int,string,Signal> parse=(sec,text)=>{
                 var e=new Signal{Channel="Fleet",Time=start.AddSeconds(sec),Text=text,Pilot="Scout"+sec};

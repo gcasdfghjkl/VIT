@@ -16,7 +16,11 @@ namespace LocalWatch
         public string Clock {get{return DisplayTime.Clock(Time);}}
         public string Source {get;set;}
         public string Place {get;set;}
-        public string Distance {get;set;}
+        public Settings Preferences;
+        public int Inbound=-1,Outbound=-1;
+        public string DistanceFallback;
+        public string Distance {get{return DistanceFallback??Signal.DistanceLabel(Inbound,Outbound,Preferences!=null && Preferences.ShowOutbound);}}
+        public string DistanceRows {get{return Distance.Replace(" / ","\n");}}
         public string Level {get;set;}
         public string DarkTint,LightTint;
         public string Tint {get{return Themes.Current.Light?LightTint:DarkTint;}}
@@ -24,7 +28,7 @@ namespace LocalWatch
         public string Caption {get{return Cause==PilotWatch.HistoryLabel?Cause+"  ?":Cause;}}
         public string Note;
         public bool HasSystem {get;set;}
-        public string Detail {get{return DisplayTime.Both(Time)+"\n"+Note+"\n"+(Cause==PilotWatch.HistoryLabel?PilotWatch.HistoryHelp+"\n":"")+
+        public string Detail {get{return DisplayTime.Both(Time)+(Inbound>=0?"    "+Distance:"")+"\n"+Note+"\n"+(Cause==PilotWatch.HistoryLabel?PilotWatch.HistoryHelp+"\n":"")+
             (HasSystem?"单击或按 Enter 在星图定位，不改变当前位置":"没有明确的单一星系，无法定位");}}
     }
     partial class Dashboard
@@ -60,7 +64,7 @@ namespace LocalWatch
             else if(site!=null){
                 place=site.Place;
                 detail=local?place+"    本地 "+site.LocalCount+" 人":
-                    (Tactical.Chart.Home==null?"未定位":Tactical.Chart.Home.Name)+" → "+place+"  "+hops+" 跳";
+                    place+"    我方："+(Tactical.Chart.Home==null?"未定位":Tactical.Chart.Home.Name);
                 detail+="\n"+cause+"  "+String.Join(" ",site.Facts.Select(x=>x.Substring(x.IndexOf('/')+1)));
                 var report=site.Report??site.EssAlert;
                 if(report!=null && !String.IsNullOrEmpty(report.Quantity))detail+="  数量 "+report.Quantity;
@@ -72,7 +76,7 @@ namespace LocalWatch
             }else{
                 var star=Tactical.NearestStar;
                 place=star==null?"未知星系":star.Name;
-                detail=(Tactical.Chart.Home==null?"未定位":Tactical.Chart.Home.Name)+" → "+place+"  "+hops+" 跳";
+                detail=place+"    我方："+(Tactical.Chart.Home==null?"未定位":Tactical.Chart.Home.Name);
             }
             var now=DateTime.UtcNow;
             bool clear=cause=="解除警报";
@@ -81,7 +85,9 @@ namespace LocalWatch
             bool spike=cause.StartsWith("大量进人") || cause=="人数大量增长";
             History.Insert(0,new SoundEntry{Time=now,Place=place,Source=source??(burst||loss?"zKB":local?"本地":"频道"),
                 HasSystem=hasSystem && !burst && Tactical!=null && Tactical.Map.Find(place)!=null,
-                Distance=loss?"全宇宙":hops<0?(burst?"外围":"—"):hops+" 跳",Level=loss?"乐子":clear?"安全":burst?"激增":spike?"进人":tone==3?"紧急":tone==2?"中档":"轻提示",Cause=cause,
+                Preferences=config,Inbound=hops,Outbound=hops<0?-1:local?0:Tactical.OutboundJumps(place),
+                DistanceFallback=loss?"全宇宙":hops<0?(burst?"外围":"—"):null,
+                Level=loss?"乐子":clear?"安全":burst?"激增":spike?"进人":tone==3?"紧急":tone==2?"中档":"轻提示",Cause=cause,
                 LightTint=loss?"#854D0E":clear?"#047857":burst?"#9A3412":spike||tone==3?"#B91C1C":tone==2?"#92400E":"#1D4ED8",
                 DarkTint=loss?"#FFDA76":clear?"#6AE6C5":burst?"#FDBA74":spike?"#FF576B":tone==3?"#FF8493":tone==2?"#FFBA6F":"#A9D6FC",Note=detail});
             if(History.Count>200)History.RemoveAt(200);

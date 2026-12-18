@@ -91,9 +91,17 @@ namespace LocalWatch
         public string KillKey;
         public string BubbleKey {get{return KillKey??String.Join("\u001f",Kind,Channel,Pilot,At==null?"":At.Id.ToString(),Time.Ticks.ToString(),Text);}}
         public bool Crowd {get{int n;return int.TryParse(Quantity.Trim('+'),out n)&&n>=10;}}
-        public string JumpBadge {get{return Jumps<0?"":Jumps==0?"本地":Jumps+"跳";}}
+        internal string HullFollowupPilot;
+        internal int Outbound=-1;
+        internal bool ShowOutbound;
+        internal static string DistanceLabel(int inbound,int outbound,bool show)
+        {
+            if(inbound<0 && (!show || outbound<0))return "";
+            return "到我"+(inbound<0?"不可达":inbound+"跳")+(show?" / 我到"+(outbound<0?"不可达":outbound+"跳"):"");
+        }
+        public string JumpBadge {get{return DistanceLabel(Jumps,Outbound,ShowOutbound);}}
         public string JumpTint {get{bool l=Themes.Current.Light;return Jumps<0?(l?"#475569":"#71717A"):Jumps<=2?(l?"#B91C1C":"#FF8793"):Jumps<=4?(l?"#B45309":"#FFB460"):(l?"#475569":"#A1A1AA");}}
-        public string Explanation {get{return Channel+"  "+DisplayTime.Both(Time)+(Jumps>=0?"  "+(Jumps==0?"当前星系":Jumps+" 跳"):"")+"\n"+(Summary==""?Kind:Summary)+(Inferred?"  星系根据上下文推断":"")+"\n"+Detail+
+        public string Explanation {get{return Channel+"  "+DisplayTime.Both(Time)+"  "+JumpBadge+"\n"+(Summary==""?Kind:Summary)+(Inferred?"  星系根据上下文推断":"")+"\n"+Detail+
             (HullMemoryAt==DateTime.MinValue?"":"\n舰型记忆 · 同频道原报 "+DisplayTime.Both(HullMemoryAt))+
             (Scan==null?"":"\nDScan  "+Scan.Summary+"\n"+Scan.Detail+"\n扫描艘数不等于敌对人数");}}
         public string Brief {get{return (Colored?"[增] ":"")+(Scan==null?"":"DScan "+Scan.Summary+" · ")+(Summary==""?Detail:Summary);}}
