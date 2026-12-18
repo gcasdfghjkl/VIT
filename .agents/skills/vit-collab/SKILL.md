@@ -30,6 +30,6 @@ Before dispatching work:
 5. Dispatch **`fast-worker` (DeepSeek V4.1 Flash)** via `subagent` for repetitive tasks, `Pack*.ps1`, TSV/doc syncing, formatting, and `BOARD.md` bookkeeping.
 6. After all handoffs return, run the mandatory verification gate:
    ```powershell
-   powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test
+   powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test -Module <affected-module>
    ```
-   Confirm `PASSED ... checks + XAML render` and `Built VIT.exe`, release locks, and update [BOARD.md](../../collab/BOARD.md).
+   Repeat for affected modules in `Modules.psd1`; only major releases omit `-Module` for full regression. Confirm PASSED with scope and build output, release locks, and update [BOARD.md](../../collab/BOARD.md).

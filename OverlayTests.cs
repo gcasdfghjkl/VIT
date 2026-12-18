@@ -1,0 +1,60 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media.Imaging;
+
+namespace LocalWatch
+{
+    partial class Tests
+    {
+        static void OverlayChecks(Universe atlas)
+        {
+            var chart=new StarChart(atlas);
+            var at=atlas.Find("4-HWWF");
+            chart.FitRegion(at);
+            var size=new Size(1100,680);
+            chart.Measure(size);chart.Arrange(new Rect(size));
+            var now=DateTime.UtcNow;
+            var report=new Signal{Time=now,At=at,Kind="危险",Text="4-HWWF",Targets=new[]{"Vex Marlow","Vex Marlow II","Atlas Scout"}};
+            var frame=new IntelFrame();frame.Bubbles.Add(report);
+            Func<string,PilotWatch> add=name=>{
+                var w=new PilotWatch{Name=name,Latest=report,Evidence=report,Until=now.AddMinutes(2)};
+                frame.Watches.Add(w);return w;
+            };
+            var area=add("");area.Interdictor=report;
+            var a=add("vex marlow");var b=add("Atlas Scout");
+            chart.SetIntel(frame,75);
+            Action render=()=>{
+                chart.InvalidateVisual();chart.UpdateLayout();
+                var image=new RenderTargetBitmap(1100,680,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                image.Render(chart);
+                Check(chart.PilotLinks.Count==report.Targets.Length,"one link per name");
+                foreach(var link in chart.PilotLinks){
+                    var pixel=new byte[4];var r=link.Item1;
+                    image.CopyPixels(new Int32Rect((int)r.X-1,(int)r.Y+6,1,1),pixel,4,0);
+                    bool violet=pixel[0]==111 && pixel[1]==49 && pixel[2]==101;
+                    Check(violet==(chart.RowHistory(report,link.Item2)!=null),"individual purple background: "+link.Item2);
+                }
+                if(chart.HistoryMarks.Count==2){
+                    var box=chart.CloseButtons.Single().Item1;
+                    var crop=new CroppedBitmap(image,new Int32Rect((int)box.Right-310,(int)box.Top-5,316,146));
+                    var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(crop));
+                    using(var file=File.Create("check/pilot-rows.png"))png.Save(file);
+                }
+            };
+            render();Check(chart.HistoryMarks.Count==0,"area evidence does not identify a pilot");
+            a.Tags=new Threat.ActivityTags{Blops=2};render();
+            Check(chart.HistoryMarks.Single().Item2.StartsWith("Vex Marlow ·") && chart.RowHistory(report,"Vex Marlow II")==null,"exact pilot only");
+            b.Tags=new Threat.ActivityTags{Cyno=1};render();
+            Check(chart.HistoryMarks.Count==2 && chart.TagButtons.Count==12,"independent histories and tags");
+            foreach(var mark in chart.HistoryMarks){
+                var point=new Point(mark.Item1.X+10,mark.Item1.Y+9);
+                Check(chart.HistoryAt(point)==mark.Item2 && chart.PilotAt(point)==null && chart.TagAt(point)==null,"help hit target isolated");
+            }
+            Check(chart.RowHistory(report.Clone(),"Atlas Scout")==null,"same system different report");
+            frame.Watches.Remove(area);frame.Watches.Remove(b);report.Targets=new[]{"Vex Marlow"};render();
+            Check(chart.HistoryMarks.Single().Item1.Top<chart.PilotLinks.Single().Item1.Top,"single pilot keeps header help");
+        }
+    }
+}

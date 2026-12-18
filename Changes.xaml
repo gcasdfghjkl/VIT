@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- Title="Vale Intel Tool · 本次更新" Tag="2.8.0.3" Width="630" Height="620" MinWidth="400" MinHeight="330"
+ Title="Vale Intel Tool · 本次更新" Tag="2.8.0.4" Width="630" Height="620" MinWidth="400" MinHeight="330"
  WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource CanvasBg}"
  Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}" FontSize="14"
  TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
@@ -19,9 +19,9 @@
    <StackPanel>
     <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="6" Padding="15,12">
      <StackPanel>
-      <TextBlock Text="有隐投记录 ？" FontSize="16" FontWeight="SemiBold"/>
-      <TextBlock Text="把鼠标移到星图气泡或试听按钮的问号上，可查看 zKB 标签说明。BLOPS 表示过去 90 天内曾驾驶黑隐特勤战列舰作为攻击方出现在战报中。" TextWrapping="Wrap" LineHeight="22" Margin="0,6,0,0"/>
-      <TextBlock Text="历史记录不代表正在隐投。轻拦联判不等于命中 BLOPS。投子清单和普通预警回退规则不变。" Foreground="{DynamicResource SubText}" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
+      <TextBlock Text="多人报点：紫色只标到对应角色" FontSize="16" FontWeight="SemiBold"/>
+      <TextBlock Text="多人同时出现时，紫色背景只标出有隐投记录的角色名。将鼠标移到名字旁的问号，可查看该角色的判定依据。" TextWrapping="Wrap" LineHeight="22" Margin="0,6,0,0"/>
+      <TextBlock Text="仅有区域联判时，不给任何角色染色。单人提示和预警规则不变。" Foreground="{DynamicResource SubText}" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
      </StackPanel>
     </Border>
      <TextBlock Text="同星域重复报敌 · 小队" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,4"/>

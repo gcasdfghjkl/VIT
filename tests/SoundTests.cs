@@ -1,0 +1,143 @@
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Image=System.Windows.Controls.Image;
+using Rectangle=System.Drawing.Rectangle;
+
+namespace LocalWatch
+{
+    partial class Tests
+    {
+        static void SoundChecks()
+        {
+            var policy=new SoundPolicy();
+            var config=new Settings();
+            var site=new SoundSite("4-HWWF",3);
+            site.AddReport(new Signal{Targets=new[]{"One Pilot"}});
+            Func<long,Notice> poll=now=>{
+                var alert=policy.Next(config,new[]{site},now);
+                if(alert!=null)policy.Played(alert,now);
+                return alert;
+            };
+            Check(poll(0).Cue==Cue.Initial&&poll(1000)==null&&poll(15000).Cause=="重复","short initial and first repeat");
+            Check(poll(30000)==null&&poll(59999)==null&&poll(60000)==null,"no repeat on quota expiry");
+            site.AddReport(new Signal{Targets=new[]{"One Pilot"},Quantity="+3"});
+            Check(poll(61000).Cause=="人数增加","more pilots bypass rate limit");
+            site.AddReport(new Signal{Hull="剑齿虎级",Tags="堵门"});
+            Check(poll(63000)==null,"5-second repeat threshold blocks same-type Details within 5s");
+            Check(poll(66000).Cue==Cue.Details,"new ship or tactic rings after 5-second type cooldown");
+            site.AddReport(new Signal{Hull="剑齿虎级",Tags="堵门"});
+            Check(poll(72000)==null,"duplicate detail suppressed");
+            site.Suspects.Add("One Pilot");
+            Check(poll(73000).Cue==Cue.Suspected&&poll(74000)==null,"single discovery cue");
+            site.Confirmed.Add("One Pilot");
+            Check(poll(75000).Cue==Cue.Confirmed&&poll(76500)==null,"single confirmation cue");
+            site.Count=1;poll(77000);site.Count=3;
+            Check(poll(78000)==null,"count flapping cannot bypass quota");
+            // #13: Verify 5-second per-type cooldown across Clear & KillBurst cues.
+            var typePolicy=new SoundPolicy();
+            typePolicy.RecordCue(Cue.BigLoss,1,0);
+            Check(typePolicy.CanPlayCue(Cue.MassEntry,1) && !typePolicy.CanPlayCue(Cue.BigLoss,1),"local can preempt entertainment without spamming losses");
+            Check(typePolicy.CanPlayCue(Cue.Clear,0),"clear initially playable");
+            typePolicy.RecordCue(Cue.Clear,1,0);
+            Check(!typePolicy.CanPlayCue(Cue.Clear,4999) && typePolicy.CanPlayCue(Cue.Clear,5000),"clear 5s repeat threshold");
+            Check(typePolicy.CanPlayCue(Cue.KillBurst,1500),"different cue type allowed after audio finishes");
+            typePolicy.RecordCue(Cue.KillBurst,2,1500);
+            Check(!typePolicy.CanPlayCue(Cue.KillBurst,6499) && typePolicy.CanPlayCue(Cue.KillBurst,6500),"killburst 5s repeat threshold");
+            var replay=new SoundPolicy();
+            var mc=new SoundSite("MC6O-F",4){Count=1};
+            var times=new System.Collections.Generic.List<int>();
+            foreach(int sec in new[]{0,16,61,76,121,137,149}){
+                var alert=replay.Next(config,new[]{mc},sec*1000L);
+                if(alert==null)continue;
+                replay.Played(alert,sec*1000L);times.Add(sec);
+            }
+            Check(times.SequenceEqual(new[]{0,16}),"MC6O-F 02:44:38 to 02:46:55 only two sounds");
+            mc.Count=3;var update=replay.Next(config,new[]{mc},150000);
+            Check(update.Cue==Cue.Details,"late update remains audible");replay.Played(update,150000);
+            Check(replay.Next(config,new[]{mc},220000)==null,"no stale alert after growth");
+            replay.Next(config,new SoundSite[0],221000);
+            Check(replay.Next(config,new[]{mc},230000)!=null,"new episode re-arms");
+            var other=new SoundSite("7-K5EL",2){Count=1};
+            Check(policy.Next(config,new[]{site,other},80000).Site==other,"independent sites");
+            var nearby=new SoundSite("Test",0);nearby.AddLocal(1);nearby.AddLocal(1);
+            Check(nearby.Count==1,"same screen target is not summed");
+            var quiet=new SoundPolicy();config.Repeat=0;
+            var first=quiet.Next(config,new[]{nearby},0);quiet.Played(first,0);
+            Check(quiet.Next(config,new[]{nearby},65000)==null,"repeat off");
+            nearby.AddLocal(2);
+            Check(first.Cue==Cue.Local && quiet.Next(config,new[]{nearby},66000).Cue==Cue.Local,"local arrivals and increases use the doorbell");
+            var far=new SoundSite("Outside",7);far.Suspects.Add("Outside Pilot");
+            Check(quiet.Next(config,new[]{far},67500)==null,"covert respects audible range");
+        }
+        static void AudioPreview()
+        {
+            using(var stream=new MemoryStream())
+            using(var writer=new BinaryWriter(stream))
+            {
+                for(int level=1;level<=3;level++)
+                {
+                    byte[] wav=Chime.Wave(level,Settings.DefaultVolume);
+                    byte[] previous=Chime.Wave(level,65);
+                    double energy=0,oldEnergy=0;
+                    for(int j=44;j<wav.Length;j+=2)
+                    {
+                        energy+=Math.Pow(BitConverter.ToInt16(wav,j),2);
+                        oldEnergy+=Math.Pow(BitConverter.ToInt16(previous,j),2);
+                    }
+                    double change=10*Math.Log10(energy/oldEnergy);
+                    Console.WriteLine("Tone "+level+" change "+change.ToString("F2")+" dB");
+                    Check(change< -6.6 && change> -6.8,"default volume");
+                    if(level==1)writer.Write(wav,0,44);
+                    else writer.Write(new byte[33076]);
+                    writer.Write(wav,44,wav.Length-44);
+                }
+                stream.Position=4;writer.Write((int)stream.Length-8);
+                stream.Position=40;writer.Write((int)stream.Length-44);
+                File.WriteAllBytes("check/white-orange-red.wav",stream.ToArray());
+                stream.SetLength(0);stream.Position=0;
+                foreach(Cue cue in new[]{Cue.Initial,Cue.Details,Cue.Suspected,Cue.Confirmed,Cue.Horkkisen,Cue.Clear,Cue.Local,Cue.MassEntry,Cue.KillBurst,Cue.Wormhole,Cue.BigLoss}){
+                    var clip=Chime.Wave(2,Settings.DefaultVolume,cue);
+                    Check(Chime.Duration(2,cue)==(clip.Length-44)*500/22050 && Chime.Duration(2,cue)<1000,"WAV duration agrees with cooldown: "+cue);
+                    Check(Chime.Wave(2,0,cue).Skip(44).All(b=>b==0),"silent PCM: "+cue);
+                    var full=Chime.Wave(2,100,cue);
+                    Check(Enumerable.Range(0,(full.Length-44)/2).Max(i=>Math.Abs((int)BitConverter.ToInt16(full,44+2*i)))<30000,"peak headroom: "+cue);
+                    if(stream.Length==0)writer.Write(clip,0,44);else writer.Write(new byte[22050]);
+                    writer.Write(clip,44,clip.Length-44);
+                }
+                stream.Position=4;writer.Write((int)stream.Length-8);
+                stream.Position=40;writer.Write((int)stream.Length-44);
+                File.WriteAllBytes("check/alert-cues.wav",stream.ToArray());
+                Func<Cue,byte[]> pcm=c=>Chime.Wave(2,30,c).Skip(44).ToArray();
+                var ordinary=Chime.Wave(1,30,Cue.KillReport).Skip(44).ToArray();
+                Check(pcm(Cue.Details).Take(ordinary.Length).SequenceEqual(ordinary) && pcm(Cue.MassEntry).Take(pcm(Cue.Local).Length).SequenceEqual(pcm(Cue.Local)),"two motif families");
+                Check(new[]{Cue.Confirmed,Cue.Horkkisen}.All(c=>pcm(c).Take(17640).SequenceEqual(pcm(Cue.Suspected).Take(17640))),"covert shared opening");
+                Check(Chime.Duration(1,Cue.KillReport)==220 && Chime.Duration(1,Cue.Initial)==400 && pcm(Cue.OwnLoss).SequenceEqual(pcm(Cue.Initial)),"far sustained note separate from ordinary KM");
+                Check(Chime.Duration(1,Cue.Clear)==500 && Chime.Duration(1,Cue.Wormhole)==480,"three clear notes and tighter wormhole sweeps");
+                File.WriteAllBytes("check/local-entry.wav",Chime.Wave(3,Settings.DefaultVolume,Cue.Local));
+                var near=Chime.Wave(3,30).Skip(44).ToArray();
+                Check(near.Take(7056).SequenceEqual(near.Skip(9702)) && pcm(Cue.BigLoss).SequenceEqual(pcm(Cue.BigLoss)) && !pcm(Cue.Wormhole).SequenceEqual(pcm(Cue.Initial)),"repeated near pair and distinct deterministic effects");
+            }
+        }
+        static void AlarmChecks()
+        {
+            var alarm=new Alarm();
+            Check(!alarm.Tick(2,1,0,15) && alarm.Tick(2,1,550,15),"confirm");
+            Check(!alarm.Tick(2,1,14000,15) && alarm.Tick(2,1,15550,15),"repeat");
+            Check(!alarm.Tick(2,2,16000,15) && alarm.Tick(2,2,16550,15) && alarm.Level==2,"white to orange");
+            Check(!alarm.Tick(2,3,16600,15) && alarm.Tick(2,3,16700,15) && alarm.Level==3,"orange to red");
+            Check(!alarm.Tick(0,0,17000,0) && !alarm.Tick(0,0,17550,0) && alarm.Confirmed==0,"clear");
+            Check(!alarm.Tick(1,1,18100,0) && alarm.Tick(1,1,18700,0) && !alarm.Tick(1,1,99999,0),"no repeat");
+            for(int level=1;level<=3;level++){
+                Check(Chime.Duration(level,Cue.Initial)<Chime.Duration(level,Cue.Details),"long detail cue");
+                Check(Chime.Wave(level,50,Cue.Suspected).Length!=Chime.Wave(level,50,Cue.Confirmed).Length,"different covert motifs");
+            }
+        }
+    }
+}

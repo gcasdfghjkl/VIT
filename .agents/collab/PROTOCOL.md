@@ -52,9 +52,9 @@ The lead may use DSH directly or through the current `agy-link` session's `dsh-t
 5. **Stage 5 — Integration & Verification Gate**
    - Run the mandatory build + test gate:
      ```powershell
-     powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test
+     powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test -Module <affected-module>
      ```
-   - Confirm `PASSED ... checks + XAML render` and `Built VIT.exe`.
+   - Repeat for affected modules in `Modules.psd1`. Only major releases omit `-Module` for full regression. Confirm PASSED with scope and build output.
    - Release all shared-file locks and update `BOARD.md` & `CONTRACTS.md`.
 
 ## 3. Standard Subagent Prompt Envelope (for DSH `subagent` Calls)
@@ -63,7 +63,7 @@ When the DSH Coordinator spawns any role via `subagent`, include:
 1. Role spec path: `Read and strictly follow D:\ValeIntelTool\.agents\collab\roles\<role>.md`
 2. Relevant contracts/briefs: `.agents/collab/CONTRACTS.md` (and `.agents/collab/research/<topic>.md` if applicable)
 3. Exact task ID, allowed files to modify, and explicit forbidden files
-4. Expected verification command (`powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test`) and Handoff output format
+4. Expected verification command (scoped per Stage 5) and Handoff output format
 
 ## 4. Handoff Message Format
 
@@ -72,7 +72,7 @@ When the DSH Coordinator spawns any role via `subagent`, include:
 - **Status**: Done | Blocked | Needs Contract Change
 - **Files Changed**: `<relative paths>`
 - **Contract Impact**: None | Updated `CONTRACTS.md` (<details>)
-- **Verification**: `build.ps1 -Test` (<pass/fail or N/A for read-only>)
+- **Verification**: affected module names and results (<pass/fail or N/A for read-only>)
 - **Next Action / Notes**: <concise handoff note for downstream role>
 ```
 

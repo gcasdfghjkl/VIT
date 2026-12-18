@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No Claude.
 
+## Task Queue (v2.8.0.4 stable)
+- Done: modules2804 split 13 suites, docs2804 synced release docs. Lead integrated per-pilot history rows, scoped gates and visual checks. Overlay 21, Welcome 46, Threat 22 passed. No XAML ID changes.
+
 ## Task Queue (v2.8.0.3 stable)
 - Done: research2803 checked zKB FAQ; docs2803 updated manuals. Lead integrated historical labels and hover help. 2018 checks + XAML render. No XAML ID changes.
 

@@ -234,22 +234,28 @@ namespace LocalWatch
                 var track=tracks.FirstOrDefault(t=>t.Stops.Last().At==item.At && item.Targets.Contains(t.Target,StringComparer.OrdinalIgnoreCase));
                 bool crowd=!ess&&!loss&&!clear&&!missing&&item.Crowd,valuable=!ess&&!loss&&!clear&&!missing&&item.HighValue,special=!ess&&!loss&&!clear&&!missing&&item.SpecialWatch;
                 bool lowPri=!ess&&!loss&&!clear&&!missing&&!focus&&!crowd&&!valuable&&!special&&Intel.LowPriority.Contains(item.At.Id);
-                string accent=ess?"#FCD34D":special?"#F5D0FE":crowd?"#FFE2E7":valuable?"#FFDE62":focus?"#FFB4EC":loss?"#FFB8A0":clear?"#6AE6C5":missing?"#EAB308":lowPri?"#A1A1AA":track!=null?"#FFD16F":"#FF9486";
-                string border=ess?"#F59E0B":special?"#C026D3":crowd?"#E33652":valuable?"#E9B532":focus?"#E475CA":loss?"#C06651":clear?"#3CA58F":missing?"#854D0E":lowPri?"#52525B":track!=null?"#CD9341":"#CF6859";
+                bool soloFocus=focus && item.Targets.Length<2;
+                string accent=ess?"#FCD34D":special?"#F5D0FE":crowd?"#FFE2E7":valuable?"#FFDE62":soloFocus?"#FFB4EC":loss?"#FFB8A0":clear?"#6AE6C5":missing?"#EAB308":lowPri?"#A1A1AA":track!=null?"#FFD16F":"#FF9486";
+                string border=ess?"#F59E0B":special?"#C026D3":crowd?"#E33652":valuable?"#E9B532":soloFocus?"#E475CA":loss?"#C06651":clear?"#3CA58F":missing?"#854D0E":lowPri?"#52525B":track!=null?"#CD9341":"#CF6859";
                 string jumpTag=item.Jumps>=0?" "+item.JumpBadge:"";
-                string statusTitle=ess?item.EssTitle:special?(String.IsNullOrEmpty(item.SpecialTag)?"霍尔吉森特别活动":item.SpecialTag):crowd?"大量敌对 "+item.Quantity:focus?watch.Level:valuable?"高价值舰型":loss?"zKB 损失":clear?"星系安全":missing?item.Kind:
+                string statusTitle=ess?item.EssTitle:special?(String.IsNullOrEmpty(item.SpecialTag)?"霍尔吉森特别活动":item.SpecialTag):crowd?"大量敌对 "+item.Quantity:soloFocus?watch.Level:valuable?"高价值舰型":loss?"zKB 损失":clear?"星系安全":missing?item.Kind:
                     lowPri?(item.IsShuttle?"穿梭机 低优":"无威胁 低优"):track!=null?"连续报点":"危险报告";
                 string title=item.Place+jumpTag+"  "+(Intel.SquadRows.Contains(item.BubbleKey)?"小队 · ":"")+statusTitle;
                 string hull=item.Hull;
                 if(focus && hull=="")hull=watch.Evidence.Hull;
                 string[] pilots=loss||clear||missing?new string[0]:item.Targets;
                 string essCountdown=ess?(item.EssDurationSeconds>0?"倒计时 "+ChannelIntel.FormatCountdown((int)Math.Ceiling(left)):"等待倒计时确认")+(item.EssBank!=""?" "+item.EssBank:""):"";
-                string row=ess?essCountdown:missing?"四跳及同星座 · 还需 "+(int)Math.Ceiling(left)+"s":loss?item.Brief:focus?(hull==""?watch.Label:hull):
+                string row=ess?essCountdown:missing?"四跳及同星座 · 还需 "+(int)Math.Ceiling(left)+"s":loss?item.Brief:soloFocus?(hull==""?watch.Label:hull):
                     pilots.Length==0?item.Brief:ChannelIntel.PilotRow(item);
 
                 string detail=ess?(hull!=""?hull:(item.Quantity!=""?item.Quantity+"人":"")):focus?(watch.Interdictor!=null?watch.Label+" · 轻拦 "+watch.Interdictor.Place:watch.Name==""?"星系线索":(item.Targets.Length>1?watch.Name+" ":"")+watch.Verification)+"  "+(int)Math.Ceiling(left)+"s":
                     track!=null?String.Join(" → ",track.Stops.Select(s=>s.At.Name)):"";
                 bool scan=item.Scan!=null && !clear && !missing && !loss;
+                if(focus && !soloFocus){
+                    var pair=Intel.Watches.FirstOrDefault(w=>w.Latest==item && w.Interdictor!=null);
+                    detail=(pair!=null?"区域联判 · 轻拦 "+pair.Interdictor.Place:
+                        pilots.Any(name=>RowHistory(item,name)!=null)?"紫色：有隐投记录":"隐投关注")+"  "+(int)Math.Ceiling(left)+"s";
+                }
                 if(scan && !ess && !focus)row=item.Summary;
                 if(focus && item.SpecialTag.StartsWith("前往 ",StringComparison.Ordinal))row+=" · "+item.SpecialTag;
                 var bridge=item.BridgeHint(BridgeEndpoints);
@@ -267,16 +273,13 @@ namespace LocalWatch
                 d.PushOpacity(Math.Min(maxOpacity,left/4));
                 d.DrawLine(line,p+dir*12,edge);
                 d.DrawRoundedRectangle(Ink("#96030810"),null,new Rect(box.X+2,box.Y+3,width,height),8,8);
-                d.DrawRoundedRectangle(Ink(ess?"#FC2A1E08":crowd?"#FC6E0D22":valuable?"#FC2E2410":focus?"#FC2C1734":loss?"#FA1E1520":clear?"#F80B2B2D":missing?"#F51B1810":lowPri?"#EB141418":track!=null?"#FB241E1D":"#FB271B24"),line,box,7,7);
-                bool explain=focus && watch.Confirmed && statusTitle==watch.Level;
+                d.DrawRoundedRectangle(Ink(ess?"#FC2A1E08":crowd?"#FC6E0D22":valuable?"#FC2E2410":soloFocus?"#FC2C1734":loss?"#FA1E1520":clear?"#F80B2B2D":missing?"#F51B1810":lowPri?"#EB141418":track!=null?"#FB241E1D":"#FB271B24"),line,box,7,7);
+                bool explain=soloFocus && watch.Confirmed && statusTitle==watch.Level;
                 var heading=Note(title,accent,13,width-(explain?98:77));
                 d.DrawText(heading,new Point(box.X+10,box.Y+6));
                 if(explain){
                     var center=new Point(box.X+10+heading.Width+12,box.Y+14);
-                    d.DrawEllipse(null,PenOf(accent,1),center,7,7);
-                    var question=Note("?",accent,11,14);
-                    d.DrawText(question,new Point(center.X-question.Width/2,center.Y-question.Height/2));
-                    HistoryMarks.Add(Tuple.Create(new Rect(center.X-10,center.Y-10,20,20),watch.Help));
+                    DrawHistoryMark(d,center,accent,watch.Help);
                 }
                 d.DrawText(Note(item.ShortTime,"#C1C6CD",11,40),new Point(box.Right-63,box.Y+8));
                 var close=new Rect(box.Right-25,box.Top+1,24,24);
@@ -286,7 +289,7 @@ namespace LocalWatch
                 d.DrawLine(cross,new Point(close.X+16,close.Y+9),new Point(close.X+8,close.Y+17));
                 if(!clear){
                     double top=box.Y+27;
-                    foreach(string name in pilots){DrawPilot(d,name,new Point(box.X+10,top),width-20);top+=20;}
+                    foreach(string name in pilots){DrawPilot(d,item,name,new Point(box.X+10,top),width-20);top+=20;}
                     if(scan){d.DrawText(Note("DScan  "+item.Scan.Summary,"#67E8F9",12,width-20),new Point(box.X+10,top));top+=20;}
                     if(row!=""){d.DrawText(Note(row,ess?"#FDE68A":valuable?"#FFDF6A":lowPri?"#A1A1AA":missing?"#FDE68A":"#F6F2E9",13,width-20),new Point(box.X+10,top));top+=20;}
                     if(detail!="")d.DrawText(Note(detail,accent,11.5,width-20),new Point(box.X+10,top));

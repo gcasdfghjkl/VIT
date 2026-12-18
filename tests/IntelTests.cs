@@ -1,0 +1,170 @@
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Image=System.Windows.Controls.Image;
+using Rectangle=System.Drawing.Rectangle;
+
+namespace LocalWatch
+{
+    partial class Tests
+    {
+        static void CheckHullMemory(Universe atlas)
+        {
+            var start=DateTime.UtcNow.AddMinutes(-30);
+            Func<int,string,Signal> parse=(sec,text)=>{
+                var e=new Signal{Channel="Fleet",Time=start.AddSeconds(sec),Text=text,Pilot="Scout"+sec};
+                ChannelIntel.Analyze(atlas,e,false,null,new string[0]);return e;
+            };
+            foreach(string request in new[]{"loc","LOC STATUS", "4-HWWF status", "loc 4-HWWF", "4-HWWF local check", "4-HWWF 求情报"})
+                Check(parse(0,request).Kind=="询问","ignore location request: "+request);
+            Check(parse(1,"4-HWWF loc 3 reds").Kind=="危险","do not suppress real reports next to loc");
+            Check(ChannelIntel.Terms("wc.Vale\r\nFleet\nIntel，fleet").SequenceEqual(new[]{"wc.Vale","Fleet","Intel"}),"multiline channel list");
+            var source=parse(0,"T-ZWA1* PilotOne Heron");
+            var repeat=parse(1799,"4-HWWF PilotOne");
+            ChannelIntel.ReconcileWithHistory(repeat,new[]{source}.ToList());
+            Check(source.Hull!="" && repeat.Hull==source.Hull && repeat.Summary.Contains("记忆") && repeat.HullMemoryAt==start,"cross-system solo memory");
+            var expiry=parse(1800,"7-K5EL PilotOne");
+            ChannelIntel.ReconcileWithHistory(expiry,new[]{source,repeat}.ToList());
+            Check(expiry.Hull=="" && expiry.HullMemoryAt==DateTime.MinValue,"inferred facts do not renew the half hour");
+            var other=parse(20,"7-K5EL PilotOne");other.Channel="Other";
+            ChannelIntel.ReconcileWithHistory(other,new[]{source}.ToList());Check(other.Hull=="","no memory leakage to another channel");
+            var changed=parse(80,"7-K5EL PilotOne Sabre");var next=parse(110,"4-HWWF PilotOne");
+            ChannelIntel.ReconcileWithHistory(next,new[]{source,changed}.ToList());
+            Check(next.Hull==changed.Hull && next.Hull!=source.Hull,"new explicit hull supersedes earlier sighting");
+            foreach(var group in new[]{"PilotOne, PilotTwo","PilotOne, PilotTwo, PilotThree","PilotOne, PilotTwo, PilotThree, PilotFour, PilotFive"}){
+                var original=parse(0,"T-ZWA1* "+group+" Heron Sabre");
+                var together=parse(1600,"4-HWWF "+String.Join(", ",group.Split(',').Reverse()));
+                var alone=parse(1700,"7-K5EL PilotTwo");
+                ChannelIntel.ReconcileWithHistory(together,new[]{original}.ToList());
+                ChannelIntel.ReconcileWithHistory(alone,new[]{original}.ToList());
+                Check(together.HullMemoryAt==start && together.Hull==original.Hull && alone.Hull=="","team fact cannot be assigned to one pilot: "+group);
+                if(group.Contains("PilotFive")){
+                    var replaced=parse(1601,"4-HWWF "+group.Replace("PilotFive","PilotSix"));
+                    ChannelIntel.ReconcileWithHistory(replaced,new[]{original}.ToList());
+                    Check(replaced.Hull=="","match the full group, not just the four visible IDs");
+                }
+            }
+            var known=parse(0,"T-ZWA1* PilotOne Heron, PilotTwo Sabre");var single=parse(800,"4-HWWF PilotOne");
+            ChannelIntel.ReconcileWithHistory(single,new[]{known}.ToList());
+            Check(single.Hull==source.Hull && single.HullMemoryAt==start,"explicit pairs remember separately");
+            var folder=Directory.CreateDirectory("check/memory-channels").FullName;
+            Func<int,string,string> line=(offset,text)=>"[ "+start.AddSeconds(offset).ToString("yyyy.MM.dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)+" ] Lookout > "+text;
+            File.WriteAllLines(Path.Combine(folder,"Fleet_20261217_000000.txt"),new[]{line(50,source.Text)}
+                .Concat(Enumerable.Range(51,420).Select(i=>line(i,"loc status"))).Concat(new[]{line(1790,repeat.Text)}));
+            File.WriteAllLines(Path.Combine(folder,"Scout_20261217_000000.txt"),new[]{line(1791,repeat.Text)});
+            var book=new LogBook(atlas);book.Update(folder,"Fleet\r\nScout");
+            Check(book.Intel.Count==2 && book.Intel.Single(e=>e.Channel=="Fleet").Hull==source.Hull && book.Intel.Single(e=>e.Channel=="Scout").Hull=="","multiple channel logs retain separate facts past the 400-line display limit");
+        }
+        static void VerifyChannelEvents(Universe atlas)
+        {
+            var book=new LogBook(atlas);
+            var now=DateTime.UtcNow;
+            string header="[ "+now.ToString("yyyy.MM.dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)+" ] Vex Marlow > ";
+            Func<string,Signal> parse=text=>book.Parse(header+text,"Observer",null,false);
+            foreach(var word in new[]{"WH","wh","Wormhole","worm hole","虫洞","洞","有洞","4-HWWF WH","4-HWWF 有洞"}){
+                var s=parse(word);
+                Check(s.Wormhole && s.Kind=="虫洞" && s.Targets.Length==0 && s.Hull=="","wormhole activity without a false contact: "+word+" / "+s.Kind);
+            }
+            foreach(var word in new[]{"WH-JCA nv","WH-2EZ","NPL-WH","who","white","洞察","漏洞","频道公告 WH","https://example.com/WH"})
+                Check(!parse(word).Wormhole,"not a wormhole: "+word);
+            var live=parse("4-HWWF WH +2 nv");
+            Check(live.Wormhole && live.Kind=="危险" && live.At==atlas.Find("4-HWWF"),"wormhole with explicit live sighting");
+            var own=parse("Kill: Vex Marlow (Sabre)*");var other=parse("Loss: Kira Vale (Prospect)");
+            Check(own.OwnLoss && own.KillReport && own.Victim=="Vex Marlow" && own.Hull=="" && own.Targets.Length==0,"sender's KM based on victim, not label");
+            Check(!other.OwnLoss && other.KillReport && other.Kind=="战报" && other.At==null && other.Tint!=own.Tint,"forwarded loss remains ordinary");
+            foreach(var text in new[]{"击毁：Vex Marlow（军刀级）","损失: VEX MARLOW","击杀: Other (Sabre) Loss: Vex Marlow (Raven)","<url=killReport:121:hash>Kill: Vex Marlow (Sabre)</url>"})
+                Check(parse(text).OwnLoss,"localized, multiple or marked up kill: "+text);
+            var link=parse("https://zkillboard.com/kill/123456/");
+            Check(link.ReportKillId==123456 && link.KillReport && !link.OwnLoss && !parse("https://zkillboard.com/character/123456/").KillReport,"bare kill ID is not proof of victim");
+            Check(!parse("Kill: WH (Sabre)").Wormhole && !parse("Kill: Horkkisen (Sabre)").SpecialWatch,"victim names cannot trigger special watches");
+            string path=Directory.CreateDirectory("check/events").FullName;
+            File.WriteAllLines(Path.Combine(path,"Fleet_20261217_000000.txt"),new[]{header+"WH",header+own.Text,header+other.Text,header+own.Text});
+            File.WriteAllText(Path.Combine(path,"Elsewhere_20261217_000000.txt"),header+"虫洞\n");
+            book.Update(path,"Fleet","unmatched-keyword");
+            Check(book.Intel.Count==3 && book.Intel.All(s=>s.Channel=="Fleet"),"channel filter, keyword exceptions and deduplication");
+            var settings=new Settings();var board=new Dashboard(settings,false,atlas);
+            board.Tactical.ShowLog(book.Events,"test",book.Intel);
+            Check(board.Tactical.Chart.Risk.Count==0 && board.History.Count==3 && board.History.Any(e=>e.Cause=="队友自损" && e.Level=="中档"),"all unique events recorded before sound queue drains, without map risk");
+            board.NotifyChannelReports(book.Intel.Select(s=>s.Clone()),now.AddSeconds(2),3000);board.Tactical.UpdateOverlay(now.AddSeconds(3),5000);
+            Check(board.History.Count==3 && board.History.Any(e=>e.Cause=="频道击毁" && e.Level=="轻提示") && board.History.Any(e=>e.Cause=="虫洞活动"),"queued sounds do not duplicate events");
+            board.NotifyChannelReports(book.Intel.Select(s=>s.Clone()),now.AddSeconds(10),12000);
+            board.NotifyChannelReports(new[]{link},now.AddMinutes(2),13000);
+            Check(board.History.Count==3,"reparse and old reports stay silent");
+            settings.ChannelSound=false;board.NotifyChannelReports(new[]{link},now,14000);
+            settings.ChannelSound=true;board.NotifyChannelReports(new[]{link},now,15000);
+            Check(board.History.Count==4,"channel mute keeps one event without late playback");
+            var forwarded=parse("zkillboard.com/kill/123456/");
+            board.NotifyChannelReports(new[]{forwarded},now.AddSeconds(1),21000);
+            Check(board.History.Count==4,"KM ID deduplicates different link forms");
+            settings.ExcludedMuteAll=true;board.NotifyChannelReports(new[]{parse("4-HWWF WH")},now.AddSeconds(1),22000);
+            Check(board.History.Count==4,"excluded systems suppress special channel notifications");
+            board.Main.Get<Button>("Mute").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            board.NotifyChannelReports(new[]{parse("Wormhole")},now.AddSeconds(2),23000);
+            Check(board.History.Count==5 && board.History[0].Cause=="虫洞活动","global mute keeps wormhole events");
+            board.Main.Close();
+        }
+        static void HistoryChecks(Universe map)
+        {
+            var hork=map.Stars[ChannelIntel.HorkkisenId];
+            var now=DateTime.UtcNow;
+            var source=new[]{
+                new Signal{Kind="危险",At=hork,Channel="a",Time=now.AddSeconds(-200),SpecialWatch=true,Quantity="7",Text="forming"},
+                new Signal{Kind="危险",At=hork,Channel="b",Time=now.AddSeconds(-150),Targets=new[]{"Vex Marlow"},Text="Vex Marlow",Hull="Heron"},
+                new Signal{Kind="安全",At=hork,Channel="b",Time=now.AddSeconds(-125),Text="clr"},
+                new Signal{Kind="危险",Channel="b",Time=now.AddSeconds(-110),Targets=new[]{"Marlow"},Text="Marlow",WatchReason="probe"},
+                new Signal{Kind="危险",At=hork,Channel="b",Time=now,Targets=new[]{"MARLOW"},Text="forming",SpecialWatch=true,Quantity="12"}
+            };
+            var expected=source.Last().Clone();
+            ChannelIntel.ReconcileWithHistory(expected,source.Take(4).Select(e=>e.Clone()).ToList());
+            var frame=IntelFrame.Build(source,now,180,true);
+            var actual=frame.ActiveReports[hork.Id];
+            Check(actual.Summary==expected.Summary && actual.SpecialTag==expected.SpecialTag && actual.SpecialTag.Contains("+5") &&
+                actual.Targets.SequenceEqual(expected.Targets) && actual.Hull=="" && actual.WatchReason=="probe" && source.Last().WatchReason=="",
+                "indexed history matches full scan across channel boundaries, 150s cutoff, clear, pilot clue and Horkkisen delta");
+        }
+        static void QuietPeriodChecks(Universe map)
+        {
+            var start=new DateTime(2026,12,18,12,0,0,DateTimeKind.Utc);
+            var center=map.Find("4-HWWF");var hops=map.Distances(center);
+            Func<int,int,Signal> hostile=(distance,seconds)=>new Signal{
+                At=map.Stars[hops.First(x=>x.Value==distance).Key],Kind="危险",Channel="other",Text="+1",Time=start.AddSeconds(seconds)};
+            var clear=new Signal{At=center,Kind="安全",Channel="home",Text="4-HWWF clr",Time=start};
+            Func<int,Signal[],IntelFrame> at=(seconds,events)=>IntelFrame.Build(events,start.AddSeconds(seconds),10,false,15,30);
+            Check(at(119,new[]{clear}).Missing.Contains(center.Id) && at(120,new[]{clear}).SafeConfirmed[center.Id].SafeAt==start.AddSeconds(120),"departure needs exactly 120 seconds without reports");
+            var unknown=clear.Clone();unknown.Text="4-HWWF safe";
+            Check(at(120,new[]{unknown}).Missing.Contains(center.Id) && at(180,new[]{unknown}).SafeConfirmed.ContainsKey(center.Id),"unknown departure keeps the longer wait");
+            for(int d=0;d<=4;d++){
+                var reports=new[]{clear,hostile(d,-20)};
+                Check(at(159,reports).Missing.Contains(center.Id) && at(160,reports).SafeConfirmed[center.Id].SafeAt==start.AddSeconds(160),"pre-clear threat survives marker expiry at hop "+d);
+            }
+            var chain=new[]{hostile(3,230),clear,hostile(1,60),hostile(2,30)};
+            Check(at(239,chain).Missing.Contains(center.Id) && at(409,chain).Missing.Contains(center.Id) && at(410,chain).SafeConfirmed[center.Id].SafeAt==start.AddSeconds(410),"overlapping warnings across channels extend quiet period from the last report");
+            var outside=hostile(5,119);outside.At=map.Stars[hops.First(x=>x.Value==5 && map.Stars[x.Key].ConstellationId!=center.ConstellationId).Key];
+            Check(at(120,new[]{clear,outside,hostile(3,121)}).SafeConfirmed.ContainsKey(center.Id),"outside four jumps and constellation does not block");
+            var far=map.Stars.Values.First(s=>s.ConstellationMembers.Any(id=>!s.Gates.Contains(id) && !s.CovertArea().Contains(id) && !map.Stars[id].Gates.Any(n=>s.CovertArea().Contains(n))));
+            var sibling=map.Stars[far.ConstellationMembers.First(id=>!far.CovertArea().Contains(id) && !map.Stars[id].Gates.Any(n=>far.CovertArea().Contains(n)))];
+            var distantClear=clear.Clone();distantClear.At=far;var distantThreat=hostile(1,119);distantThreat.At=sibling;
+            Check(at(120,new[]{distantClear,distantThreat}).Missing.Contains(far.Id),"same constellation beyond 4 gates still blocks");
+            Check(at(120,new[]{clear,hostile(3,120)}).Missing.Contains(center.Id),"report exactly at release time prevents premature clear");
+            Check(!at(320,new[]{clear,hostile(2,140)}).SafeConfirmed.ContainsKey(center.Id),"old departure cannot announce twice");
+            var returned=at(230,new[]{clear,hostile(0,50)});
+            Check(!returned.Missing.Contains(center.Id) && !returned.SafeConfirmed.ContainsKey(center.Id),"local hostile cancels departure even after marker fades");
+            Check(!IntelFrame.Build(new[]{clear},start.AddSeconds(120),75,true,extraHistory:new[]{hostile(2,-10)}).SafeConfirmed.ContainsKey(center.Id),"overflow retains threats for quiet period");
+            var wormhole=hostile(3,80);wormhole.Kind="虫洞";wormhole.Wormhole=true;
+            var km=hostile(1,90);km.Kind="战报";km.KillReport=true;
+            Check(at(120,new[]{clear,wormhole}).MissingReports[center.Id].SafeAt==start.AddSeconds(260),"located wormhole delays all-clear");
+            Check(at(120,new[]{clear,km}).MissingReports[center.Id].SafeAt==start.AddSeconds(270),"located kill report delays all-clear");
+            var local=hostile(0,100);local.Kind="预警";
+            var held=IntelFrame.Build(new[]{clear},start.AddSeconds(120),75,true,extraHistory:new[]{local});
+            Check(held.MissingReports[center.Id].SafeAt==start.AddSeconds(280) && held.Risk.Count==0,"local observation extends quiet window without a fake channel report");
+            var after=IntelFrame.Build(new[]{clear},start.AddSeconds(280),75,true,extraHistory:new[]{local});
+            Check(after.SafeConfirmed.ContainsKey(center.Id),"recovery after full local warning cooldown");
+        }
+    }
+}

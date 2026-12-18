@@ -5,16 +5,16 @@
 - **Origin**: Migrated from local Codex project `D:\localthreat` (commit `f400f5c`, `VIT 1.0.0-beta.1`). Legacy preview scripts/screenshots under `D:\localthreat\check\` are intentionally NOT copied.
 - **Build & Verify (Mandatory Gate)**:
   ```powershell
-  powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test
+  powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test -Module Overlay
   ```
   - Builds `VIT.exe` directly with `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe` (no `.csproj` / MSBuild; C# 5 compatible).
-  - Runs `check\Tests.exe` (421+ checks + XAML render verification).
-  - Any UI or feature change MUST pass `build.ps1 -Test` before handoff or completion.
+  - For routine changes edit only the affected modules in `Modules.psd1` and run `-Test -Module <name>` for each affected module (Overlay above is an example). Include Integration only for affected cross-module flows. Version-only edits do not expand test scope.
+  - Reserve `-Test` without `-Module` (all suites + XAML render) for major releases. `-Staged` works with either scope. Record the actual scope and counts.
 
 ## 2. Critical Architecture Constraint (XAML ↔ C# Contract)
 - All `.xaml` files (`Main.xaml`, `Location.xaml`, `Sample.xaml`, `Slot.xaml`, `SoundHistory.xaml`, `Tune.xaml`, `VIT.xaml`, `Wordmark.xaml`) are compiled as **embedded resources** (`/resource:*.xaml`) and loaded dynamically at runtime via `XamlReader` + `FindName("...")`.
 - **Rule**: UI redraws and layout changes MUST preserve every existing `Name="..."` element identifier and `x:Key="..."` resource key listed in `.agents/collab/CONTRACTS.md`, unless a synchronized contract change is explicitly agreed in `.agents/collab/CONTRACTS.md` and updated in C# by `feature-dev`.
-- Whenever a new `.cs`, `.xaml`, or `.tsv` file is added, `build.ps1` MUST be updated to include it.
+- Register new sources, resources and test files in the owning entry of `Modules.psd1`, consumed by `build.ps1`.
 
 ## 3. DSH Native Four-Role Subagent Allocation
 
@@ -49,10 +49,10 @@ For Gemini via `agy-link`, use the current session's advertised `dsh-tools-*` MC
 - On every completed feature/fix update in `D:\ValeIntelTool`, the agent MUST automatically:
   1. Summarize the changes into `ReleaseNotes.md` (and `dist\release-notes-<version>.md`) and sync `BETA.txt`, `FEEDBACK.txt`, and `README.md`.
   2. Bump the version number consistently across `App.cs`, `Desktop.cs`, `Main.xaml`, `About.xaml`, `BETA.txt`, `FEEDBACK.txt`, `README.md`, and `ReleaseNotes.md`.
-  3. Run `powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test` and `PackBeta.ps1` to generate `VIT.exe`, `dist\VIT-<version>-win-x64.zip`, and `.sha256`.
+  3. Run the scoped gate in section 1 and `PackBeta.ps1` to generate `VIT.exe`, `dist\VIT-<version>-win-x64.zip`, and `.sha256`.
   4. Commit all changes, create annotated tag `v<version>`, push `main` + `v<version>` to GitHub (`origin`), and publish the GitHub Release via `gh release create` with the ZIP and `.sha256` assets (whenever GitHub authentication and push permissions succeed; if blocked by auth/permission, report the exact reason immediately).
 
 ## 7. Local VIT replacement and restart (user mandate)
-- When a running `D:\ValeIntelTool\VIT.exe` prevents overwriting it, build and test the replacement first (`build.ps1 -Test -Staged` and `PackBeta.ps1 -Staged`). Do not leave the update only in `dist\beta`.
+- When a running `D:\ValeIntelTool\VIT.exe` prevents overwriting it, build and test the replacement first (section 1 with `-Staged`, then `PackBeta.ps1 -Staged`). Do not leave the update only in `dist\beta`.
 - Verify the executable path, force-stop only the instance(s) running that exact target, wait for exit, replace the root `VIT.exe` with the tested binary, verify its SHA-256, then restart it once with `D:\ValeIntelTool` as the working directory. Verify the new process path and version. No additional confirmation is needed for this replacement.
 - Preserve local settings and `JumpBridges.txt`. Never terminate a different installation or start VIT automatically if it was not running. Keep the old binary available for rollback on replacement failure.

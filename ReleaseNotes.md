@@ -1,4 +1,4 @@
-## Vale Intel Tool 2.8.0.3 · 正式版
+## Vale Intel Tool 2.8.0.4 · 正式版
 
 > [!WARNING]
 > **账号风险：本工具不是 CCP 官方产品。本地名单监控与彩色频道识别的自动读屏、OCR 都可能导致账号受限或封禁。** 关闭本地预警（灰度）只停用本地名单监控，不会消除彩色频道的 OCR 风险，也不代表其他辅助功能符合游戏规则。使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)。如有疑虑，请勿开启任何屏幕监控。
@@ -11,26 +11,25 @@
 
 ### 本次更新
 
-| 项目 | 2.8.0.3 的变化 |
+| 项目 | 2.8.0.4 的变化 |
 | --- | --- |
-| 隐投提示文案 | 「确认 BLOPS」「确认 CYNO」「确认 BLOPS+CYNO」「确认隐投」统一改为 **有隐投记录**。只由三跳联判成立、没有走历史标签路径的气泡保留 **有隐投记录 · 联判**。 |
-| 历史参考说明 | BLOPS / CYNO 是 zKillboard 的历史标签，仅作历史参考，不代表此次正在隐投。气泡标签旁与 **有隐投记录** 试听旁新增小问号，悬停可看对 zKB BLOPS 历史标签的解释。 |
-| 联判与 zKB | 说明三跳联判并非 zKillboard 命中，不依赖历史标签查询结果。**判定规则、门槛、时长、计数、回退记忆、声音与触发时机均不变。** |
+| 多人同报显示 | 同一气泡报出多名角色时，只有具体有隐投记录的角色行独立显示紫色背景和问号；气泡本体恢复普通或其他原有优先配色。仅由三跳联判成立的区域级提示不替其他角色行染色；单人提示保持原样。 |
+| 分模块测试 | 构建脚本支持用 `-Test -Module <模块名>` 只运行指定模块的测试；原有完整 `-Test` 流程保留，用法见 [README 的从源码构建](README.md#从源码构建)。 |
 
-[zKillboard 官方说明](https://github.com/zkillboard/zkillboard/blob/master/information/faq.md#character-labels)：BLOPS 指该角色过去 90 天内曾驾驶黑隐特勤战列舰作为攻击方出现在战报中。
+「有隐投记录」「有隐投记录 · 联判」仍是可能误报或漏报的规则线索，不是安全证明。BLOPS / CYNO 只是 zKillboard 的历史标签、仅作历史参考，不代表此次正在隐投；联判也不是 zKB 命中。**判定规则、门槛、时长、计数、回退记忆、声音与触发时机均不变，自动读屏和 OCR 的账号风险也不降低。** 完整风险、判据和原文示例见 [README](https://github.com/gcasdfghjkl/VIT/blob/v2.8.0.4/README.md) 与 [HELP](https://github.com/gcasdfghjkl/VIT/blob/v2.8.0.4/HELP.md)；[zKillboard 官方说明](https://github.com/zkillboard/zkillboard/blob/master/information/faq.md#character-labels)：BLOPS 指该角色过去 90 天内曾驾驶黑隐特勤战列舰作为攻击方出现在战报中。
 
 ### 升级提示
 
 - 更新前退出旧版并备份自行修改过的 `JumpBridges.txt`。下载完整 ZIP 并核对 SHA-256，完整解压到独立目录，保留同目录的 `JumpBridges.txt` 后运行 `VIT.exe`。需要 Windows 10 / 11 x64、.NET Framework 4.8 和 Windows 英语 OCR；程序未签名。新版 ZIP 包含 `VIT.exe`、`JumpBridges.txt`、`QuickStart.txt`、`FEEDBACK.txt`、`README.md` 和内嵌同版手册的 `HELP.md`。
 - 升级会沿用旧版配置与选区。**旧版已完成本地风险确认的用户沿用原有本地监控状态与设置，不再重复提示**；原有已启用选区、校准和 **启动时监控** 等偏好继续保留。未确认过本地风险者仍须先阅读风险并自行开启灰度，首次开启要完成两次各 5 秒的确认；旧版已勾选的 **启动时监控** 仅在灰度开启时生效。安装更新后的首次启动会弹出一次本次更新提示，可在 **关于 → 本次更新** 重看；**仅全新安装**首次运行先显示一次 5 秒风险确认的启动教程。
-- 旧版自动更新器可能不识别四段版本号；如无法自动更新或校验失败，请直接前往 [GitHub Releases](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.8.0.3) 手动下载完整 ZIP，不要使用不完整的更新包。
+- 旧版自动更新器可能不识别四段版本号；如无法自动更新或校验失败，请直接前往 [GitHub Releases](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.8.0.4) 手动下载完整 ZIP，不要使用不完整的更新包。
 
 ### 下载与反馈
 
-- [下载 Windows x64 正式版](https://github.com/gcasdfghjkl/VIT/releases/download/v2.8.0.3/VIT-2.8.0.3-win-x64.zip) · [查看发布页与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.8.0.3) · [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
-- ZIP SHA-256：`AE22A4F18F0DB9DD9AF842DEABF8BC57D9976F3F3721F2558C8D5533B72AC520`
-- 构建、测试与安装包校验：通过 2,018 项检查及 XAML 渲染，已校验发行包。
-- 反馈请注明版本 2.8.0.3、复现步骤与相关设置；请勿附上配置、令牌、原始日志、真实扫描链接或私人聊天记录。提交前请阅读 [README](https://github.com/gcasdfghjkl/VIT/blob/v2.8.0.3/README.md) 与离线 [使用手册](https://github.com/gcasdfghjkl/VIT/blob/v2.8.0.3/HELP.md) 的风险和隐私说明。
+- [下载 Windows x64 正式版](https://github.com/gcasdfghjkl/VIT/releases/download/v2.8.0.4/VIT-2.8.0.4-win-x64.zip) · [查看发布页与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.8.0.4) · [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
+- ZIP SHA-256：`2F171168F2D45C88C8BB043CB4FE2981404212D8A917CF39C64B8E21431A17BB`
+- 已通过 89 项定向检查：Overlay 21、Welcome 46、Threat 22。未运行全量回归。
+- 反馈请注明版本 2.8.0.4、复现步骤与相关设置；请勿附上配置、令牌、原始日志、真实扫描链接或私人聊天记录。提交前请阅读 [README](https://github.com/gcasdfghjkl/VIT/blob/v2.8.0.4/README.md) 与离线 [使用手册](https://github.com/gcasdfghjkl/VIT/blob/v2.8.0.4/HELP.md) 的风险和隐私说明。
 
 作者：冬玥喵（EVE 游戏 ID：`black meow cat`） · 灵感鸣谢：[SMT](https://github.com/Slazanger/SMT)
 
