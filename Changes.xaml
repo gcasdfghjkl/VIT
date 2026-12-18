@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- Title="Vale Intel Tool · 本次更新" Tag="2.8.0.8" Width="630" Height="620" MinWidth="400" MinHeight="330"
+ Title="Vale Intel Tool · 本次更新" Tag="2.8.0.9" Width="630" Height="620" MinWidth="400" MinHeight="330"
  WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource CanvasBg}"
  Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}" FontSize="14"
  TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
@@ -19,8 +19,8 @@
    <StackPanel>
     <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="6" Padding="15,12">
      <StackPanel>
-      <TextBlock Text="预警标签：距我、击毁消息" FontSize="16" FontWeight="SemiBold"/>
-      <TextBlock Text="预警默认显示「距我」。开启双向跳数后，显示示例为「距我6跳 / 我到2跳」。频道预警、桌面滑条和事件记录统一使用「击毁消息」。跳数算法和声音规则不变。" TextWrapping="Wrap" LineHeight="22" Margin="0,6,0,0"/>
+      <TextBlock Text="频道情报不再显示跳数" FontSize="16" FontWeight="SemiBold"/>
+      <TextBlock Text="列表右侧的空间留给情报正文，悬停详情也不再显示跳数。星图气泡、桌面滑条、事件记录和声音分级保持不变。" TextWrapping="Wrap" LineHeight="22" Margin="0,6,0,0"/>
      </StackPanel>
     </Border>
       <TextBlock Text="欢迎加入反馈群 1134050509" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource AccentSoft}" Margin="0,16,0,5"/>

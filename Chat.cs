@@ -50,7 +50,7 @@ namespace LocalWatch
         public string SourceTint {get{return ChannelBadges.Tint(SourceColor);}}
         public string RegionLabel {get{return At==null?"":At.Region;}}
         public string RegionInk {get{return Tactical.RegionBadgeTint(RegionLabel);}}
-        public string RowHint {get{return (Colored?"频道日志 + 彩色增强":Local?"本地日志":"频道日志")+(At==null?"":"  ·  "+RegionLabel)+"\n"+Explanation;}}
+        public string RowHint {get{return (Colored?"频道日志 + 彩色增强":Local?"本地日志":"频道日志")+(At==null?"":"  ·  "+RegionLabel)+"\n"+Describe(false);}}
         public string Channel="",Tags="",Summary="",Hull="",Quantity="",WatchReason="";
         static readonly Regex bridgeTerm=new Regex(@"(?<![a-z0-9_])(?:ansi|ansiblex)(?![a-z0-9_])|跳桥",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
         static readonly Regex lightTackle=new Regex(@"(?<![a-z0-9_])(?:inter)?dictors?(?![a-z0-9_])|轻拦|轻型拦截舰",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
@@ -100,10 +100,10 @@ namespace LocalWatch
             return "距我"+(inbound<0?"不可达":inbound+"跳")+(show?" / 我到"+(outbound<0?"不可达":outbound+"跳"):"");
         }
         public string JumpBadge {get{return DistanceLabel(Jumps,Outbound,ShowOutbound);}}
-        public string JumpTint {get{bool l=Themes.Current.Light;return Jumps<0?(l?"#475569":"#71717A"):Jumps<=2?(l?"#B91C1C":"#FF8793"):Jumps<=4?(l?"#B45309":"#FFB460"):(l?"#475569":"#A1A1AA");}}
-        public string Explanation {get{return Channel+"  "+DisplayTime.Both(Time)+"  "+JumpBadge+"\n"+(Summary==""?Kind:Summary)+(Inferred?"  星系根据上下文推断":"")+"\n"+Detail+
+        public string Explanation {get{return Describe(true);}}
+        string Describe(bool distance){return Channel+"  "+DisplayTime.Both(Time)+(distance?"  "+JumpBadge:"")+"\n"+(Summary==""?Kind:Summary)+(Inferred?"  星系根据上下文推断":"")+"\n"+Detail+
             (HullMemoryAt==DateTime.MinValue?"":"\n舰型记忆 · 同频道原报 "+DisplayTime.Both(HullMemoryAt))+
-            (Scan==null?"":"\nDScan  "+Scan.Summary+"\n"+Scan.Detail+"\n扫描艘数不等于敌对人数");}}
+            (Scan==null?"":"\nDScan  "+Scan.Summary+"\n"+Scan.Detail+"\n扫描艘数不等于敌对人数");}
         public string Brief {get{return (Colored?"[增] ":"")+(Scan==null?"":"DScan "+Scan.Summary+" · ")+(Summary==""?Detail:Summary);}}
         public string Kind {get;set;}
         public bool PendingClear {get{return Kind=="去向不明" || Kind=="离开本地";}}

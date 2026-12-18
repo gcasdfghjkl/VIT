@@ -504,6 +504,10 @@ namespace LocalWatch
             Check(dual.IsChecked==false && tactical.AlertDistance("Tama",distances[tama.Id])=="距我"+distances[tama.Id]+"跳","inbound only by default");
             dual.IsChecked=true;dual.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(Settings.Parse(codec.Serialize(settings)).ShowOutbound && board.Main.Get<ListBox>("ChannelLog").Items.Cast<Signal>().Single().JumpBadge=="距我"+distances[tama.Id]+"跳 / 我到1跳","enable and save both distances");
+            var intelList=board.Main.Get<ListBox>("ChannelLog");
+            var intelRow=(Grid)intelList.ItemTemplate.LoadContent();
+            var intelSignal=(Signal)intelList.Items[0];
+            Check(intelRow.ColumnDefinitions.Count==5 && intelRow.ColumnDefinitions[4].Width.IsStar && !intelSignal.RowHint.Contains("距我") && !intelSignal.RowHint.Contains("我到") && intelSignal.Explanation.Contains(intelSignal.JumpBadge),"channel row and tooltip omit hops while other alerts retain both");
             settings.UseBridges=false;tactical.RebuildRoutes();
             Check(tactical.Network.Distance[tama.Id]==distances[tama.Id] && tactical.OutboundJumps("Tama")==1 && tactical.NearestJumps==distances[tama.Id],"navigation toggle never changes alert distances");
             settings.UseBridges=true;tactical.RebuildRoutes();

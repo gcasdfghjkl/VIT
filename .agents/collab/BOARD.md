@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No Claude.
 
+## Task Queue (v2.8.0.9 stable)
+- Done: lead removed channel row and tooltip hops; docs2809 synced docs. Integration 664, Intel 92, Workspace 39, Welcome 50 passed.
+
 ## Task Queue (v2.8.0.8 stable)
 - Done: lead updated distance and kill labels; docs2808 synced docs. Welcome 52, Intel 92, Edge 38, Sound 76, Integration 663, Workspace 39 passed.
 
