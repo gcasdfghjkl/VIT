@@ -21,9 +21,10 @@ namespace LocalWatch
         public string DarkTint,LightTint;
         public string Tint {get{return Themes.Current.Light?LightTint:DarkTint;}}
         public string Cause {get;set;}
+        public string Caption {get{return Cause==PilotWatch.HistoryLabel?Cause+"  ?":Cause;}}
         public string Note;
         public bool HasSystem {get;set;}
-        public string Detail {get{return DisplayTime.Both(Time)+"\n"+Note+"\n"+
+        public string Detail {get{return DisplayTime.Both(Time)+"\n"+Note+"\n"+(Cause==PilotWatch.HistoryLabel?PilotWatch.HistoryHelp+"\n":"")+
             (HasSystem?"单击或按 Enter 在星图定位，不改变当前位置":"没有明确的单一星系，无法定位");}}
     }
     partial class Dashboard
@@ -47,7 +48,7 @@ namespace LocalWatch
                 bool suspect=site.Suspects.Count>0 && (first || !site.Suspects.IsSubsetOf(old.Suspects));
                 bool increase=!first && !site.Local && !old.Local && site.Count>old.Count;
                 if(!confirmed && !suspect && !increase && !first && previous.BubbleKey==report.BubbleKey && site.Facts.IsSubsetOf(old.Facts))continue;
-                string cause=confirmed?"确认隐投":suspect?"疑似隐投":report.EssTheft?"ESS 预警":first?"首次":increase?"人数增加":"补充详情";
+                string cause=confirmed?PilotWatch.HistoryLabel:suspect?"疑似隐投":report.EssTheft?"ESS 预警":first?"首次":increase?"人数增加":"补充详情";
                 RecordSound(config.RangeTone(site.Hops),site.Hops,false,cause,site);
             }
             eventSites=sites.ToDictionary(s=>s.Place);

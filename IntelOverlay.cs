@@ -175,6 +175,8 @@ namespace LocalWatch
         }
         readonly Dictionary<string,DateTime> dismissed=new Dictionary<string,DateTime>();
         internal readonly List<Tuple<Rect,string>> CloseButtons=new List<Tuple<Rect,string>>();
+        internal readonly List<Tuple<Rect,string>> HistoryMarks=new List<Tuple<Rect,string>>();
+        internal string HistoryAt(Point p){foreach(var mark in HistoryMarks)if(mark.Item1.Contains(p))return mark.Item2;return null;}
         string pressedClose;
         internal string CloseAt(Point point)
         {
@@ -266,7 +268,16 @@ namespace LocalWatch
                 d.DrawLine(line,p+dir*12,edge);
                 d.DrawRoundedRectangle(Ink("#96030810"),null,new Rect(box.X+2,box.Y+3,width,height),8,8);
                 d.DrawRoundedRectangle(Ink(ess?"#FC2A1E08":crowd?"#FC6E0D22":valuable?"#FC2E2410":focus?"#FC2C1734":loss?"#FA1E1520":clear?"#F80B2B2D":missing?"#F51B1810":lowPri?"#EB141418":track!=null?"#FB241E1D":"#FB271B24"),line,box,7,7);
-                d.DrawText(Note(title,accent,13,width-77),new Point(box.X+10,box.Y+6));
+                bool explain=focus && watch.Confirmed && statusTitle==watch.Level;
+                var heading=Note(title,accent,13,width-(explain?98:77));
+                d.DrawText(heading,new Point(box.X+10,box.Y+6));
+                if(explain){
+                    var center=new Point(box.X+10+heading.Width+12,box.Y+14);
+                    d.DrawEllipse(null,PenOf(accent,1),center,7,7);
+                    var question=Note("?",accent,11,14);
+                    d.DrawText(question,new Point(center.X-question.Width/2,center.Y-question.Height/2));
+                    HistoryMarks.Add(Tuple.Create(new Rect(center.X-10,center.Y-10,20,20),watch.Help));
+                }
                 d.DrawText(Note(item.ShortTime,"#C1C6CD",11,40),new Point(box.Right-63,box.Y+8));
                 var close=new Rect(box.Right-25,box.Top+1,24,24);
                 CloseButtons.Add(Tuple.Create(close,item.BubbleKey));

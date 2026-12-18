@@ -119,6 +119,9 @@ namespace LocalWatch
             d.DrawGeometry(Ink(light?"#AE1037":isHovered?"#FFBAC5":"#FF516F"),null,trigMark);
             d.Pop();
         }
+        readonly System.Windows.Controls.ToolTip historyTip=new System.Windows.Controls.ToolTip{
+            Placement=System.Windows.Controls.Primitives.PlacementMode.Mouse,IsHitTestVisible=false};
+        void HideHistoryTip(){if(historyTip.IsOpen){historyTip.IsOpen=false;Cursor=Cursors.Hand;}}
         public StarChart(Universe u)
         {
             map=u;nodes=u.Stars.Values.Where(a=>a.Plotted).ToArray();ClipToBounds=true;Cursor=Cursors.Hand;
@@ -126,11 +129,18 @@ namespace LocalWatch
             PrepareWorld();
             MouseWheel+=(s,e)=>{Manual();Scale(Math.Pow(1.22,e.Delta/120.0),e.GetPosition(this));e.Handled=true;};
             MouseLeave+=delegate{ClearHover();if(overPilot!=null){overPilot=null;RefreshHover();}};
-            Unloaded+=delegate{StopZoom();};
+            MouseLeave+=delegate{HideHistoryTip();};
+            Unloaded+=delegate{HideHistoryTip();StopZoom();};
             MouseRightButtonUp+=(s,e)=>{if(CancelAt(e.GetPosition(this)))e.Handled=true;};
             MouseLeftButtonDown+=(s,e)=>{StopZoom();down=e.GetPosition(this);pressedClose=CloseAt(down.Value);pressPilot=PilotAt(down.Value);pressTag=TagAt(down.Value);sx=x;sy=y;moved=false;CaptureMouse();};
             MouseMove+=(s,e)=>{
                 var point=e.GetPosition(this);
+                var help=HistoryAt(point);
+                if(!down.HasValue && help!=null){
+                    ClearHover();Cursor=Cursors.Help;historyTip.PlacementTarget=this;
+                    historyTip.Content=help;historyTip.IsOpen=true;return;
+                }
+                HideHistoryTip();
                 if(down.HasValue){
                     Vector delta=point-down.Value;
                     if(!moved && delta.Length>3){moved=true;Manual();ClearHover();}
@@ -157,6 +167,7 @@ namespace LocalWatch
                 bool click=down.HasValue && !moved;down=null;ReleaseMouseCapture();
                 if(click){
                     var at=e.GetPosition(this);var link=PilotAt(at);
+                    if(HistoryAt(at)!=null)return;
                     var close=CloseAt(at);
                     if(pressedClose!=null||close!=null){if(close!=null&&close==pressedClose)DismissBubble(close);return;}
                     var tag=TagAt(at);
@@ -176,7 +187,7 @@ namespace LocalWatch
         }
         internal bool CancelAt(Point at)
         {
-            if(Selected==null || down.HasValue || CloseAt(at)!=null || PilotAt(at)!=null || TagAt(at)!=null || Closest(at)==null)return false;
+            if(Selected==null || down.HasValue || HistoryAt(at)!=null || CloseAt(at)!=null || PilotAt(at)!=null || TagAt(at)!=null || Closest(at)==null)return false;
             ClearHover();Chosen(null);return true;
         }
         void RefreshHover()
@@ -404,13 +415,13 @@ namespace LocalWatch
         protected override void OnRender(DrawingContext d)
         {
             renderDpi=VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            PilotLinks.Clear();MarkButtons.Clear();TagButtons.Clear();CloseButtons.Clear();
+            PilotLinks.Clear();MarkButtons.Clear();TagButtons.Clear();CloseButtons.Clear();HistoryMarks.Clear();
             d.PushTransform(new ScaleTransform(ActualWidth/1100,ActualHeight/650));
             if(!InClusterView)d.DrawDrawing(sky);
             else d.DrawRectangle(Ink(Themes.Current.ChartSky),null,new Rect(0,0,1100,650));
             d.Pop();
             if(ActualWidth<=0||ActualHeight<=0)return;
-            if(cluster!=null){DrawRegion(d);DrawIntel(d);return;}
+            if(cluster!=null){DrawRegion(d);RenderIntel(d);return;}
             var labels=new List<Rect>();
             var visible=InBox(x,y,(ActualWidth/2+15)/zoom,(ActualHeight/2+15)/zoom);
             DrawWorld(d);
@@ -446,7 +457,12 @@ namespace LocalWatch
                         a==Home?"#72FFD7":count>0?"#FF9888":intel?"#FFD071":a==Selected?"#FFFFFF":"#ADC6DF",labels,NameSize(priority?14:12,zoom/60));
             }
             foreach(var id in Local.Keys){Star a;if(map.Stars.TryGetValue(id,out a)&&OnMap(a))LocalCount(d,a,P(a));}
+            RenderIntel(d);
+        }
+        void RenderIntel(DrawingContext d)
+        {
             DrawIntel(d);
+            if(historyTip.IsOpen && !Equals(HistoryAt(Mouse.GetPosition(this)),historyTip.Content))HideHistoryTip();
         }
     }
 }

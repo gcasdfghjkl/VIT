@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- Title="Vale Intel Tool · 本次更新" Tag="2.8.0.2" Width="630" Height="620" MinWidth="400" MinHeight="330"
+ Title="Vale Intel Tool · 本次更新" Tag="2.8.0.3" Width="630" Height="620" MinWidth="400" MinHeight="330"
  WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource CanvasBg}"
  Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}" FontSize="14"
  TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
@@ -19,9 +19,9 @@
    <StackPanel>
     <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="6" Padding="15,12">
      <StackPanel>
-      <TextBlock Text="两次普通舰报点后，回退为普通预警" FontSize="16" FontWeight="SemiBold"/>
-      <TextBlock Text="确认隐投后，同一角色再被明确报出两次普通舰型，就从投子清单移除。回退结果保存在本机，重启后仍有效。" TextWrapping="Wrap" LineHeight="22" Margin="0,6,0,0"/>
-      <TextBlock Text="推断或重复日志不计数。新报点明确出现隐投、侦察或拦截类舰型时重新判断。普通预警不代表安全。" Foreground="{DynamicResource SubText}" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
+      <TextBlock Text="有隐投记录 ？" FontSize="16" FontWeight="SemiBold"/>
+      <TextBlock Text="把鼠标移到星图气泡或试听按钮的问号上，可查看 zKB 标签说明。BLOPS 表示过去 90 天内曾驾驶黑隐特勤战列舰作为攻击方出现在战报中。" TextWrapping="Wrap" LineHeight="22" Margin="0,6,0,0"/>
+      <TextBlock Text="历史记录不代表正在隐投。轻拦联判不等于命中 BLOPS。投子清单和普通预警回退规则不变。" Foreground="{DynamicResource SubText}" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
      </StackPanel>
     </Border>
      <TextBlock Text="同星域重复报敌 · 小队" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,4"/>

@@ -532,8 +532,8 @@ namespace LocalWatch
         {
             var menu=new ContextMenu{PlacementTarget=Get<Button>("Watchlist")};
             foreach(var w in Chart.Intel.Watches){
-                var item=new MenuItem{Header=w.Detail+"    剩余 "+Math.Max(0,(int)(w.Until-DateTime.UtcNow).TotalSeconds)+" 秒",
-                    ToolTip=w.Evidence.Explanation,Padding=new Thickness(8,5,8,5)};
+                var item=new MenuItem{Header=(w.Confirmed?w.Detail.Insert(w.Level.Length,"  ?"):w.Detail)+"    剩余 "+Math.Max(0,(int)(w.Until-DateTime.UtcNow).TotalSeconds)+" 秒",
+                    ToolTip=(w.Confirmed?w.Help+"\n\n":"")+w.Evidence.Explanation,Padding=new Thickness(8,5,8,5)};
                 item.Click+=delegate{Select(w.Latest.At,true);};menu.Items.Add(item);
             }
             if(Chart.PilotTags.Count>0){
@@ -614,7 +614,7 @@ namespace LocalWatch
             board.NotifyChannelReports(reports,now,soundNowMs);
             var tracked=Chart.Intel.Watches;
             var b=Get<Button>("Watchlist");b.Visibility=tracked.Count==0&&Chart.PilotTags.Count==0?Visibility.Collapsed:Visibility.Visible;
-            b.Content="隐投关注 "+tracked.Count+" 确认 "+tracked.Count(w=>w.Confirmed)+(Chart.PilotTags.Count>0?" 标记 "+Chart.PilotTags.Count:"")+"  ▴";
+            b.Content="隐投关注 "+tracked.Count+" 有记录 "+tracked.Count(w=>w.Confirmed)+(Chart.PilotTags.Count>0?" 标记 "+Chart.PilotTags.Count:"")+"  ▴";
             b.ToolTip="历史标签或三跳联判可能误报。点击管理角色标记。\n"+String.Join("\n",tracked.Take(8).Select(w=>w.Detail));
             if(verifyWatches && !checking && Candidates().Any(NeedsCheck))VerifyNext();
             if(!previous.SetEquals(Chart.Risk)){UpdateNearest();ShowRoute(pointer);}

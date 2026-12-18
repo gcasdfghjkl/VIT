@@ -45,7 +45,7 @@ namespace LocalWatch
                 case Cue.MassEntry:Label="人数激增";Color="#FF4560";break;
                 case Cue.Horkkisen:Label="霍尔吉森";Color="#E1A0FF";break;
                 case Cue.Suspected:Label="疑似隐投";Color="#D5A4FF";break;
-                case Cue.Confirmed:Label="确认隐投";Color="#FF79C6";break;
+                case Cue.Confirmed:Label=PilotWatch.HistoryLabel;Color="#FF79C6";break;
                 case Cue.Clear:Label="解除警报";Color="#58E4BE";break;
                 case Cue.KillBurst:Label="战报激增";Color="#FFAD56";break;
                 case Cue.BigLoss:Label="乐子提醒";Color="#FFDA76";break;
@@ -133,7 +133,14 @@ namespace LocalWatch
             var heading=new DockPanel();
             var badge=Text(item.Label,12,item.Color);badge.FontWeight=FontWeights.Bold;badge.Margin=new Thickness(0,0,10,0);
             var name=Text(item.Title,14,"#F4F4F5");name.FontWeight=FontWeights.SemiBold;
-            heading.Children.Add(badge);heading.Children.Add(name);body.Children.Add(heading);
+            heading.Children.Add(badge);
+            if(item.Label==PilotWatch.HistoryLabel){
+                badge.Margin=new Thickness(0);
+                var help=new StackPanel{Orientation=Orientation.Horizontal};
+                var mark=Text(" ? ",12,item.Color);mark.Height=20;help.Children.Add(mark);
+                heading.Children.Add(help);body.Tag=help;
+            }
+            heading.Children.Add(name);body.Children.Add(heading);
             var row=new DockPanel{Margin=new Thickness(0,2,0,0)};
             if(item.Link!=null || item.BackupLink!=null){
                 var strip=new StackPanel{Orientation=Orientation.Horizontal};
@@ -156,7 +163,7 @@ namespace LocalWatch
         {
             if(!IsVisible)return;
             foreach(var item in queue.Items){
-                if(item.Link==null && item.BackupLink==null)continue;
+                if(item.Link==null && item.BackupLink==null && item.Label!=PilotWatch.HistoryLabel)continue;
                 Popup old;
                 if(item.Until<=clock.ElapsedMilliseconds){
                     if(links.TryGetValue(item,out old)){old.IsOpen=false;links.Remove(item);}continue;
@@ -170,8 +177,8 @@ namespace LocalWatch
                 foreach(TextBlock link in anchor.Children){
                     string url=(string)link.Tag;
                     var hit=new Border{Width=link.ActualWidth,Height=link.ActualHeight,Background=UI.Ink("#01000000"),
-                        ToolTip=url,Cursor=Cursors.Hand};
-                    hit.MouseLeftButtonUp+=(s,e)=>{e.Handled=true;Tactical.Open(url);};
+                        ToolTip=url??PilotWatch.HistoryHelp,Cursor=url==null?Cursors.Help:Cursors.Hand};
+                    if(url!=null)hit.MouseLeftButtonUp+=(s,e)=>{e.Handled=true;Tactical.Open(url);};
                     hits.Children.Add(hit);
                 }
                 var popup=new Popup{PlacementTarget=anchor,Placement=PlacementMode.Relative,Child=hits,

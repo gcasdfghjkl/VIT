@@ -115,7 +115,7 @@ namespace LocalWatch
                 int priority=(due&&!first&&!entered&&!arrival&&tone==state.Level&&(cue==Cue.Initial||cue==Cue.Local)?0:100)+
                     (site.Local?45:0)+(site.LowPriority?-30:0)+tone*10+(confirmed?35:suspected?30:more?10:detail?5:0);
                 if(best==null||priority>best.Priority)best=new Notice{Site=site,Tone=tone,Cue=cue,Priority=priority,
-                    Cause=confirmed?"确认隐投":suspected?"疑似隐投":arrival?"本地进人":more?"人数增加":detail?"补充详情":
+                    Cause=confirmed?PilotWatch.HistoryLabel:suspected?"疑似隐投":arrival?"本地进人":more?"人数增加":detail?"补充详情":
                         first?"首次":entered?"再现":tone!=state.Level?"换档":"重复"};
             }
             return best;

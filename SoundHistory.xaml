@@ -67,7 +67,7 @@
        <Border Grid.Column="4" BorderBrush="{Binding Tint}" BorderThickness="1" CornerRadius="3" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="5,1">
         <TextBlock Text="{Binding Level}" FontSize="11" Foreground="{Binding Tint}" FontWeight="SemiBold"/>
        </Border>
-        <TextBlock Text="{Binding Cause}" Grid.Column="5" Foreground="{DynamicResource SubText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+         <TextBlock Text="{Binding Caption}" Grid.Column="5" Foreground="{DynamicResource SubText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
       </Grid>
      </DataTemplate>
     </ListBox.ItemTemplate>

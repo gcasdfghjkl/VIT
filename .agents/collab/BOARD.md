@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No Claude.
 
+## Task Queue (v2.8.0.3 stable)
+- Done: research2803 checked zKB FAQ; docs2803 updated manuals. Lead integrated historical labels and hover help. 2018 checks + XAML render. No XAML ID changes.
+
 ## Task Queue (v2.8.0.2 stable)
 - Done: squad2802 regional repeat detection; evidence2802 hull classification and event navigation; docs2802 manual and release docs. Lead integrated persisted downgrade, squad views, alt filtering, version, UI and tests. No XAML ID changes.
 

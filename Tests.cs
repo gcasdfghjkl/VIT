@@ -620,7 +620,7 @@ namespace LocalWatch
             Check(board.Main.Get<Button>("OpenManual")!=null && book.Contents.Items.Count>=20,"embedded offline module index");
             book.Search.Text="CYNO";Check(book.Contents.Items.Count>0 && book.Contents.Items.Count<20,"search manual");
             book.Search.Clear();Render(book,"manual");book.Close();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.8.0.2" && Updater.CurrentVersion=="2.8.0.2","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.8.0.3" && Updater.CurrentVersion=="2.8.0.3","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -1136,7 +1136,7 @@ namespace LocalWatch
                 string tagBody="{\"type\":\"characterID\",\"id\":123,\"activityTags\":{\"blops\":12},\"info\":{\"id\":123,\"name\":\"Pilot One\"}}";
                 Check(Threat.ParseTags(tagBody,123,"Pilot One").Blops==12 && Threat.ParseTags(tagBody.Replace("blops","capital"),123,"Pilot One").Label=="","unrelated tags do not confirm");
                 var cyno=Threat.ParseTags(tagBody.Replace("blops","CYNO"),123,"Pilot One");
-                Check(cyno.Cyno==12 && cyno.Blops==0 && new PilotWatch{Tags=cyno}.Level=="确认 CYNO","CYNO alone is sufficient history");
+                Check(cyno.Cyno==12 && cyno.Blops==0 && new PilotWatch{Tags=cyno}.Level=="有隐投记录","CYNO alone is sufficient history");
                 var dual=Threat.ParseTags(tagBody.Replace(":12}",":12,\"cyno\":3}"),123,"Pilot One");
                 Check(dual.Label=="BLOPS+CYNO" && dual.Status.Contains("CYNO ×3") && dual.Status.Contains("BLOPS ×12"),"independent historical counters");
                 reject(()=>Threat.ParseTags(tagBody.Replace("blops","cyno").Replace(":12}",":-1}"),123,"Pilot One"));
@@ -1333,7 +1333,7 @@ namespace LocalWatch
                 Check(pilotWatch.Name=="Bink Wang" && pilotWatch.Latest.At==h5,"single named Hound watch reaches verification");
                 const string binkStats=@"{""type"":""characterID"",""id"":2114061886,""info"":{""name"":""Bink Wang""},""activityTags"":{""blops"":7},""cyno"":{""count"":2,""standard"":2,""covert"":0,""industrial"":0}}";
                 pilotWatch.Tags=Threat.ParseTags(binkStats,2114061886,pilotWatch.Name);
-                Check(pilotWatch.HasCovertHistory && pilotWatch.Level.Contains("BLOPS+CYNO") && pilotWatch.Tags.Blops==7 && pilotWatch.Tags.Cyno==2,"Bink Wang independent zKB counters");
+                Check(pilotWatch.HasCovertHistory && pilotWatch.Level=="有隐投记录" && pilotWatch.Help.Contains("BLOPS+CYNO") && pilotWatch.Tags.Blops==7 && pilotWatch.Tags.Cyno==2,"Bink Wang independent zKB counters");
                 reject(()=>Threat.ParseTags(binkStats.Replace("count", "missing"),2114061886,"Bink Wang"));
                 reject(()=>Threat.ParseTags(binkStats,2114061886,"went FH"));
                 var hurricanes=parseReport("3A1P-N BaltickMan +16 hurricanes",1);
@@ -1888,6 +1888,16 @@ namespace LocalWatch
                 Check(!chart.Hits.ContainsKey(h5.Id) && !chart.Losses.Any(k=>k.At==h5) && !chart.Newest.Contains(h5.Id),"both analysis beacons feed only");
                 tactical.ShowLog(new[]{parseReport("NFM-0V* Vex Marlow  Prospect",1),parseReport("H-5GUI* +10 Paladin nv",3)}.ToList(),"Test");
                 Render(board.Main,"links");
+                var watchHelp=chart.Intel.Watches.First(w=>w.Name=="Vex Marlow");
+                var savedTags=watchHelp.Tags;
+                watchHelp.Tags=new Threat.ActivityTags{Blops=2};chart.InvalidateVisual();
+                Render(board.Main,"blops-help");
+                var markRect=chart.HistoryMarks.Single().Item1;
+                var helpPoint=new System.Windows.Point(markRect.X+10,markRect.Y+10);
+                Check(chart.HistoryAt(helpPoint).Contains("90 天") && chart.HistoryAt(helpPoint).Contains("攻击方") && chart.CloseAt(helpPoint)==null && chart.PilotAt(helpPoint)==null,"BLOPS hover isolated from pilot and close");
+                Check(board.Main.Get<Button>("TestConfirmed").ToolTip as string==PilotWatch.HistoryHelp,"preview button explains historical evidence");
+                watchHelp.Tags=savedTags;chart.InvalidateVisual();Render(board.Main,"links");
+                Check(chart.HistoryMarks.Count==0,"history hover removed for suspected pilot");
                 var link=chart.PilotLinks.First(k=>k.Item2=="Vex Marlow");
                 Check(chart.PilotAt(new System.Windows.Point(link.Item1.Left+1,link.Item1.Top+1))=="Vex Marlow" && chart.PilotAt(new System.Windows.Point(1,1))==null,"bubble name bounds");
                 Check(chart.Intel.Crowds.Contains(h5.Id) && chart.Intel.Valuable.Contains(h5.Id),"simultaneous high value and large group");
@@ -1929,7 +1939,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.8.0.2" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.8.0.3" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");
@@ -2074,7 +2084,7 @@ namespace LocalWatch
                 var essCleared=IntelFrame.Build(new[]{essSig,essClr},DateTime.UtcNow.AddSeconds(1),180,true);
                 Check(!essCleared.EssAlerts.ContainsKey(hubVale.Id),"clr clears ESS alert");
                 Check(Updater.CompareVersions("2.4.5","2.4.4")>0 && Updater.CompareVersions("2.4.4","2.4.4-beta.1")>0 && Updater.CompareVersions("2.4.4","2.4.3-beta.2")>0 && Updater.CompareVersions("2.4.4","2.4.4")==0,"GitHub semantic version comparison");
-                Check(Updater.CompareVersions("2.7.1","2.7.1.0")==0 && Updater.CompareVersions("2.7.1.10","2.7.1.3")>0 && Updater.CompareVersions("2.8.0.2","2.7.1.99")>0,"four-part version ordering");
+                Check(Updater.CompareVersions("2.7.1","2.7.1.0")==0 && Updater.CompareVersions("2.7.1.10","2.7.1.3")>0 && Updater.CompareVersions("2.8.0.3","2.7.1.99")>0,"four-part version ordering");
                 Check(Updater.ParseLatest("[{\"tag_name\":\"v2.8.0-beta.3\"},{\"tag_name\":\"v2.7.1.3\"}]","2.7.1.1").Tag=="v2.7.1.3","stable ignores future beta");
                 var parsedRel=Updater.ParseLatest("[{\"tag_name\":\"v2.5.0\",\"html_url\":\"https://github.com/gcasdfghjkl/VIT/releases/tag/v2.5.0\",\"draft\":false,\"prerelease\":false}]","2.4.4");
                 Check(parsedRel!=null && parsedRel.IsNewer && parsedRel.Tag=="v2.5.0","GitHub release JSON parser detects newer release");
