@@ -13,4 +13,6 @@
     Welcome = @{ Sources = 'Manual.cs','LocalRisk.cs'; Resources = 'Welcome.xaml','Changes.xaml','About.xaml','HELP.md'; Tests = 'tests\WelcomeTests.cs' }
     Threat = @{ Sources = 'Lookup.cs','PilotLinks.cs','Threat.cs','Notable.cs','BattleReport.cs'; Tests = 'tests\ThreatTests.cs' }
     Integration = @{ Sources = 'App.cs','Tactical.cs'; Tests = 'tests\IntegrationTests.cs' }
+    Update = @{ Sources = 'UpdateDownload.cs','UpdateInstall.cs'; Tests = 'tests\DownloadTests.cs','tests\UpdateTests.cs' }
+    Favorites = @{ Sources = 'WatchEditor.cs'; Tests = 'tests\WatchEditorTests.cs','tests\FavoriteTests.cs' }
 }

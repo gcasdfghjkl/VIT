@@ -86,7 +86,7 @@ namespace LocalWatch
             var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
             using(var output=File.Create("check/"+file+".png"))png.Save(output);
         }
-        const string ExpectedVersion="2.8.0.9";
+        const string ExpectedVersion="2.9.0";
         static void reject(Action call)
         {
             try{call();Check(false,"accepted invalid report");}catch(FormatException){passed++;}
@@ -118,6 +118,8 @@ namespace LocalWatch
                     WelcomeChecks(board,settings);board.Main.Close();
                 });
                 add("Integration",()=>IntegrationChecks(live));
+                add("Update",()=>{DownloadTests();UpdateChecks(atlas.Value);});
+                add("Favorites",()=>{WatchEditorChecks();FavoriteChecks(atlas.Value);});
                 new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
                 foreach(var suite in suites){
                     if(selected!=null && !suite.Item1.Equals(selected,StringComparison.OrdinalIgnoreCase))continue;

@@ -66,6 +66,7 @@ namespace LocalWatch
             var output=new System.Text.StringBuilder();
             CollectText((DependencyObject)guide.Content,output);
             Check(output.ToString().Contains("反馈群 1134050509"),"welcome feedback group");
+            Check(output.ToString().Contains(Dashboard.SourceWarning),"welcome identifies trusted sources");
             string text=output.ToString();
             foreach(string phrase in new[]{"账号合规与风险提示","自行评估并承担账号使用风险","本工具选区截图只在内存中处理，不保存或上传。","角色查询和威胁分析仅提交上面列出的名字或角色 ID。",
                 "使用 ESI 定位时，角色名与角色 ID、手填星系名、框选坐标和 Client ID 可能写入配置，刷新令牌由当前 Windows 用户的 DPAPI 加密后保存。",
@@ -86,7 +87,7 @@ namespace LocalWatch
                 Check(panel.Children.OfType<ScrollViewer>().Single().ScrollableHeight<1,"all changes, contact and risk fit at default size");
                 var body=new System.Text.StringBuilder();CollectText((DependencyObject)win.Content,body);
                 Check((string)win.Tag==Updater.CurrentVersion && body.ToString().Contains(Updater.CurrentVersion),"release guide must match this build");
-                foreach(string phrase in new[]{ExpectedSupport,"频道情报不再显示跳数","账号风险","反馈群 1134050509","使用感受","反馈 BUG"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
+                foreach(string phrase in new[]{ExpectedSupport,Dashboard.SourceWarning,"特别关注","重启更新","账号风险","反馈群 1134050509","使用感受","反馈 BUG"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
                 win.Get<Button>("CloseChanges").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             };
             upgraded.ShowChangesOnce(show);upgraded.ShowChangesOnce(show);
@@ -106,6 +107,7 @@ namespace LocalWatch
             Render(aboutWin,"about");
             var aboutText=new System.Text.StringBuilder();CollectText((DependencyObject)aboutWin.Content,aboutText);
             Check(aboutText.ToString().Contains("反馈群 1134050509"),"about feedback group");
+            Check(aboutText.ToString().Contains(Dashboard.SourceWarning) && aboutWin.Get<Button>("UpdateAction").IsEnabled,"about update controls and source warning");
             Check(aboutWin.Get<Button>("OpenChanges")!=null && aboutText.ToString().Contains(ExpectedSupport),"About links to release notes and displays the exact contact");
         }
     }

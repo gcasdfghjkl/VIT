@@ -1,11 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net;
-using System.Net.Http;
 using System.Reflection;
 using System.Text.RegularExpressions;
-using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Media;
@@ -14,26 +11,25 @@ using Forms=System.Windows.Forms;
 
 namespace LocalWatch
 {
-    static class Updater
+    static partial class Updater
     {
         static readonly Regex versionShape=new Regex(@"^([0-9]+)\.([0-9]+)\.([0-9]+)(?:\.([0-9]+))?(?:-beta\.?(?<beta>[0-9]+))?$",RegexOptions.IgnoreCase|RegexOptions.Compiled);
-        public const string RepoApi="https://api.github.com/repos/gcasdfghjkl/VIT/releases?per_page=8";
+        public const string RepoApi="https://api.github.com/repos/gcasdfghjkl/VIT/releases/latest";
         public const string ReleasesPage="https://github.com/gcasdfghjkl/VIT/releases";
         public const string ReleasesPageUrl=ReleasesPage;
-        static readonly HttpClient http=new HttpClient(new HttpClientHandler{AutomaticDecompression=NetConfig.Compression}){
-            Timeout=TimeSpan.FromSeconds(10),MaxResponseContentBufferSize=2*1024*1024};
         static Updater(){NetConfig.Init();}
         public sealed class ReleaseInfo
         {
             public string Version,Tag,Url;
             public bool IsNewer;
+            internal string ArchiveDigest,ChecksumDigest;
         }
         public static string CurrentVersion
         {
             get{
                 var attr=Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(AssemblyInformationalVersionAttribute),false)
                     .OfType<AssemblyInformationalVersionAttribute>().FirstOrDefault();
-                return attr!=null && !String.IsNullOrWhiteSpace(attr.InformationalVersion)?attr.InformationalVersion.Trim():"2.8.0.9";
+                return attr!=null && !String.IsNullOrWhiteSpace(attr.InformationalVersion)?attr.InformationalVersion.Trim():"2.9.0";
             }
         }
         static int[] ParseParts(string ver,out bool isBeta,out int betaNum)
@@ -74,7 +70,7 @@ namespace LocalWatch
                 if(row==null)continue;
                 object draftObj;
                 if(row.TryGetValue("draft",out draftObj) && draftObj is bool && (bool)draftObj)continue;
-                object tagObj,urlObj;
+                object tagObj;
                 if(!row.TryGetValue("tag_name",out tagObj) || !(tagObj is string))continue;
                 string tag=((string)tagObj).Trim();
                 string ver=tag.TrimStart('v','V');
@@ -83,32 +79,17 @@ namespace LocalWatch
                     versionShape.Match(ver).Groups["beta"].Success))continue;
                 if(CompareVersions(ver,currentVersion)<=0)continue;
                 if(best==null || CompareVersions(ver,best.Version)>0){
-                    string url=row.TryGetValue("html_url",out urlObj) && urlObj is string && !String.IsNullOrWhiteSpace((string)urlObj)?(string)urlObj:ReleasesPage;
-                    best=new ReleaseInfo{Version=ver,Tag=tag,Url=url,IsNewer=true};
+                    best=new ReleaseInfo{Version=ver,Tag=tag,Url=ReleasesPage+"/tag/"+tag,IsNewer=true};
                 }
             }
             return best;
-        }
-        public static async Task<ReleaseInfo> CheckAsync(string currentVersion=null)
-        {
-            try{
-                using(var req=new HttpRequestMessage(HttpMethod.Get,RepoApi)){
-                    req.Headers.UserAgent.ParseAdd(Brand.Agent);
-                    req.Headers.Add("Accept","application/vnd.github+json");
-                    using(var res=await http.SendAsync(req)){
-                        if(!res.IsSuccessStatusCode)return null;
-                        string json=await res.Content.ReadAsStringAsync();
-                        return ParseLatest(json,currentVersion??CurrentVersion);
-                    }
-                }
-            }catch{return null;}
         }
     }
 
     static class Brand
     {
         public const string Title="Vale Intel Tool";
-        public const string Agent="ValeIntelTool/2.8.0.9";
+        public const string Agent="ValeIntelTool/2.9.0";
         public static readonly DrawingImage Mark=Load("VIT.xaml"),Wordmark=Load("Wordmark.xaml");
         static DrawingImage Load(string resource)
         {

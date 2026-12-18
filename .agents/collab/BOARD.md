@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No Claude.
 
+## Task Queue (v2.9.0 stable)
+- Done: fetch290 implemented official release verification, watch290 the favorite editor and settings, docs290 synced docs and inspected screenshots. review290 returned AGY_ERROR; lead reviewed lifecycle, integrated alerts, installer and UI. Full gate 2138 checks + XAML render. Isolated GitHub download, replacement, backup and live ESI ID lookup verified.
+
 ## Task Queue (v2.8.0.9 stable)
 - Done: lead removed channel row and tooltip hops; docs2809 synced docs. Integration 664, Intel 92, Workspace 39, Welcome 50 passed.
 

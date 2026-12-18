@@ -136,6 +136,19 @@ namespace LocalWatch
             Chart=new StarChart(Map);Get<Border>("Plot").Child=Chart;
             Chart.Chosen=s=>Select(s,false);
             Chart.PilotChosen=OpenPilot;
+            Chart.IsFavorite=name=>config.Favorites.ContainsKey(name);
+            Chart.ToggleFavorite=name=>{
+                name=Settings.FavoriteName(name);
+                if(name=="")return;
+                bool removed=config.Favorites.Remove(name);
+                if(!removed)config.Favorites[name]="";
+                Write("Hover",(removed?"已取消特别关注：":"已特别关注：")+name);
+                RefreshFavorites();board.Save();
+            };
+            Get<Button>("EditFavorites").Click+=delegate{
+                if(new WatchEditor(Window,config).ShowDialog()==true){RefreshFavorites();board.Save();}
+            };
+            RefreshFavorites();
             Chart.Marked.UnionWith(config.MarkedDroppers);
             foreach(var kv in config.PilotTags){
                 PilotTag parsed;
@@ -835,6 +848,11 @@ namespace LocalWatch
             }
             if(Map.Stars.ContainsKey(battle.SystemId))NoteAreaWarning(Map.Stars[battle.SystemId],DateTime.UtcNow);
             board.NotifyLoss(battle,DateTime.UtcNow);
+        }
+        void RefreshFavorites()
+        {
+            Get<Button>("EditFavorites").Content="★ 特别关注 ("+config.Favorites.Count+")";
+            Chart.InvalidateVisual();
         }
         void SetStatus(string message)
         {

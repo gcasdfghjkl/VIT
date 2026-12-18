@@ -52,6 +52,7 @@ namespace LocalWatch
                 case Cue.BigLoss:Label="乐子提醒";Color="#FFDA76";break;
                 case Cue.BattleReport:Label="BR 战报";Color="#FFDA76";break;
                 case Cue.NotablePilot:Label="知名角色";Color="#7DD3FC";break;
+                case Cue.FavoritePilot:Label="特别关注";Color="#FFE081";break;
                 case Cue.Wormhole:Label="虫洞活动";Color="#57E1D9";break;
                 case Cue.KillReport:Label="击毁消息";Color="#8BC7FF";break;
                 case Cue.OwnLoss:Label="队友自损";Color="#FFB962";break;

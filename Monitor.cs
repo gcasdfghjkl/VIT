@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Media;
@@ -62,6 +63,7 @@ namespace LocalWatch
         public List<string> MarkedDroppers=new List<string>();
         public Dictionary<string,HullReview> HullReviews=new Dictionary<string,HullReview>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string,string> PilotTags=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string,string> Favorites=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         public string Theme="carbon";
         public bool CuteFont;
         public string FontStyle="";
@@ -115,6 +117,20 @@ namespace LocalWatch
             if (!File.Exists(FilePath())) return new Settings();
             return Parse(File.ReadAllText(FilePath()));
         }
+        internal static string FavoriteName(string raw)
+        {
+            string name=(raw??"").Trim().Trim('\uFEFF','\u200B').Trim();
+            // Same character set as Lookup.Names, but only one complete name per entry.
+            return name.Length<=37 && name.Any(Char.IsLetterOrDigit) &&
+                System.Text.RegularExpressions.Regex.IsMatch(name,@"^[\p{L}\p{M}\p{Nd} .'\-]+\z")?name:"";
+        }
+        internal static string FavoriteId(string raw)
+        {
+            long id;
+            string text=(raw??"").Trim();
+            return text.All(c=>c>='0' && c<='9') && Int64.TryParse(text,NumberStyles.None,CultureInfo.InvariantCulture,out id) && id>0
+                ?id.ToString(CultureInfo.InvariantCulture):"";
+        }
         public static Settings Parse(string json)
         {
             var codec = new System.Web.Script.Serialization.JavaScriptSerializer();
@@ -141,6 +157,12 @@ namespace LocalWatch
             }
             foreach(var d in s.MarkedDroppers)if(!normalizedTags.ContainsKey(d))normalizedTags[d]=PilotTag.Dropper.ToString();
             s.PilotTags=normalizedTags;
+            var favorites=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            if(s.Favorites!=null)foreach(var kv in s.Favorites){
+                string name=FavoriteName(kv.Key);
+                if(name!="" && (!favorites.ContainsKey(name) || favorites[name]==""))favorites[name]=FavoriteId(kv.Value);
+            }
+            s.Favorites=favorites;
             s.MarkedDroppers=s.PilotTags.Where(kv=>String.Equals(kv.Value,"Dropper",StringComparison.OrdinalIgnoreCase)).Select(kv=>kv.Key).OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToList();
             s.Theme=Themes.Find(s.Theme).Id;
             s.SpikeThreshold=Math.Max(3,Math.Min(200,s.SpikeThreshold<=0?10:s.SpikeThreshold));

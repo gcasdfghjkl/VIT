@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.8.0.9")]
-[assembly: AssemblyFileVersion("2.8.0.9")]
-[assembly: AssemblyInformationalVersion("2.8.0.9")]
+[assembly: AssemblyVersion("2.9.0.0")]
+[assembly: AssemblyFileVersion("2.9.0.0")]
+[assembly: AssemblyInformationalVersion("2.9.0")]
 
 namespace LocalWatch
 {
@@ -304,8 +304,8 @@ namespace LocalWatch
             }else if(latest!=null && !String.IsNullOrEmpty(latest.Version)){
                 status.Text="已是最新版本 "+Updater.CurrentVersion;
             }else status.Text="当前版本 "+Updater.CurrentVersion;
-            string releaseUrl=latest!=null && !String.IsNullOrEmpty(latest.Url)?latest.Url:Updater.ReleasesPageUrl;
-            win.Get<Button>("OpenReleases").Click+=delegate{OpenLink(releaseUrl);};
+            win.Get<Button>("OpenReleases").Click+=delegate{OpenLink(Updater.ReleasesPageUrl);};
+            win.MaxHeight=Math.Max(350,SystemParameters.WorkArea.Height-24);
             win.Get<Button>("OpenChanges").Click+=delegate{CreateChanges(win).ShowDialog();};
             win.Get<Button>("OpenSmt").Click+=delegate{OpenLink(SmtUrl);};
             win.Get<Button>("OpenWelcome").Click+=delegate{
@@ -323,25 +323,8 @@ namespace LocalWatch
                 if(about.IsVisible)guide.Owner=about;
                 guide.ShowDialog();
             });
+            BindUpdateControls(about);
             return about;
-        }
-        internal void ApplyUpdateInfo(Updater.ReleaseInfo info)
-        {
-            latestRelease=info;
-            var badge=Main.Get<Button>("UpdateBadge");
-            if(badge==null)return;
-            if(info!=null && info.IsNewer){
-                badge.Content="发现新版本 "+info.Tag+" ↗";
-                badge.ToolTip="当前版本 "+Updater.CurrentVersion+"，GitHub 最新版本 "+info.Tag+"\n点击前往下载更新";
-                badge.Visibility=Visibility.Visible;
-            }else badge.Visibility=Visibility.Collapsed;
-        }
-        async void CheckForUpdatesAsync()
-        {
-            var info=await Updater.CheckAsync();
-            if(exiting || info==null)return;
-            ApplyUpdateInfo(info);
-            if(info.IsNewer)Log("发现新版本 "+info.Tag+"，点击顶栏「发现新版本」前往 GitHub 下载。",false);
         }
         public static Window Sample(Window main)
         {
@@ -370,10 +353,7 @@ namespace LocalWatch
             Main.Get<Button>("WinMin").Click+=delegate{Main.WindowState=WindowState.Minimized;};
             Main.Get<Button>("WinMax").Click+=delegate{Main.WindowState=Main.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized;};
             Main.Get<Button>("WinClose").Click+=delegate{Main.Close();};
-            Main.Get<Button>("UpdateBadge").Click+=delegate{
-                string url=latestRelease!=null && !String.IsNullOrEmpty(latestRelease.Url)?latestRelease.Url:Updater.ReleasesPageUrl;
-                Browse(url);
-            };
+            Main.Get<Button>("UpdateBadge").Click+=delegate{UpdateClicked(Main);};
             Main.StateChanged+=delegate{
                 var maxBtn=Main.Get<Button>("WinMax");
                 bool maxed=Main.WindowState==WindowState.Maximized;
@@ -520,7 +500,7 @@ namespace LocalWatch
                 Main.Get<Button>("Mute").ToolTip=m?"Ctrl+Alt+M  静音":"静音热键被占用";
             };
             Main.Closed+=delegate{
-                exiting=true;timer.Stop();sound.Dispose();CloseEdges();if(historyWindow!=null)historyWindow.Close();
+                exiting=true;StopUpdate();timer.Stop();sound.Dispose();CloseEdges();if(historyWindow!=null)historyWindow.Close();
                 if(handle!=IntPtr.Zero){UnregisterHotKey(handle,1);UnregisterHotKey(handle,2);}
                 Save();
             };

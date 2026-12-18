@@ -25,6 +25,7 @@ if (!$LegacyCsc) {
     }
 }
 Write-Host "Compiler: $compiler $($compilerArgs[0])"
+$refs += 'System.IO.Compression'
 $common += $refs | ForEach-Object { "/reference:$fx\$_.dll" }
 $common += @('Foundation','Media','Graphics','Globalization','Storage') | ForEach-Object { "/reference:$env:windir\System32\WinMetadata\Windows.$_.winmd" }
 $common += '/win32icon:VIT.ico'

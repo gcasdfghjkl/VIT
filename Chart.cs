@@ -131,7 +131,12 @@ namespace LocalWatch
             MouseLeave+=delegate{ClearHover();if(overPilot!=null){overPilot=null;RefreshHover();}};
             MouseLeave+=delegate{HideHistoryTip();};
             Unloaded+=delegate{HideHistoryTip();StopZoom();};
-            MouseRightButtonUp+=(s,e)=>{if(CancelAt(e.GetPosition(this)))e.Handled=true;};
+            MouseRightButtonUp+=(s,e)=>{
+                var at=e.GetPosition(this);
+                var pilot=PilotAt(at);
+                if(pilot!=null && ToggleFavorite!=null && !down.HasValue && HistoryAt(at)==null){ToggleFavorite(pilot);e.Handled=true;}
+                else if(CancelAt(at))e.Handled=true;
+            };
             MouseLeftButtonDown+=(s,e)=>{StopZoom();down=e.GetPosition(this);pressedClose=CloseAt(down.Value);pressPilot=PilotAt(down.Value);pressTag=TagAt(down.Value);sx=x;sy=y;moved=false;CaptureMouse();};
             MouseMove+=(s,e)=>{
                 var point=e.GetPosition(this);
@@ -154,7 +159,7 @@ namespace LocalWatch
                         Hover((same?"取消 "+TagName(tag.Item2)+" 标记 ":"标记为 "+TagName(tag.Item2)+" ")+tag.Item1);return;
                     }
                     string link=PilotAt(point);
-                    if(link!=null){ClearHover();overPilot=link;Hover("打开 zKillboard  ↗  "+link);return;}
+                    if(link!=null){ClearHover();overPilot=link;Hover(link+"  ·  左键打开 zKillboard  ·  右键"+(IsFavorite(link)?"取消":"添加")+"特别关注");return;}
                     if(overPilot!=null){overPilot=null;RefreshHover();}
                     var found=Closest(point);
                     Cursor=IsUnclickable(found)?Cursors.No:Cursors.Hand;

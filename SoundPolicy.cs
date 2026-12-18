@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 namespace LocalWatch
 {
-    enum Cue { Initial, Details, Suspected, Confirmed, Clear, KillBurst, MassEntry, Horkkisen, Local, BigLoss, Wormhole, KillReport, OwnLoss, BattleReport, NotablePilot }
+    enum Cue { Initial, Details, Suspected, Confirmed, Clear, KillBurst, MassEntry, Horkkisen, Local, BigLoss, Wormhole, KillReport, OwnLoss, BattleReport, NotablePilot, FavoritePilot }
 
     // One observation per system, even if several screens or channels see it.
     sealed class SoundSite
@@ -174,12 +174,15 @@ namespace LocalWatch
             foreach(var e in reports.Where(r=>r.Kind=="危险" && r.Time>=since && r.Time<=now && r.At!=null && !r.KillReport && !r.Wormhole)){
                 if(config.ExcludedMuteAll && IsExcludedSystem(e.At.Name))continue;
                 foreach(var name in e.Targets){
-                    string note=Notable.Find(name);if(note=="")continue;
-                    string key="notable/"+name.ToUpperInvariant();if(channelSeen.ContainsKey(key))continue;
+                    if(String.IsNullOrWhiteSpace(name))continue;
+                    bool favorite=config.Favorites.ContainsKey(name);
+                    string note=Notable.Find(name);if(!favorite && note=="")continue;
+                    if(favorite)note=e.Channel+" · 频道报敌"+(note==""?"":" · "+note);
+                    string key=(favorite?"favorite/":"notable/")+name.ToUpperInvariant();if(channelSeen.ContainsKey(key))continue;
                     channelSeen[key]=now.AddMinutes(3);
                     Tactical.StampJump(e);
-                    ShowEdge(Cue.NotablePilot,1,name+" · "+e.Place,note,distance:e.JumpBadge);
-                    RecordSound(1,e.Jumps,false,"知名角色",new SoundSite(e.Place,e.Jumps),name+" · "+note,"频道");
+                    ShowEdge(favorite?Cue.FavoritePilot:Cue.NotablePilot,1,name+" · "+e.Place,note,distance:e.JumpBadge);
+                    RecordSound(1,e.Jumps,false,favorite?"特别关注":"知名角色",new SoundSite(e.Place,e.Jumps),name+" · "+note,"频道");
                 }
             }
             var recent=reports.Where(e=>(e.KillReport || e.Wormhole) && e.Time>=since && e.Time<=now && !e.SpecialWatch &&

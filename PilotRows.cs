@@ -7,6 +7,8 @@ namespace LocalWatch
 {
     partial class StarChart
     {
+        internal Func<string,bool> IsFavorite=name=>false;
+        internal Action<string> ToggleFavorite;
         static readonly PilotTag[] AllTags={PilotTag.Dropper,PilotTag.Solo,PilotTag.Gang,PilotTag.Harmless};
         static readonly string[] TagLabels={"投子","单浪","小队","无威胁"};
         static readonly double[] TagWidths={34,34,34,44};
@@ -54,7 +56,8 @@ namespace LocalWatch
                 DrawHistoryMark(d,new Point(at.X+width-8,at.Y+8),"#FFE1FA",name+" · "+history.Level+"\n"+history.Help);
                 width-=21;
             }
-            var text=Note(name,history==null?"#93DBFF":"#FFF4FF",13,Math.Max(20,width));
+            bool favorite=IsFavorite(name);
+            var text=Note(favorite?"★ "+name:name,favorite?"#FFE081":history==null?"#93DBFF":"#FFF4FF",13,Math.Max(20,width));
             var hit=new Rect(at.X,at.Y,Math.Min(Math.Max(20,width),text.Width),18);
             d.DrawText(text,at);
             d.DrawLine(PenOf("#7893DBFF",1),hit.BottomLeft,hit.BottomRight);
