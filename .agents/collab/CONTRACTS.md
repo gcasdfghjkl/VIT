@@ -1,5 +1,7 @@
 # VIT UI ↔ Code-Behind Interface Contracts
 
+2.7.1.1: lead adds Main.xaml Button EdgeTiming opening a code-built duration page. Preserve all other names and keys including event history Grip StackPanel. Channel list gets compact source and region badges. No changes to chart controls.
+
 2.6.1-beta.6: lead owns new Main.xaml ComboBox EdgeScreen and Button UniverseFit, retains Nearby, all existing names and keys. KM actions and bridge checks in code. No UI-agent model substitution.
 
 2.6.1-beta.5: lead keeps TestLocal, TestSpike and all existing keys. Add CheckBox DScanEnabled in Main.xaml for selected-channel dscan.info reads. Lead binds it and verifies. West previews do not change shipped map data.

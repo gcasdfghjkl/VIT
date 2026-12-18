@@ -22,12 +22,13 @@ namespace LocalWatch
         public readonly long Until;
         public readonly bool Urgent,Flash;
         public readonly string Link;
-        public EdgeItem(long now,Cue cue,int level,string title,string detail,long killId=0)
+        public EdgeItem(long now,Cue cue,int level,string title,string detail,long killId=0,Settings settings=null)
         {
             Title=title;Detail=(detail??"").Replace('\r',' ').Replace('\n',' ');
             Flash=cue==Cue.Local || cue==Cue.MassEntry;
             if(cue==Cue.BigLoss && killId>0)Link=new Battle{Id=killId}.Link;
-            Until=now+(Flash?8000:cue==Cue.BigLoss?12000:5000);
+            int seconds=Flash?(settings==null?8:settings.EntrySeconds):cue==Cue.BigLoss?(settings==null?12:settings.LossSeconds):(settings==null?5:settings.EdgeSeconds);
+            Until=now+seconds*1000L;
             Urgent=Flash || cue==Cue.Confirmed || cue==Cue.Suspected || cue==Cue.Horkkisen || level==3;
             switch(cue){
                 case Cue.Local:Label="本地进人";Color="#FF637C";break;
@@ -209,18 +210,55 @@ namespace LocalWatch
                 Show();
                 if(!SetWindowPos(new WindowInteropHelper(this).Handle,new IntPtr(-1),target.X,target.Y,w,h,0x0010)){Hide();return;}
             }
-            Enqueue(cue,level,title,detail,killId);
+            Enqueue(cue,level,title,detail,killId,settings);
         }
-        internal void Enqueue(Cue cue,int level,string title,string detail,long killId=0)
+        internal void Enqueue(Cue cue,int level,string title,string detail,long killId=0,Settings settings=null)
         {
             long now=clock.ElapsedMilliseconds;
-            queue.Add(new EdgeItem(now,cue,level,title,detail,killId),now);LayoutCards();timer.Start();
+            queue.Add(new EdgeItem(now,cue,level,title,detail,killId,settings),now);LayoutCards();timer.Start();
         }
     }
 
     partial class Dashboard
     {
         EdgeWindow edge;
+        internal Window EdgeTimingDialog()
+        {
+            var theme=Themes.Current;
+            var page=new StackPanel{Margin=new Thickness(22,18,22,18)};
+            var win=new Window{Title="桌面浮条 · 时长设置",Width=450,SizeToContent=SizeToContent.Height,
+                Owner=Main.IsVisible?Main:null,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+                Resources=Main.Resources,Icon=Brand.Mark,ResizeMode=ResizeMode.NoResize,Content=page,
+                Background=UI.Ink(theme.Canvas),Foreground=UI.Ink(theme.Text),FontFamily=Main.FontFamily};
+            page.Children.Add(new TextBlock{Text="浮条停留时间",FontSize=18,FontWeight=FontWeights.Bold});
+            page.Children.Add(new TextBlock{Text="每类可设 1–60 秒。仅影响新浮条，不改变声音冷却时间。",
+                Foreground=UI.Ink(theme.Sub),FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,5,0,6)});
+            Func<string,int,Slider> row=(caption,value)=>{
+                var head=new DockPanel{Margin=new Thickness(0,14,0,6)};
+                var seconds=new TextBlock{Foreground=UI.Ink(theme.Accent),FontWeight=FontWeights.Bold,Text=value+" 秒"};
+                DockPanel.SetDock(seconds,Dock.Right);head.Children.Add(seconds);
+                head.Children.Add(new TextBlock{Text=caption,FontSize=13,FontWeight=FontWeights.SemiBold});
+                var slider=new Slider{Minimum=1,Maximum=60,TickFrequency=1,SmallChange=1,LargeChange=5,
+                    IsSnapToTickEnabled=true,IsMoveToPointEnabled=true,Value=value,Height=24};
+                System.Windows.Automation.AutomationProperties.SetName(slider,caption);
+                slider.ValueChanged+=delegate{seconds.Text=(int)slider.Value+" 秒";};
+                page.Children.Add(head);page.Children.Add(slider);return slider;
+            };
+            var normal=row("普通预警与情报补充",config.EdgeSeconds);
+            var entry=row("本地进人和人数激增",config.EntrySeconds);
+            var loss=row("乐子提醒 · 可点击战报",config.LossSeconds);
+            var actions=new DockPanel{Margin=new Thickness(0,20,0,0)};
+            var reset=new Button{Content="恢复默认",Height=30,Width=88,HorizontalAlignment=HorizontalAlignment.Left};
+            var cancel=new Button{Content="取消",IsCancel=true,Height=30,Width=68,Margin=new Thickness(0,0,8,0)};
+            var save=new Button{Content="保存",IsDefault=true,Width=76,Height=30,Foreground=UI.Ink(theme.Accent)};
+            reset.Click+=delegate{normal.Value=5;entry.Value=8;loss.Value=12;};
+            save.Click+=delegate{
+                config.EdgeSeconds=(int)normal.Value;config.EntrySeconds=(int)entry.Value;config.LossSeconds=(int)loss.Value;
+                Save();win.Close();
+            };
+            foreach(var button in new[]{save,cancel,reset}){DockPanel.SetDock(button,Dock.Right);actions.Children.Add(button);}
+            page.Children.Add(actions);return win;
+        }
         void SetupEdgeScreens()
         {
             var picker=Main.Get<ComboBox>("EdgeScreen");

@@ -81,6 +81,7 @@ namespace LocalWatch
         public bool EdgeAlerts=true,BigLossAlerts;
         public bool EdgeLeft,LocalRiskAccepted;
         public string EdgeScreen="";
+        public int EdgeSeconds=5,EntrySeconds=8,LossSeconds=12;
         public int UrgentJumps=2,MediumJumps=4,SoundJumps=6;
         public void ResetBands(){UrgentJumps=2;MediumJumps=4;SoundJumps=6;}
         public int RangeTone(int jumps)
@@ -160,6 +161,9 @@ namespace LocalWatch
             s.PollMs=Math.Max(250,Math.Min(s.PollMs,3000));
             s.ClampRanges();
             s.Repeat = Math.Max(0, Math.Min(120,s.Repeat));
+            s.EdgeSeconds=Math.Max(1,Math.Min(60,s.EdgeSeconds));
+            s.EntrySeconds=Math.Max(1,Math.Min(60,s.EntrySeconds));
+            s.LossSeconds=Math.Max(1,Math.Min(60,s.LossSeconds));
             s.Volume = Math.Max(1,Math.Min(100,s.Volume));
             return s;
         }

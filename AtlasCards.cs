@@ -11,14 +11,10 @@ namespace LocalWatch
         // Cache the actual screen rectangles. Geometry is independent of the hover,
         // alarm and route layers so a stationary pointer cannot chase a moving label.
         readonly Dictionary<int,Rect> atlasCards=new Dictionary<int,Rect>();
-        readonly Dictionary<int,int> atlasColors=new Dictionary<int,int>();
         readonly HashSet<int> atlasPorts=new HashSet<int>();
-        readonly List<Tuple<Star,Star>> atlasExits=new List<Tuple<Star,Star>>();
         Star[] atlasMembers;
         double atlasX,atlasY,atlasZoom,atlasW,atlasH;
         bool atlasTopology;
-        static readonly string[] atlasBright={"#63CBFF","#FFBC77","#BAA4FF","#91EBDA","#FFA7C4","#C0E38A"};
-        static readonly string[] atlasDeep={"#0369A1","#B45309","#6D28D9","#047857","#BE185D","#4D7C0F"};
         static readonly Geometry atlasTriangle=Geometry.Parse("M0,-1 L1,1 -1,1 Z").GetAsFrozen() as Geometry;
         static readonly Geometry atlasDiamond=Geometry.Parse("M0,-1 L1,0 0,1 -1,0 Z").GetAsFrozen() as Geometry;
         static readonly string[] noAtlasEvents=new string[0];
@@ -37,50 +33,41 @@ namespace LocalWatch
             }
             return result;
         }
-        string AtlasConstellationInk(Star a)
-        {
-            int index;atlasColors.TryGetValue(a.ConstellationId,out index);
-            return (Themes.Current.Light?atlasDeep:atlasBright)[index];
-        }
         void AtlasMembership()
         {
-            atlasMembers=cluster;atlasPorts.Clear();atlasColors.Clear();atlasExits.Clear();
-            var neighbors=new Dictionary<int,HashSet<int>>();
-            foreach(var a in cluster){
-                HashSet<int> adjacent;
-                if(!neighbors.TryGetValue(a.ConstellationId,out adjacent))neighbors.Add(a.ConstellationId,adjacent=new HashSet<int>());
-                foreach(int id in a.Gates){
-                    Star b;if(!map.Stars.TryGetValue(id,out b))continue;
-                    if(Projecting){
-                        if(layout.ContainsKey(id) && (RegionCluster==3?PanelRegion(a)!=PanelRegion(b):a.Region!=b.Region))atlasPorts.Add(a.Id);
-                    }else if(a.Region!=b.Region){
-                        atlasPorts.Add(a.Id);atlasExits.Add(Tuple.Create(a,b));
-                    }else if(a.ConstellationId!=b.ConstellationId)adjacent.Add(b.ConstellationId);
+            atlasMembers=cluster;atlasPorts.Clear();
+            foreach(var a in cluster)foreach(int id in a.Gates){
+                if(!layout.ContainsKey(id))continue;
+                var b=map.Stars[id];
+                if(RegionCluster==3?PanelRegion(a)!=PanelRegion(b):a.Region!=b.Region){
+                    atlasPorts.Add(a.Id);break;
                 }
-            }
-            if(Projecting)return;
-            // Prefer the three reference hues, introducing another only when a
-            // constellation touches neighbors already using all three.
-            foreach(var entry in neighbors.OrderByDescending(e=>e.Value.Count).ThenBy(e=>e.Key)){
-                var used=new int[atlasBright.Length];
-                foreach(int id in entry.Value){int k;if(atlasColors.TryGetValue(id,out k))used[k]++;}
-                atlasColors[entry.Key]=Array.IndexOf(used,used.Min());
             }
         }
         void PrepareAtlasCards()
         {
             if(atlasMembers!=cluster)AtlasMembership();
-            else if(atlasW==ActualWidth && atlasH==ActualHeight && atlasZoom==zoom && atlasX==x && atlasY==y && atlasTopology==Topology)return;
+            else if(atlasW==ActualWidth && atlasH==ActualHeight && atlasZoom==zoom && atlasTopology==Topology){
+                // A pan is a pure translation, including displaced plates and their hit boxes.
+                if(atlasX==x && atlasY==y)return;
+                var delta=new Vector((atlasX-x)*zoom,(atlasY-y)*zoom);
+                foreach(var a in cluster){
+                    Rect box;
+                    if(!atlasCards.TryGetValue(a.Id,out box))continue;
+                    box.Offset(delta);atlasCards[a.Id]=box;
+                }
+                atlasX=x;atlasY=y;return;
+            }
             atlasW=ActualWidth;atlasH=ActualHeight;atlasZoom=zoom;atlasX=x;atlasY=y;atlasTopology=Topology;
             atlasCards.Clear();
             bool grid=GridTopology;
-            double w=grid?GridStepX*(RegionCluster==2?.73:.75):
-                Projecting?HalfW*zoom*.059:Math.Max(1,ActualWidth-108)*zoom*.033;
-            double h=grid?GridStepY*(RegionCluster==2?.35:.365):
-                Projecting?HalfH*zoom*.043:Math.Max(1,ActualHeight-89)*zoom*.024;
-            w=Math.Min(100,w);h=Math.Min(40,h);
-            var occupied=new List<Rect>();
-            if(Projecting)occupied.AddRange(mapCaptions);
+            double w=Math.Min(100,grid?GridStepX*(RegionCluster==2?.73:.75):HalfW*zoom*.059);
+            double h=Math.Min(40,grid?GridStepY*(RegionCluster==2?.35:.365):HalfH*zoom*.043);
+            // Resolve collisions on the whole map, never against the viewport.
+            // The fit frame travels with the stars; only rendering clips to the window.
+            var frame=new Rect(ActualWidth/2-(ActualWidth/2+x)*zoom,ActualHeight/2-(ActualHeight/2+y)*zoom,
+                ActualWidth*zoom,ActualHeight*zoom);
+            var occupied=new List<Rect>(mapCaptions);
             int pointIndex=occupied.Count;
             if(!grid)foreach(var a in cluster){
                 var p=P(a);occupied.Add(new Rect(p.X-3,p.Y-3,6,6));
@@ -90,8 +77,7 @@ namespace LocalWatch
                 var p=P(a);var box=new Rect(p.X-w/2,p.Y-h/2,w,h);
                 if(!grid){
                     int own=pointIndex++;
-                    if(!Inside(p,Math.Max(w,h)))continue;
-                    if(!AtlasFree(box,occupied,own)){moved.Add(a);continue;}
+                    if(!AtlasFree(box,frame,occupied,own)){moved.Add(a);continue;}
                     occupied.Add(box);
                 }
                 atlasCards.Add(a.Id,box);
@@ -106,30 +92,24 @@ namespace LocalWatch
                         double dx=side<2?slide:side==2?radius:-radius;
                         double dy=side>=2?slide:side==0?radius:-radius;
                         var r=new Rect(p.X-w/2+dx*(w+6)/2,p.Y-h/2+dy*(h+6),w,h);
-                        if(!AtlasFree(r,occupied))continue;
+                        if(!AtlasFree(r,frame,occupied))continue;
                         occupied.Add(r);atlasCards.Add(a.Id,r);break;
                     }
                 }
             }
         }
-        bool AtlasFree(Rect box,List<Rect> occupied,int skip=-1)
+        static bool AtlasFree(Rect box,Rect frame,List<Rect> occupied,int skip=-1)
         {
             box.Inflate(2,2);
-            if(!Inside(box.TopLeft)||!Inside(box.BottomRight))return false;
+            if(!frame.Contains(box))return false;
             for(int i=0;i<occupied.Count;i++)if(i!=skip && occupied[i].IntersectsWith(box))return false;
             return true;
         }
         static Point AtlasCenter(Rect r){return new Point(r.Left+r.Width/2,r.Top+r.Height/2);}
         static Rect AtlasRim(Rect r,double gap){r.Inflate(gap,gap);return r;}
-        bool AtlasHub(Star a)
-        {
-            return a==Rally || (!Projecting && (Rally==null || Rally.Region!=a.Region) &&
-                (a.Name=="4-HWWF" || a.Name=="G06-8Y" || a.Name=="X47L-Q"));
-        }
         string AtlasInk(Star a,bool light)
         {
-            if(AtlasHub(a))return "#FFDE69";
-            if(!Projecting)return AtlasConstellationInk(a);
+            if(a==Rally)return "#FFDE69";
             if(a.IsTriglavian || RegionCluster==3 && a.IsLowSec)return light?"#BE123C":"#FF8E99";
             return PanelInk(PanelRegion(a));
         }
@@ -170,10 +150,10 @@ namespace LocalWatch
         // coordinates use the available gap first, then reserve the rest inside.
         double AtlasRailTop(Rect box)
         {
-            double top=Math.Max(0,box.Top-10);
+            double top=box.Top-10;
             foreach(var r in atlasCards.Values)
                 if(r.Bottom<=box.Top && r.Bottom>top && r.Right>=box.Left && r.Left<=box.Right)top=r.Bottom+1;
-            if(Projecting)foreach(var r in mapCaptions)
+            foreach(var r in mapCaptions)
                 if(r.Bottom<=box.Top && r.Bottom>top && r.Right>=box.Left && r.Left<=box.Right)top=r.Bottom+1;
             return Math.Min(box.Top,top);
         }
@@ -221,7 +201,7 @@ namespace LocalWatch
             foreach(var a in cluster){
                 var r=AtlasCard(a);var p=P(a);
                 if(!r.IsEmpty && r.Contains(p))continue;
-                if(!Inside(p,60))continue;
+                if(r.IsEmpty && !Inside(p,4))continue;
                 var color=AtlasInk(a,light);
                 if(!r.IsEmpty)d.DrawLine(PenOf(color,1,DashStyles.Dot),p,AtlasCenter(r));
                 d.DrawEllipse(Ink(color),PenOf(Themes.Current.ChartSky,1),p,3,3);
@@ -229,9 +209,8 @@ namespace LocalWatch
             var view=new Rect(RenderSize);
             foreach(var a in cluster){
                 Rect box=AtlasCard(a);if(box.IsEmpty || !view.IntersectsWith(box))continue;
-                DrawAtlasPlate(d,a,box,light,AtlasInk(a,light),atlasPorts.Contains(a.Id),AtlasHub(a),marked.Contains(a.Id));
+                DrawAtlasPlate(d,a,box,light,AtlasInk(a,light),atlasPorts.Contains(a.Id),a==Rally,marked.Contains(a.Id));
             }
-            if(!Projecting && atlasExits.Count>0)DrawAtlasExits(d,light);
         }
         void DrawAtlasPlate(DrawingContext d,Star a,Rect box,bool light,string accent,bool port,bool hub,bool highlight)
         {
@@ -273,39 +252,6 @@ namespace LocalWatch
                 textBox.X+=2*offset+1.5;textBox.Width-=2*offset+3;
                 AtlasText(d,ChartText(a.DisplayName,size,color),textBox);
                 if(NameDrawn!=null)NameDrawn(a,box);
-            }
-        }
-        // Separating-axis test for a gate segment against a caption rectangle.
-        static bool AtlasCuts(Point a,Point b,Rect r)
-        {
-            if(Math.Max(a.X,b.X)<r.Left || Math.Min(a.X,b.X)>r.Right || Math.Max(a.Y,b.Y)<r.Top || Math.Min(a.Y,b.Y)>r.Bottom)return false;
-            Vector v=b-a,u=AtlasCenter(r)-a;
-            return 2*Math.Abs(u.X*v.Y-u.Y*v.X)<=r.Width*Math.Abs(v.Y)+r.Height*Math.Abs(v.X);
-        }
-        void DrawAtlasExits(DrawingContext d,bool light)
-        {
-            var taken=atlasCards.Values.Select(r=>AtlasRim(r,3)).ToList();
-            foreach(var a in cluster){
-                var card=AtlasCard(a);
-                if(!card.IsEmpty && HasAtlasEvent(a))taken.Add(new Rect(card.Left,card.Top-10,card.Width,10));
-            }
-            var gates=new List<Tuple<Point,Point>>();
-            foreach(var a in cluster)foreach(int id in a.Gates)
-                if(a.Id<id && layout.ContainsKey(id))gates.Add(Tuple.Create(P(a),P(map.Stars[id])));
-            foreach(var exit in atlasExits){
-                var box=AtlasCard(exit.Item1);if(box.IsEmpty || !Inside(AtlasCenter(box)))continue;
-                var b=exit.Item2;
-                var title=ChartText("→ "+b.DisplayName+" · "+b.Region,Math.Min(14,Math.Max(8,Math.Round(box.Width*.21))),
-                    b.IsLowSec?light?"#BE123C":"#FF8E99":light?"#334155":"#D5E4F5");
-                var p=AtlasCenter(box);
-                for(int i=0;i<64;i++){
-                    int col=(i%32)/2;
-                    double dx=((col+1)/2)*(col%2==0?1:-1)*box.Width*.19;
-                    double dy=(box.Height/2+title.Height/2+7+i/32*(title.Height+3))*(i%2==0?1:-1);
-                    var r=new Rect(p.X+dx-title.Width/2,p.Y+dy-title.Height/2,title.Width,title.Height);
-                    if(!AtlasFree(r,taken) || gates.Any(g=>AtlasCuts(g.Item1,g.Item2,r)))continue;
-                    d.DrawText(title,r.TopLeft);taken.Add(r);break;
-                }
             }
         }
     }

@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.7.0.2")]
-[assembly: AssemblyFileVersion("2.7.0.2")]
-[assembly: AssemblyInformationalVersion("2.7.0-beta.2")]
+[assembly: AssemblyVersion("2.7.1.1")]
+[assembly: AssemblyFileVersion("2.7.1.1")]
+[assembly: AssemblyInformationalVersion("2.7.1.1")]
 
 namespace LocalWatch
 {
@@ -382,6 +382,7 @@ namespace LocalWatch
             Main.Get<Button>("ClearLog").Click+=delegate{Main.Get<StackPanel>("Log").Children.Clear();};
             SetupRange();
             SetupEdgeScreens();
+            Main.Get<Button>("EdgeTiming").Click+=delegate{EdgeTimingDialog().ShowDialog();};
             var edgeToggle=Main.Get<CheckBox>("EdgeAlerts");
             edgeToggle.IsChecked=config.EdgeAlerts;
             edgeToggle.Click+=delegate{config.EdgeAlerts=edgeToggle.IsChecked==true;if(!config.EdgeAlerts)CloseEdges();Save();};

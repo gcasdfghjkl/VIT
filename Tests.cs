@@ -411,9 +411,9 @@ namespace LocalWatch
                     }
                     Console.WriteLine(name+" names: "+names.Count+"/"+pts.Length+" gates: "+chart.DrawnGateCount+" missing: "+string.Join(",",visible.Except(names.Keys).Select(a=>a.Region+a.Name)));
                 }
-                Check(names.Count==pts.Length && names.Values.All(r=>new Rect(size).Contains(r)) && !names.Values.Where((r,i)=>names.Values.Skip(i+1).Any(q=>q.IntersectsWith(r))).Any(),"all labels visible and separate: "+name);
-                if(chart.Projecting && chart.RegionCluster==0)
-                    Check(names.All(k=>!k.Value.Contains(chart.Project(k.Key)) && chart.Closest(chart.Project(k.Key))==k.Key),"ring uses separate labels and point hit targets");
+                Check((!chart.Projecting?names.Count>0:names.Count==pts.Length) && names.Values.All(r=>new Rect(size).Contains(r)) && !names.Values.Where((r,i)=>names.Values.Skip(i+1).Any(q=>q.IntersectsWith(r))).Any(),"in-bounds separate labels: "+name);
+                if(!chart.InClusterView)
+                    Check(names.All(k=>!k.Value.Contains(chart.Project(k.Key))) && visible.All(s=>chart.Closest(chart.Project(s))==s),"separate labels and point hit targets: "+name);
                 else Check(names.All(k=>chart.Closest(new System.Windows.Point(k.Value.Left+2,k.Value.Top+k.Value.Height/2))==k.Key),"card hit targets: "+name);
                 Check(pts.Length>0 && pts.All(p=>new Rect(size).Contains(p)) && pts.Distinct().Count()==pts.Length,"distinct in-bounds points: "+name);
                 if(chart.Topology)Check(
@@ -457,6 +457,26 @@ namespace LocalWatch
             chart.FitCluster(1);snapshot("north-2d");
             chart.FitCluster(2);snapshot("west-2d");
             Check(names.Count==180,"all western 2D names including Fade");
+            foreach(int mode in new[]{1,2,3}){
+                var previous=new System.Collections.Generic.Dictionary<Star,System.Windows.Vector>();
+                foreach(var anchor in new[]{new System.Windows.Point(460,370),new System.Windows.Point(600,470)}){
+                    chart.FitCluster(mode);chart.Scale(1.85,anchor);names.Clear();chart.UpdateLayout();
+                    new RenderTargetBitmap(1440,870,96,96,System.Windows.Media.PixelFormats.Pbgra32).Render(chart);
+                    int shared=0,clipped=0;
+                    foreach(var pair in names){
+                        var offset=pair.Value.TopLeft-chart.Project(pair.Key);
+                        if(previous.ContainsKey(pair.Key)){
+                            shared++;Check((offset-previous[pair.Key]).Length<.01,"card clamped to viewport: "+pair.Key.Name);
+                        }
+                        previous[pair.Key]=offset;
+                        var cut=Rect.Intersect(pair.Value,new Rect(size));
+                        if(cut.Width>2 && cut.Height>2 && cut!=pair.Value){
+                            clipped++;Check(chart.Closest(new System.Windows.Point(cut.Left+cut.Width/2,cut.Top+cut.Height/2))==pair.Key,"partial card clickable");
+                        }
+                    }
+                    Check(names.Count>10 && clipped>0 && (anchor.X==460 || shared>10),"joint map zoom and crop "+mode);
+                }
+            }
             Check(atlas.Stars.Values.All(a=>a.ConstellationId>0 && !String.IsNullOrWhiteSpace(a.Constellation)),"SDE constellation coverage");
             chart.FocusStar(hub);Check(chart.Zoom<=226.21 && chart.Zoom>12,"nearby zoom reduced");
             snapshot("nearby");Check(chart.Closest(chart.Project(hub))==hub,"nearby selection uses real star position");
@@ -520,7 +540,7 @@ namespace LocalWatch
                 warning.Close();
             }
             var guide=board.CreateWelcomeDialog();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.7.0-beta.2" && Updater.CurrentVersion=="2.7.0-beta.2","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.7.1.1" && Updater.CurrentVersion=="2.7.1.1","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -804,6 +824,15 @@ namespace LocalWatch
             Check(transforms.Length==5 && transforms.All(t=>t.X==0) && transforms.Select(t=>t.Y).SequenceEqual(new double[]{0,60,120,180,240}) && Canvas.GetTop(host.Children.OfType<TextBlock>().Single())==300,"notifications fill downward and fold below");
             Check(host.Children.OfType<TextBlock>().Single().Text.Contains("4  条"),"actual fold label");shell.Close();
             var oldPrefs=Settings.Parse("{}");Check(oldPrefs.EdgeAlerts && !oldPrefs.BigLossAlerts,"legacy preferences edge defaults");
+            Check(oldPrefs.EdgeSeconds==5 && oldPrefs.EntrySeconds==8 && oldPrefs.LossSeconds==12,"legacy durations");
+            var timing=Settings.Parse("{\"EdgeSeconds\":-1,\"EntrySeconds\":17,\"LossSeconds\":80}");
+            Check(new EdgeItem(100,Cue.Details,2,"","",0,timing).Until==1100 && new EdgeItem(100,Cue.BigLoss,1,"","",0,timing).Until==60100 &&
+                new[]{Cue.MassEntry,Cue.Local}.All(c=>new EdgeItem(100,c,3,"","",0,timing).Until==17100),"adjustable bounded alert times");
+            var work=new Rectangle(-1600,0,1600,900);var toggle=new Rectangle(-1030,825,32,32);
+            var noZones=new Rectangle[0];var placed=Dashboard.PlaceHistory(toggle,work,474,308,6,noZones);
+            Check(placed.Left==toggle.Right+6 && placed.Bottom==work.Bottom,"event menu follows anchor on left monitor");
+            Check(Dashboard.PlaceHistory(toggle,work,474,308,6,new[]{placed}).Right==toggle.Left-6,"event menu avoids OCR");
+            Check(Dashboard.PlaceHistory(new Rectangle(-52,100,32,32),work,474,308,6,noZones).Right==-58 && work.Contains(Dashboard.PlaceHistory(Rectangle.Empty,work,474,308,6,noZones)),"right edge and hidden history anchor");
             var prefs=Settings.Parse("{\"EdgeAlerts\":false,\"BigLossAlerts\":true}");
             Check(!prefs.EdgeAlerts && prefs.BigLossAlerts,"independent opt-in settings");
             var filter=new BigLossFilter();var now=DateTime.UtcNow;
@@ -813,6 +842,13 @@ namespace LocalWatch
             loss.Id++;loss.Value=double.PositiveInfinity;Check(!filter.Accept(loss,now),"invalid loss");
             loss.Value=1e11;Check(!filter.Accept(loss,now.AddMinutes(16)) && !filter.Accept(loss,now.AddMinutes(-17)),"stale and future losses");
             var board=new Dashboard(oldPrefs,false);
+            var times=board.EdgeTimingDialog();times.Height=395;Render(times,"edge-timing");
+            var sliders=((StackPanel)times.Content).Children.OfType<Slider>().ToArray();
+            Check(sliders.Select(s=>s.Value).SequenceEqual(new double[]{5,8,12}) && board.Main.Get<Button>("EdgeTiming")!=null,"timing page defaults");
+            sliders[1].Value=33;Check(oldPrefs.EntrySeconds==8,"pending settings isolated");
+            var buttons=((StackPanel)times.Content).Children.OfType<DockPanel>().Last().Children.OfType<Button>();
+            buttons.Single(b=>b.IsDefault).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(oldPrefs.EntrySeconds==33,"timing save");oldPrefs.EntrySeconds=8;
             var leftOption=board.Main.Get<CheckBox>("EdgeLeft");
             var screenOption=board.Main.Get<ComboBox>("EdgeScreen");
             var screen=System.Windows.Forms.Screen.AllScreens.First();
@@ -1648,7 +1684,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.7.0-beta.2" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.7.1.1" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");
@@ -1694,10 +1730,43 @@ namespace LocalWatch
                 Check(!Themes.CuteFont && board.Main.FontFamily.Source==Themes.DefaultUiFont,"restoring default font clears cute font");
                 var restoredLabel=chart.ChartText("4-HWWF",12,"#38BDF8");
                 Check(Themes.ActiveMapTypeface.FontFamily.Source==Themes.DefaultMapFont && restoredLabel.Width==originalLabel.Width && restoredLabel.Width!=cuteLabel.Width,"map glyph metrics revert to Segoe UI on a cute palette");
-                // 2.4.9: ESS without timer -> 可能正在被窃取, upgraded on timer; same-sender same-system consolidation.
+                // 2.4.9: ESS without timer -> 可能将被窃取, upgraded on timer; same-sender same-system consolidation.
                 var essMaybe=new Signal{Text="4-HWWF* ESS RaiderOne",Time=DateTime.UtcNow.AddSeconds(-25),Channel="wc.Vale",Pilot="ScoutSame"};
                 ChannelIntel.Analyze(atlas,essMaybe,false,null,new string[0]);
-                Check(essMaybe.EssTheft && essMaybe.EssDurationSeconds==0 && essMaybe.Summary.Contains("ESS 可能正在被窃取") && !essMaybe.Summary.Contains("ESS 正在被窃取"),"ESS without countdown displays as ESS 可能正在被窃取");
+                Check(essMaybe.EssTheft && essMaybe.EssDurationSeconds==0 && essMaybe.Summary.Contains("ESS 可能将被窃取") && !essMaybe.Summary.Contains("ESS 正在被窃取"),"ESS without countdown displays as ESS 可能将被窃取");
+                Func<string,int,Signal> essCase=(body,age)=>{
+                    var row=new Signal{Text=body,Time=now.AddSeconds(-age),Pilot="Scout",Channel="wc.Vale"};
+                    ChannelIntel.Analyze(atlas,row,false,null,new string[0]);return row;
+                };
+                var five=essCase("4-HWWF* +5 nv",15);var theft=essCase("4-HWWF* ESS",3);
+                var other=essCase("Tama* ESS",4);var clearEss=essCase("4-HWWF* clr",7);clearEss.Channel="wc.North";
+                var groupCounts=ChannelIntel.ActiveEssCounts(new[]{theft,five},now,16);
+                Check(ChannelIntel.EssView(theft,groupCounts).Summary.Contains("ESS 可能将被抢夺") && !theft.EssRaid && !ChannelIntel.EssView(other,groupCounts).EssRaid,"five people: same system only, source intact");
+                Check(!ChannelIntel.ActiveEssCounts(new[]{five,clearEss,theft},now,30).Any() && !ChannelIntel.ActiveEssCounts(new[]{five,theft},now,15).Any(),"clear and risk timeout reset ESS");
+                Check(essCase("4-HWWF* ESS 4m 5人",1).Summary.Contains("ESS 正在被抢夺"),"confirmed group ESS");
+                foreach(string text in new[]{"4人","5艘","5x Sabre","主赏金池 103M ISK","05:30"})
+                    Check(!essCase("4-HWWF* ESS "+text,1).ReportedGroup,"not a five person report: "+text);
+                var badges=new ChannelBadges();var duplicate=theft.Clone();duplicate.Channel="wc.Vale.A";
+                var duplicate2=theft.Clone();duplicate2.Channel="wc.Vale.B";
+                foreach(var row in new[]{theft,clearEss,duplicate,duplicate2,five})badges.Stamp(row);
+                Check(theft.RegionLabel=="静寂谷" && theft.SourceTag=="Vale" && five.SourceTag==theft.SourceTag && theft.SourceTint!=clearEss.SourceTint && duplicate.SourceTag!=duplicate2.SourceTag && duplicate.RowHint.Contains("wc.Vale.A"),"short distinct channel labels, region, tooltip");
+                var arriving=DateTime.UtcNow;
+                five.Time=arriving.AddSeconds(-12);theft.Time=arriving.AddSeconds(-2);theft.Channel="wc.Vale+Tr+Ge";
+                other.Time=arriving.AddSeconds(-4);other.Channel="低安情报";
+                var signals=new[]{theft,other,five}.ToList();
+                var raid=IntelFrame.Build(signals,arriving,75,true,15);
+                Check(raid.EssAlerts[hubVale.Id].EssRaid && !raid.EssAlerts[other.At.Id].EssRaid &&
+                    !IntelFrame.Build(signals,arriving.AddSeconds(3),75,true,15).EssAlerts[hubVale.Id].EssRaid,"cross-channel ESS evidence expires independently of alert");
+                var channelBoard=new Dashboard(Settings.Parse("{}"),false);
+                channelBoard.Tactical.ShowLog(signals,"示例");
+                var channelRows=channelBoard.Main.Get<ListBox>("ChannelLog");
+                var first=(Signal)channelRows.Items[0];
+                Check(first.SourceTag=="静特对" && first.EssTitle==raid.EssAlerts[hubVale.Id].EssTitle && first.RegionLabel=="静寂谷","channel list agrees with ESS bubble and distinguishes region from source");
+                var sampleRows=new ListBox{ItemTemplate=channelRows.ItemTemplate,ItemContainerStyle=channelRows.ItemContainerStyle,
+                    Background=UI.Ink(Themes.Current.Card),ItemsSource=channelRows.ItemsSource,BorderThickness=new Thickness(0)};
+                ScrollViewer.SetHorizontalScrollBarVisibility(sampleRows,ScrollBarVisibility.Disabled);
+                var sampleLog=new Window{Resources=channelBoard.Main.Resources,Width=360,Height=119,Content=sampleRows};
+                Render(sampleLog,"channel-badges");sampleLog.Close();channelBoard.Main.Close();
                 var essTimerFollow=new Signal{Text="4:30",Time=DateTime.UtcNow.AddSeconds(-18),Channel="wc.Vale",Pilot="ScoutSame"};
                 ChannelIntel.Analyze(atlas,essTimerFollow,false,null,new string[0]);
                 ChannelIntel.Context(essTimerFollow,new[]{essMaybe}.ToList(),atlas);
@@ -1757,6 +1826,8 @@ namespace LocalWatch
                 var essCleared=IntelFrame.Build(new[]{essSig,essClr},DateTime.UtcNow.AddSeconds(1),180,true);
                 Check(!essCleared.EssAlerts.ContainsKey(hubVale.Id),"clr clears ESS alert");
                 Check(Updater.CompareVersions("2.4.5","2.4.4")>0 && Updater.CompareVersions("2.4.4","2.4.4-beta.1")>0 && Updater.CompareVersions("2.4.4","2.4.3-beta.2")>0 && Updater.CompareVersions("2.4.4","2.4.4")==0,"GitHub semantic version comparison");
+                Check(Updater.CompareVersions("2.7.1","2.7.1.0")==0 && Updater.CompareVersions("2.7.1.10","2.7.1.2")>0 && Updater.CompareVersions("2.7.2","2.7.1.99")>0,"four-part version ordering");
+                Check(Updater.ParseLatest("[{\"tag_name\":\"v2.8.0-beta.3\"},{\"tag_name\":\"v2.7.1.2\"}]","2.7.1.1").Tag=="v2.7.1.2","stable ignores future beta");
                 var parsedRel=Updater.ParseLatest("[{\"tag_name\":\"v2.5.0\",\"html_url\":\"https://github.com/gcasdfghjkl/VIT/releases/tag/v2.5.0\",\"draft\":false,\"prerelease\":false}]","2.4.4");
                 Check(parsedRel!=null && parsedRel.IsNewer && parsedRel.Tag=="v2.5.0","GitHub release JSON parser detects newer release");
                 string previews="[{\"tag_name\":\"v2.6.1-beta.3\",\"prerelease\":true},{\"tag_name\":\"v2.5.9-beta.1\"},{\"tag_name\":\"v2.5.4\"}]";

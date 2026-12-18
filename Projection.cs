@@ -442,7 +442,7 @@ namespace LocalWatch
         void DrawIslandCard(DrawingContext d,Rect norm,string title,string badgeColor)
         {
             var r=MapIslandBox(norm);
-            if(r.Right<0 || r.Left>ActualWidth || r.Bottom<0 || r.Top>ActualHeight)return;
+            // Off-screen captions still reserve their space in the joint map layout.
             var th=Themes.Current;
             d.DrawRoundedRectangle(Ink(th.Card),PenOf(th.SubtleLine,1),r,8,8);
             if(title!=null && r.Width>95 && r.Height>40){
@@ -575,19 +575,6 @@ namespace LocalWatch
 
         void DrawReach(DrawingContext d)
         {
-            if(!PointMap){
-                if(Projecting)return;
-                foreach(var id in Reach){
-                    var star=map.Stars[id];
-                    if(!OnMap(star))continue;
-                    var box=AtlasCard(star);
-                    if(!box.IsEmpty)d.DrawRoundedRectangle(null,PenOf(ReachColor(star),2),AtlasRim(box,3),4,4);
-                }
-                if(!OnMap(Rally))return;
-                var rally=AtlasCard(Rally);
-                if(!rally.IsEmpty)d.DrawRoundedRectangle(null,PenOf("#FFDE69",2),AtlasRim(rally,5),4,4);
-                return;
-            }
             bool far=cluster==null && zoom<12;
             double radius=far?2.6:9;
             var blue=PenOf(InnerColor,far?1:2.2);

@@ -103,26 +103,66 @@ namespace LocalWatch
             win.Closing+=(s,e)=>{if(!exiting){e.Cancel=true;SetHistory(false);}};
             RefreshHistory();return win;
         }
+        // PointToScreen includes both the toolbar Viewbox transform and monitor DPI.
+        Rectangle HistoryAnchor(Button button)
+        {
+            if(!Main.IsVisible || Main.WindowState==WindowState.Minimized || !button.IsVisible ||
+                button.ActualWidth<=0 || button.ActualHeight<=0 || PresentationSource.FromVisual(button)==null)
+                return Rectangle.Empty;
+            var a=button.PointToScreen(new Point(0,0));
+            var b=button.PointToScreen(new Point(button.ActualWidth,button.ActualHeight));
+            return Rectangle.FromLTRB((int)Math.Floor(a.X),(int)Math.Floor(a.Y),(int)Math.Ceiling(b.X),(int)Math.Ceiling(b.Y));
+        }
+        internal static Rectangle PlaceHistory(Rectangle anchor,Rectangle work,int width,int height,int gap,IEnumerable<Rectangle> zones)
+        {
+            int w=Math.Min(width,work.Width),h=Math.Min(height,work.Height);
+            var blocks=zones.Where(z=>z.Width>0 && z.Height>0 && z.IntersectsWith(work)).ToArray();
+            Func<int,int> clampX=x=>Math.Max(work.Left,Math.Min(x,work.Right-w));
+            Func<int,int> clampY=y=>Math.Max(work.Top,Math.Min(y,work.Bottom-h));
+            if(anchor.Width<=0 || anchor.Height<=0 || !anchor.IntersectsWith(work))
+                return PlaceWindow(new Rectangle(clampX(work.Right-w-20),clampY(work.Top+65),w,h),work,w,h,blocks);
+
+            int x0=clampX(anchor.Left),y0=clampY(anchor.Top);
+            var candidates=new[]{new Rectangle(anchor.Right+gap,y0,w,h),new Rectangle(anchor.Left-gap-w,y0,w,h),
+                                 new Rectangle(x0,anchor.Bottom+gap,w,h),new Rectangle(x0,anchor.Top-gap-h,w,h)};
+            foreach(var candidate in candidates)
+                if(work.Contains(candidate) && !blocks.Any(z=>Rectangle.Inflate(z,6,6).IntersectsWith(candidate)))return candidate;
+
+            // Prefer keeping the toggle accessible, but never at the expense of a capture area.
+            var desired=new Rectangle(clampX(anchor.Right+gap),y0,w,h);
+            var target=PlaceWindow(desired,work,w,h,blocks.Concat(new[]{anchor}));
+            return target.IntersectsWith(anchor)?PlaceWindow(desired,work,w,h,blocks):target;
+        }
+        void PositionHistory(IntPtr ptr,Rectangle anchor,Rectangle work,int gap,Rectangle[] zones)
+        {
+            NativeRect bounds;
+            if(!GetWindowRect(ptr,out bounds))return;
+            var rect=Rectangle.FromLTRB(bounds.Left,bounds.Top,bounds.Right,bounds.Bottom);
+            // Returning from the capture editor is not an explicit open: retain a dragged position if safe.
+            var target=editing && work.Contains(rect)?PlaceWindow(rect,work,rect.Width,rect.Height,zones):
+                PlaceHistory(anchor,work,rect.Width,rect.Height,gap,zones);
+            if(target!=rect)SetWindowPos(ptr,IntPtr.Zero,target.X,target.Y,target.Width,target.Height,0x0014);
+        }
         void SetHistory(bool show)
         {
             config.ShowHistory=show;
-            Main.Get<Button>("HistoryToggle").ToolTip=show?"收起事件记录":"事件记录";
-            Main.Get<Button>("HistoryToggle").Background=UI.Ink(show?Themes.Current.Active:"Transparent");
+            var button=Main.Get<Button>("HistoryToggle");
+            button.ToolTip=show?"收起事件记录":"事件记录";
+            button.Background=UI.Ink(show?Themes.Current.Active:"Transparent");
             if(show){
-                bool first=historyWindow==null;
                 var win=PrepareHistory();
+                var anchor=HistoryAnchor(button);
+                var screen=anchor.IsEmpty?System.Windows.Forms.Screen.FromHandle(handle):System.Windows.Forms.Screen.FromRectangle(anchor);
+                var work=screen.WorkingArea;
+                int gap=(int)Math.Ceiling(6*System.Windows.Media.VisualTreeHelper.GetDpi(button).DpiScaleX);
+                var zones=config.Zones.Where(z=>z.Enabled).SelectMany(z=>new[]{z,z.Location==null?null:z.Location.Box})
+                    .Concat(new[]{config.LogZone}).Where(z=>z!=null && z.Configured()).Select(z=>z.Bounds()).ToArray();
+                var ptr=new WindowInteropHelper(win).EnsureHandle();
+                if(editing)work=System.Windows.Forms.Screen.FromHandle(ptr).WorkingArea;
+                // Move while hidden, then remeasure after WPF applies any per-monitor DPI change.
+                PositionHistory(ptr,anchor,work,gap,zones);
                 win.Show();
-                var ptr=new WindowInteropHelper(win).Handle;
-                NativeRect bounds;
-                if(GetWindowRect(ptr,out bounds)){
-                    var work=System.Windows.Forms.Screen.FromHandle(first?handle:ptr).WorkingArea;
-                    int w=bounds.Right-bounds.Left,h=bounds.Bottom-bounds.Top;
-                    var rect=new Rectangle(first?work.Right-w-20:bounds.Left,first?work.Top+65:bounds.Top,w,h);
-                    var zones=config.Zones.Where(z=>z.Enabled).SelectMany(z=>new[]{z,z.Location==null?null:z.Location.Box})
-                        .Where(z=>z!=null).Select(z=>z.Bounds());
-                    var target=PlaceWindow(rect,work,w,h,zones);
-                    SetWindowPos(ptr,IntPtr.Zero,target.X,target.Y,w,h,0x0014);
-                }
+                PositionHistory(ptr,anchor,work,gap,zones);
             }else if(historyWindow!=null)historyWindow.Hide();
             Save();
         }

@@ -70,7 +70,7 @@ namespace LocalWatch
         static readonly Regex bankPhrase=new Regex(@"(?:主赏金池|储备赏金池|main\s*bank|reserve\s*bank|главный\s*банк|резервный\s*банк)\s*[:：]?\s*(?<amt>[0-9][0-9.,\s]*(?:百万|千万|亿|万|m|b|k|million|billion|миллион(?:а|ов)?|млн|млрд|тыс)?\s*(?:星币|isk)?)",Flags);
         static readonly Regex essCue=new Regex(@"(?<![a-z0-9])ess(?![a-z0-9])|遭遇战监控系统|赏金池被偷|偷赏金|偷\s*ess",Flags);
         static readonly Regex essTimerColon=new Regex(@"(?<![0-9:])(?<min>[0-4]?\d)\s*[:：]\s*(?<sec>[0-5]\d)(?![0-9:])",RegexOptions.Compiled);
-        static readonly Regex essTimerWords=new Regex(@"(?<min>[0-4]?\d)\s*(?:m(?:in(?:s|utes?)?)?|分(?:钟)?)\s*(?:(?<sec>[0-5]?\d)\s*(?:s(?:ec(?:s|onds?)?)?|秒)?)?",Flags);
+        static readonly Regex essTimerWords=new Regex(@"(?<![0-9.,])(?<min>[0-4]?\d)\s*(?:m(?:in(?:s|utes?)?)?(?![a-z]|\s*(?:isk|星币))|分(?:钟)?)\s*(?:(?<sec>[0-5]?\d)(?!\d|\s*(?:人|名|个|艘|[+×x]|isk|星币))\s*(?:s(?:ec(?:s|onds?)?)?|秒)?)?",Flags);
         static readonly Regex jumpPrefix=new Regex(@"(?<![a-z0-9])(?:jump(?:ed|ing)?|into|headed|heading|moving|going|to|跳[了入向去]?|过门[到去]?)\s+(?<sys>[a-z0-9]{1,3}-[a-z0-9]{1,4})(?![a-z0-9-])",Flags);
         static readonly Regex headcount=new Regex(
             @"(?<![a-z0-9._'+×−－第-])(?<!\d[:：,，])"+markedCount+
@@ -272,6 +272,8 @@ namespace LocalWatch
         static int ParseEssSeconds(string text,out string stripped)
         {
             stripped=text;
+            // Follow-ups can reach this method before bank fields have been stripped.
+            text=bankPhrase.Replace(text,"|");
             var m=essTimerColon.Match(text);
             if(m.Success){
                 int min=Int32.Parse(m.Groups["min"].Value),sec=Int32.Parse(m.Groups["sec"].Value);
@@ -331,10 +333,47 @@ namespace LocalWatch
             if(!shortName.Contains(" ") && shortName.Length>=3 && fullSpaced.StartsWith(shortName,StringComparison.OrdinalIgnoreCase))return true;
             return false;
         }
+        // Re-evaluate live displays against the actual configured risk lifetime. Do not
+        // mutate cached log entries: a later clear or an expired count changes the view.
+        internal static HashSet<int> ActiveEssCounts(IEnumerable<Signal> reports,DateTime now,int riskSeconds)
+        {
+            var groups=new HashSet<int>();
+            var since=now.AddSeconds(-riskSeconds);
+            foreach(var report in reports.Where(r=>r.At!=null && r.Time>since && r.Time<=now &&
+                (r.Kind=="安全" || (r.Kind=="危险" && r.ReportedGroup))).OrderBy(r=>r.Time)){
+                if(report.Kind=="安全")groups.Remove(report.At.Id);
+                else groups.Add(report.At.Id);
+            }
+            return groups;
+        }
+        internal static Signal EssView(Signal report,HashSet<int> groups)
+        {
+            if(!report.EssTheft || report.Kind!="危险" || report.At==null)return report;
+            bool raid=groups.Contains(report.At.Id);
+            if(raid==report.EssRaid)return report;
+            var copy=report.Clone();
+            copy.EssRaid=raid;
+            RefreshSummary(copy);
+            return copy;
+        }
+        static void ResolveEssGroup(Signal report,List<Signal> earlier)
+        {
+            if(!report.EssTheft || report.At==null || report.Kind!="危险")return;
+            bool raid=report.ReportedGroup;
+            for(int i=earlier.Count-1;!raid && i>=0;i--){
+                var other=earlier[i];
+                if(other.At!=report.At || other.Time>report.Time)continue;
+                if(other.Kind=="安全" || (report.Time-other.Time).TotalSeconds>=150)break;
+                raid=other.Kind=="危险" && other.ReportedGroup;
+            }
+            if(report.EssRaid==raid)return;
+            report.EssRaid=raid;
+            RefreshSummary(report);
+        }
         static string FormatEssPart(Signal e)
         {
             if(!e.EssTheft)return "";
-            string label=e.EssDurationSeconds>0?"ESS 正在被窃取 "+FormatCountdown(e.EssDurationSeconds):"ESS 可能正在被窃取";
+            string label=e.EssTitle+(e.EssDurationSeconds>0?" "+FormatCountdown(e.EssDurationSeconds):"");
             return e.EssBank!=""?label+" "+e.EssBank:label;
         }
         static readonly HashSet<string> casualChatWords=new HashSet<string>(new[]{
@@ -415,7 +454,7 @@ namespace LocalWatch
                     return;
                 }
             }
-            if(message.At!=null)return;
+            if(message.At!=null){ResolveEssGroup(message,earlier);return;}
             bool hasShipOrWatch=message.Hull!="" || message.WatchReason!="" || message.EssTheft;
             bool pureHull=hasShipOrWatch && hullRemainder.IsMatch(Ships.Read(message.Text,new Signal()));
             bool pilotPlusHull=hasShipOrWatch && (message.Targets.Length>0 || !pureHull);
@@ -498,7 +537,7 @@ namespace LocalWatch
             if(!String.IsNullOrEmpty(msgTags) || !String.IsNullOrEmpty(previous.Tags)){
                 message.Tags=String.Join(" ",(previous.Tags+" "+msgTags).Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries).Distinct());
             }
-            // Consolidate ESS state & upgrade "可能正在被窃取" to confirmed "正在被窃取" once countdown arrives.
+            // A countdown confirms the theft without changing the group threshold.
             if(previous.EssTheft || message.EssTheft){
                 message.EssTheft=true;
                 if(message.EssDurationSeconds==0 && followEssSec>0){
@@ -510,6 +549,7 @@ namespace LocalWatch
                 }
             }
             if(message.EssBank=="" && previous.EssBank!="")message.EssBank=previous.EssBank;
+            ResolveEssGroup(message,earlier);
             message.Summary=BuildSummary(message,message.Text);
         }
         public static void ReconcileWithHistory(Signal entry,List<Signal> earlier)
@@ -523,6 +563,7 @@ namespace LocalWatch
         internal static void ReconcileLocal(Signal entry,List<Signal> earlier)
         {
             if(entry==null || entry.At==null || entry.Kind!="危险" || earlier==null || earlier.Count==0)return;
+            ResolveEssGroup(entry,earlier);
             // Special Horkkisen headcount delta tracking across up to 15 minutes.
             if(entry.SpecialWatch && entry.At.Id==HorkkisenId){
                 int currCount=ParseCount(entry.Quantity);
@@ -610,7 +651,7 @@ namespace LocalWatch
                 if(entry.Quantity=="" && prev.Quantity!="")entry.Quantity=prev.Quantity;
                 if(entry.WatchReason!="" || entry.HighValue)entry.IsShuttle=false;
                 if(prev.EssTheft || entry.EssTheft){
-                    entry.EssTheft=true;
+                    if(!entry.EssTheft){entry.EssTheft=true;ResolveEssGroup(entry,earlier);}
                     string tmp;
                     int sec=entry.EssDurationSeconds==0?ParseEssSeconds(entry.Text??"",out tmp):0;
                     if(sec>0){entry.EssDurationSeconds=sec;entry.EssEndUtc=entry.Time.AddSeconds(sec);}
@@ -711,7 +752,7 @@ namespace LocalWatch
         }
         public static void Analyze(Universe map,Signal e,bool local,Star current,string[] keywords,string masked=null,string[] linkedPilots=null,bool skipTextPilots=false,HashSet<string> excludedIdWords=null,HashSet<string> knownPilots=null)
         {
-            e.Kind="发言";e.Quantity="";
+            e.Kind="发言";e.Quantity="";e.ReportedGroup=e.EssRaid=false;
             if(topic.IsMatch(e.Text))return;
             string body=StripReport(e,ref masked);
             if(!local && !e.KillReport && body.IndexOf("dscan.",StringComparison.OrdinalIgnoreCase)>=0){
@@ -803,6 +844,12 @@ namespace LocalWatch
             risky=risky || e.WatchReason!="" || hork;
             var n=headcount.Match(text);
             if(n.Success)e.Quantity=n.Groups["pre"].Value+n.Groups["number"].Value+(n.Groups["post"].Success?"+":"");
+            // Count explicit people, not hull multipliers such as “5x Sabre” or “5艘”.
+            for(var count=n;count.Success;count=count.NextMatch()){
+                if(ParseCount(count.Groups["number"].Value)<5 || count.Value.EndsWith("艘"))continue;
+                if(e.Hull!="" && count.Value.IndexOfAny(new[]{'x','X','×','个'})>=0)continue;
+                e.ReportedGroup=e.EssRaid=true;break;
+            }
             if(e.Wormhole && !risky && e.Quantity=="" && e.Hull=="" && (linkedPilots==null || linkedPilots.Length==0)){
                 e.Kind="虫洞";e.Summary=e.Text;return;
             }
@@ -941,6 +988,8 @@ namespace LocalWatch
                 e.Time<=now && e.Time>now.AddSeconds(-lookback)).OrderBy(e=>e.Time).ToList();
             // Reconcile older inaccurate IDs and protect already-identified spaced IDs (#11) without breaking untouched object identity.
             ChannelIntel.ReconcileFrame(history,now);
+            var essCounts=ChannelIntel.ActiveEssCounts(history,now,riskSeconds);
+            for(int i=0;i<history.Count;i++)history[i]=ChannelIntel.EssView(history[i],essCounts);
             var pending=new Dictionary<string,Signal>(StringComparer.OrdinalIgnoreCase);
             var watches=new Dictionary<string,PilotWatch>(StringComparer.OrdinalIgnoreCase);
             var current=new Dictionary<int,Signal>();

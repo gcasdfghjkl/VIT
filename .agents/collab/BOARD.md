@@ -3,7 +3,10 @@
 > Updated by DSH Coordinator / `fast-worker`. Shared-file locks (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) must be recorded here before editing.
 
 ## Active Locks
-- All locks released. No XAML ID changes or Claude Opus.
+- All locks released. No Claude Opus. New button EdgeTiming registered in CONTRACTS.md.
+
+## Task Queue (v2.7.1.1 stable)
+- Done: map271 restored regional dots and fixed cluster clipping; ess271 implemented group-aware ESS alerts; history271 anchored history; version271 updated the release parser; docs271 synced docs; audit271 checked source fields. Lead integrated duration settings, history timeline, channel/region badges, About and stable packaging. 1860 checks + XAML render.
 
 ## Task Queue (v2.7.0-beta.2)
 - Done: edge272 extended all alert lifetimes; review272 audited map state; docs272 updated release docs. Lead integrated selection, distance HUD and tests. 1001 checks + XAML render.

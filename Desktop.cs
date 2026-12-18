@@ -16,7 +16,7 @@ namespace LocalWatch
 {
     static class Updater
     {
-        static readonly Regex versionShape=new Regex(@"^(\d+)\.(\d+)\.(\d+)(?:-beta\.?(\d+))?$",RegexOptions.IgnoreCase|RegexOptions.Compiled);
+        static readonly Regex versionShape=new Regex(@"^([0-9]+)\.([0-9]+)\.([0-9]+)(?:\.([0-9]+))?(?:-beta\.?(?<beta>[0-9]+))?$",RegexOptions.IgnoreCase|RegexOptions.Compiled);
         public const string RepoApi="https://api.github.com/repos/gcasdfghjkl/VIT/releases?per_page=8";
         public const string ReleasesPage="https://github.com/gcasdfghjkl/VIT/releases";
         public const string ReleasesPageUrl=ReleasesPage;
@@ -33,7 +33,7 @@ namespace LocalWatch
             get{
                 var attr=Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(AssemblyInformationalVersionAttribute),false)
                     .OfType<AssemblyInformationalVersionAttribute>().FirstOrDefault();
-                return attr!=null && !String.IsNullOrWhiteSpace(attr.InformationalVersion)?attr.InformationalVersion.Trim():"2.7.0-beta.2";
+                return attr!=null && !String.IsNullOrWhiteSpace(attr.InformationalVersion)?attr.InformationalVersion.Trim():"2.7.1.1";
             }
         }
         static int[] ParseParts(string ver,out bool isBeta,out int betaNum)
@@ -42,8 +42,14 @@ namespace LocalWatch
             string s=(ver??"").Trim().TrimStart('v','V');
             var m=versionShape.Match(s);
             if(!m.Success)return null;
-            if(m.Groups[4].Success){isBeta=true;Int32.TryParse(m.Groups[4].Value,out betaNum);}
-            return new[]{Int32.Parse(m.Groups[1].Value),Int32.Parse(m.Groups[2].Value),Int32.Parse(m.Groups[3].Value)};
+            var parts=new int[4]; // Legacy three-part releases have revision zero.
+            for(int i=0;i<parts.Length;i++){
+                var part=m.Groups[i+1];
+                if(part.Success && !Int32.TryParse(part.Value,out parts[i]))return null;
+            }
+            isBeta=m.Groups["beta"].Success;
+            if(isBeta && !Int32.TryParse(m.Groups["beta"].Value,out betaNum))return null;
+            return parts;
         }
         public static int CompareVersions(string a,string b)
         {
@@ -53,8 +59,8 @@ namespace LocalWatch
             if(pa==null && pb==null)return 0;
             if(pa==null)return -1;
             if(pb==null)return 1;
-            for(int i=0;i<3;i++)if(pa[i]!=pb[i])return pa[i].CompareTo(pb[i]);
-            if(ba!=bb)return ba?-1:1; // stable > beta of same major.minor.patch
+            for(int i=0;i<pa.Length;i++)if(pa[i]!=pb[i])return pa[i].CompareTo(pb[i]);
+            if(ba!=bb)return ba?-1:1; // stable > beta of the same numeric version
             return na.CompareTo(nb);
         }
         public static ReleaseInfo ParseLatest(string json,string currentVersion)
@@ -62,7 +68,7 @@ namespace LocalWatch
             if(String.IsNullOrWhiteSpace(json))return null;
             var items=new JavaScriptSerializer().Deserialize<Dictionary<string,object>[]>(json);
             if(items==null)return null;
-            bool betaChannel=versionShape.Match((currentVersion??"").Trim().TrimStart('v','V')).Groups[4].Success;
+            bool betaChannel=versionShape.Match((currentVersion??"").Trim().TrimStart('v','V')).Groups["beta"].Success;
             ReleaseInfo best=null;
             foreach(var row in items){
                 if(row==null)continue;
@@ -74,7 +80,7 @@ namespace LocalWatch
                 string ver=tag.TrimStart('v','V');
                 object preview;
                 if(!betaChannel && ((row.TryGetValue("prerelease",out preview) && true.Equals(preview)) ||
-                    versionShape.Match(ver).Groups[4].Success))continue;
+                    versionShape.Match(ver).Groups["beta"].Success))continue;
                 if(CompareVersions(ver,currentVersion)<=0)continue;
                 if(best==null || CompareVersions(ver,best.Version)>0){
                     string url=row.TryGetValue("html_url",out urlObj) && urlObj is string && !String.IsNullOrWhiteSpace((string)urlObj)?(string)urlObj:ReleasesPage;
@@ -102,7 +108,7 @@ namespace LocalWatch
     static class Brand
     {
         public const string Title="Vale Intel Tool";
-        public const string Agent="ValeIntelTool/2.7.0-beta.2";
+        public const string Agent="ValeIntelTool/2.7.1.1";
         public static readonly DrawingImage Mark=Load("VIT.xaml"),Wordmark=Load("Wordmark.xaml");
         static DrawingImage Load(string resource)
         {

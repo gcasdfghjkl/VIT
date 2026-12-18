@@ -79,8 +79,6 @@ namespace LocalWatch
         }
         readonly Star[] nodes;
         DrawingGroup sky=new DrawingGroup();
-        bool RingMode {get{return Projecting && RegionCluster==0;}}
-        bool PointMap {get{return cluster==null || RingMode;}}
         static string PointSky(ThemePalette p){return p.Id=="carbon"?"#09090B":p.ChartSky;}
         internal void ApplyTheme(ThemePalette p)
         {
@@ -241,7 +239,7 @@ namespace LocalWatch
             return new Point((s.X-x)*zoom+ActualWidth/2,(s.Y-y)*zoom+ActualHeight/2);}
         internal Star Closest(Point at)
         {
-            if(!PointMap)return AtlasCardAt(at);
+            if(InClusterView)return AtlasCardAt(at);
             Star result=null;double best=13*13;
             foreach(var n in cluster??InBox(x+(at.X-ActualWidth/2)/zoom,y+(at.Y-ActualHeight/2)/zoom,13/zoom,13/zoom)){double d=(P(n)-at).LengthSquared;if(d<best){result=n;best=d;}}
             return result;
@@ -280,19 +278,18 @@ namespace LocalWatch
         {
             ArrangeRegion();
             if(Projecting)DrawBands(d);
-            if(!RingMode)PrepareAtlasCards();
             bool light=Themes.Current.Light;
+            var path=PenOf(light?"#94A3B8":"#55749A",1.1);
             var adjacent=PenOf(light?"#0284C7":"#61D6C3",1.85);
-            var border=PenOf(light?"#475569":"#F3F9FF",1.65);
+            var rim=PenOf(light?"#475569":"#ABC4DE",1.1);
             if(Projecting)ProjectionGates(d);
             else foreach(var a in cluster)foreach(int id in a.Gates){
                 if(a.Id>=id || !layout.ContainsKey(id))continue;
                 var b=map.Stars[id];
-                var path=a.ConstellationId!=b.ConstellationId?border:PenOf(AtlasConstellationInk(a),1.1);
                 d.DrawLine(a==Selected||b==Selected||a==hovered||b==hovered?adjacent:path,P(a),P(b));
             }
             DrawNavigation(d);
-            if(!RingMode){DrawAtlasCards(d,light);return;}
+            if(InClusterView){PrepareAtlasCards();DrawAtlasCards(d,light);return;}
             foreach(var a in cluster){
                 var p=P(a);
                 if(!Inside(p,32))continue;
@@ -303,25 +300,25 @@ namespace LocalWatch
                 if(!danger && Intel.Missing.Contains(a.Id))DrawMissing(d,p);
                 if(danger && (home || hot))Warning(d,a,p);
                 if(home||active)d.DrawEllipse(null,PenOf(home?"#63F7C8":"#FFFFFF",2.2),p,home?12:14,home?12:14);
-                bool within=Reach.Contains(a.Id),origin=a==Rally;
-                if(a.IsTriglavian){
-                    DrawTriglavian(d,p,hovered==a?7.2:5.8,hovered==a,light);
-                }else if(a.IsHighSec && !home && !hot && !origin){
+                bool within=Reach.Contains(a.Id),origin=a==Rally,ringMode=Projecting && RegionCluster==0;
+                if(a.IsTriglavian && (Projecting || !home)){
+                    DrawTriglavian(d,p,hovered==a?7.2:ringMode?5.8:5.0,hovered==a,light);
+                }else if(ringMode && a.IsHighSec && !home && !hot && !origin){
                     d.DrawEllipse(Ink(light?"#F1F5F9":"#18262B"),PenOf(light?"#64748B":"#5E8078",1.3),p,3.5,3.5);
-                }else if(a.IsLowSec && !home && !hot && !origin){
+                }else if(ringMode && a.IsLowSec && !home && !hot && !origin){
                     string shade=within?ReachColor(a):"#647892";
                     d.DrawEllipse(Ink(PointSky(Themes.Current)),PenOf(shade,1.35),p,5,5);
                     d.DrawEllipse(Ink(shade),null,p,2.6,2.6);
                 }else{
-                    string node=origin?"#F0FEFF":within?ReachColor(a):"#647892";
-                    double dotSize=home?6.4:!origin&&!hot?(within?4.6:3.5):4.6;
-                    if(!home&&!danger&&!hot)d.DrawEllipse(Ink(light?Themes.Current.ChartSky:"#08121E"),null,p,dotSize+1.45,dotSize+1.45);
+                    string node=ringMode?(origin?"#F0FEFF":within?ReachColor(a):"#647892"):a.Tint;
+                    double dotSize=home?6.4:ringMode&&!origin&&!hot?(within?4.6:3.5):4.6;
+                    if(Projecting&&!home&&!danger&&!hot)d.DrawEllipse(Ink(light?Themes.Current.ChartSky:"#08121E"),null,p,dotSize+1.45,dotSize+1.45);
                     d.DrawEllipse(Ink(home?"#76FFCF":recent?"#FF6D5D":hot?"#713A40":node),
-                         null,p,dotSize,dotSize);
+                        home||recent||Projecting?null:rim,p,dotSize,dotSize);
                 }
                 if(danger && !home && !hot)Warning(d,a,p);
             }
-            DrawProjectionNames(d);
+            if(Projecting)DrawProjectionNames(d);else DrawRegionalNames(d,light);
             foreach(var a in cluster)if(Local.ContainsKey(a.Id))LocalCount(d,a,P(a));
         }
         int RegionalPriority(Star a)
@@ -382,12 +379,34 @@ namespace LocalWatch
             }
             box=Rect.Empty;return false;
         }
+        void DrawRegionalNames(DrawingContext d,bool light)
+        {
+            var taken=NameObstacles();
+            foreach(var a in cluster.OrderByDescending(RegionalPriority)){
+                var p=P(a);
+                if(!Inside(p) || (zoom<.74 && RegionalPriority(a)==0))continue;
+                int count;Hits.TryGetValue(a.Id,out count);
+                bool home=a==Home,active=a==Selected,danger=Risk.Contains(a.Id),hot=count>0,origin=a==Rally,within=Reach.Contains(a.Id);
+                string label=light?(home?"#047857":a.IsTriglavian?"#9F1239":hot?"#B91C1C":danger?"#B45309":active||origin?"#0F172A":within?"#0369A1":"#1E293B"):
+                    (home?"#68F8CF":a.IsTriglavian?"#FF6B81":hot?"#FF9E91":danger?"#FFD572":active||origin?"#FFFFFF":within?RangeColor:"#C8DBF2");
+                double fontSize=home||active?14:ActualWidth<850?11.5:12.5;
+                var title=ChartText(a.DisplayName,NameSize(fontSize,zoom),label);
+                double gap=active||home||origin?16:hot||danger?13:within?9:7;
+                Rect box;
+                if(!PlaceName(d,p,title,gap,taken,out box))continue;
+                string labelFill=light?(origin?"#E8BAE6FD":within?"#E0E0F2FE":"#DCFFFFFF"):
+                    (origin?"#FA285975":within?(RangeColor==InnerColor?"#F0173956":"#F037275C"):"#DF0D1C30");
+                d.DrawRoundedRectangle(Ink(labelFill),null,box,2,2);
+                d.DrawText(title,new Point(box.X+3,box.Y));
+                if(NameDrawn!=null)NameDrawn(a,box);
+            }
+        }
         protected override void OnRender(DrawingContext d)
         {
             renderDpi=VisualTreeHelper.GetDpi(this).PixelsPerDip;
             PilotLinks.Clear();MarkButtons.Clear();TagButtons.Clear();CloseButtons.Clear();
             d.PushTransform(new ScaleTransform(ActualWidth/1100,ActualHeight/650));
-            if(PointMap)d.DrawDrawing(sky);
+            if(!InClusterView)d.DrawDrawing(sky);
             else d.DrawRectangle(Ink(Themes.Current.ChartSky),null,new Rect(0,0,1100,650));
             d.Pop();
             if(ActualWidth<=0||ActualHeight<=0)return;

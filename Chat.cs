@@ -8,11 +8,49 @@ using System.Text.RegularExpressions;
 
 namespace LocalWatch
 {
+    // One session keeps the same short names even when a filter temporarily hides a channel.
+    sealed class ChannelBadges
+    {
+        readonly Dictionary<string,KeyValuePair<string,int>> tags=new Dictionary<string,KeyValuePair<string,int>>(StringComparer.OrdinalIgnoreCase);
+        readonly HashSet<string> used=new HashSet<string>(StringComparer.OrdinalIgnoreCase){"本地","频道"};
+        static readonly string[] dark={"#67D8FF","#F6B665","#C9A0FF","#61DDB5","#FF90B8","#A6B8FF"};
+        static readonly string[] light={"#03628C","#93420B","#6D28D9","#047857","#A31655","#354B99"};
+        public static string Tint(int index){return (Themes.Current.Light?light:dark)[index%dark.Length];}
+        public void Stamp(Signal row)
+        {
+            string key=(row.Channel??"").Trim();
+            if(row.Local || key.Length==0){row.SourceTag=row.Local?"本地":"频道";row.SourceColor=0;return;}
+            KeyValuePair<string,int> badge;
+            if(!tags.TryGetValue(key,out badge)){
+                string stem=Regex.Replace(key,@"^(?:wc|intel|情报)[ ._-]+","",RegexOptions.IgnoreCase);
+                if(stem.Length==0)stem=key;
+                if(stem.Equals("Vale+Tr+Ge",StringComparison.OrdinalIgnoreCase))stem="静特对";
+                var text=new StringInfo(stem);
+                int length=stem.Any(c=>c>127)?3:5;
+                string tag=text.SubstringByTextElements(0,Math.Min(length,text.LengthInTextElements)).TrimEnd(' ','.','+','-','_');
+                if(tag.Length==0)tag="频道";
+                var prefix=new StringInfo(tag);
+                for(int n=2;!used.Add(tag);n++){
+                    string suffix=n.ToString(CultureInfo.InvariantCulture);
+                    tag=prefix.SubstringByTextElements(0,Math.Min(Math.Max(0,length-suffix.Length),prefix.LengthInTextElements))+suffix;
+                }
+                badge=new KeyValuePair<string,int>(tag,tags.Count+1);
+                tags.Add(key,badge);
+            }
+            row.SourceTag=badge.Key;row.SourceColor=badge.Value;
+        }
+    }
     class Signal
     {
         public Star At;
         public DateTime Time;
         public string Pilot,Text;
+        public string SourceTag {get;internal set;}
+        internal int SourceColor;
+        public string SourceTint {get{return ChannelBadges.Tint(SourceColor);}}
+        public string RegionLabel {get{return At==null?"":At.Region;}}
+        public string RegionInk {get{return Tactical.RegionBadgeTint(RegionLabel);}}
+        public string RowHint {get{return (Colored?"频道日志 + 彩色增强":Local?"本地日志":"频道日志")+(At==null?"":"  ·  "+RegionLabel)+"\n"+Explanation;}}
         public string Channel="",Tags="",Summary="",Hull="",Quantity="",WatchReason="";
         internal HullObservation Observation;
         internal DateTime HullMemoryAt;
@@ -27,6 +65,9 @@ namespace LocalWatch
         public string SpecialTag="",EssBank="";
         public int EssDurationSeconds;
         public DateTime EssEndUtc;
+        // The original report is evidence; an inherited Quantity must never renew it.
+        internal bool ReportedGroup,EssRaid;
+        public string EssTitle {get{return (EssDurationSeconds>0?"ESS 正在被":"ESS 可能将被")+(EssRaid?"抢夺":"窃取");}}
         public int Jumps=-1;
         public DateTime SafeAt;
         public string KillKey;

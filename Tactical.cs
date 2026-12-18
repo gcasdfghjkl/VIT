@@ -64,7 +64,7 @@ namespace LocalWatch
             if(reg=="特纳")return "纳";
             return reg.Substring(0,1);
         }
-        static string RegionBadgeTint(string reg)
+        internal static string RegionBadgeTint(string reg)
         {
             bool light=Themes.Current.Light;
             if(reg=="静寂谷"||reg=="血脉"||reg=="德克廉")return light?"#0369A1":"#38BDF8";
@@ -89,6 +89,7 @@ namespace LocalWatch
         CancellationTokenSource feed;
         Dictionary<int,int> jumps=new Dictionary<int,int>();
         List<Signal> reports=new List<Signal>(),messages=new List<Signal>();
+        readonly ChannelBadges channelBadges=new ChannelBadges();
         string logStatus="";
         bool filter=true,reading,resolving,closed,dirty=true,follow=true;
         int tick;
@@ -393,8 +394,9 @@ namespace LocalWatch
                 }
                 return age<config.RiskSeconds && (e.At==null || !cleared.ContainsKey(e.At) || cleared[e.At]<=e.Time);
             }):messages).Take(150).ToArray();
+            var essCounts=ChannelIntel.ActiveEssCounts(reports,now,config.RiskSeconds);
             var rows=sourceRows.Select(e=>{
-                var view=e;
+                var view=ChannelIntel.EssView(e,essCounts);
                 if(e.Kind=="安全" && e.At!=null && e.Time<=now){
                     double age=(now-e.Time).TotalSeconds;
                     if(!latestDanger.ContainsKey(e.At) || latestDanger[e.At]<=e.Time){
@@ -403,12 +405,13 @@ namespace LocalWatch
                         else{view.Kind="安全";view.Summary="星系安全";}
                     }
                 }
+                channelBadges.Stamp(view);
                 StampJump(view);
                 return view;
             }).ToArray();
             if(filter && logStatus.Contains("条报告"))Write("Logs","近期报告  "+rows.Length+" 条");
             var list=Get<ListBox>("ChannelLog");
-            bool same=list.Items.Count==rows.Length && list.Items.Cast<Signal>().Zip(rows,(a,b)=>a.BubbleKey==b.BubbleKey && a.Kind==b.Kind && a.Summary==b.Summary && a.Scan==b.Scan && a.Jumps==b.Jumps).All(x=>x);
+            bool same=list.Items.Count==rows.Length && list.Items.Cast<Signal>().Zip(rows,(a,b)=>a.BubbleKey==b.BubbleKey && a.Kind==b.Kind && a.Summary==b.Summary && a.Scan==b.Scan && a.Jumps==b.Jumps && a.Colored==b.Colored && a.Channel==b.Channel && a.At==b.At).All(x=>x);
             if(!same)list.ItemsSource=rows;
             var empty=Get<TextBlock>("NoLog");
             empty.Visibility=rows.Length==0?Visibility.Visible:Visibility.Collapsed;
