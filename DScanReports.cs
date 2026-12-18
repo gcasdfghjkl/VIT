@@ -61,12 +61,14 @@ namespace LocalWatch
         internal void SetScanSource(LogBook source)
         {
             displayedIntel=source.Intel;displayedEvents=source.Events;displayedStatus=source.Status;
+            clearOverflow=source.ClearOverflow;
             scanBindings=config.DScanEnabled?ScanBinding.Match(source.ScanRows,DateTime.UtcNow,config.RiskSeconds):new List<ScanBinding>();
         }
         void ClearScans()
         {
             if(fetchingScan!=null)fetchingScan.Cancel();
             scanBindings.Clear();scanCache.Clear();scanOrder.Clear();displayedIntel=null;displayedEvents=null;
+            clearOverflow=new List<Signal>();
         }
         internal void ResetScans()
         {

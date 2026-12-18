@@ -1,5 +1,7 @@
 # VIT UI ↔ Code-Behind Interface Contracts
 
+2.7.1.2: lead adds About.xaml Button OpenChanges, Main.xaml resource SupportMessage and Changes.xaml Button CloseChanges. Changes.xaml Window.Tag must match the assembly release. Keep all prior names and keys. No agent edits XAML.
+
 2.7.1.1: lead adds Main.xaml Button EdgeTiming opening a code-built duration page. Preserve all other names and keys including event history Grip StackPanel. Channel list gets compact source and region badges. No changes to chart controls.
 
 2.6.1-beta.6: lead owns new Main.xaml ComboBox EdgeScreen and Button UniverseFit, retains Nearby, all existing names and keys. KM actions and bridge checks in code. No UI-agent model substitution.

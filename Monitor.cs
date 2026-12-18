@@ -42,6 +42,8 @@ namespace LocalWatch
     public class Settings
     {
         public bool FirstRunSeen;
+        public string LastSeenVersion="";
+        public bool NeedsUpdateNotice(){return FirstRunSeen && Updater.CompareVersions(Updater.CurrentVersion,LastSeenVersion)>0;}
         public List<Zone> Zones = new List<Zone>();
         public Zone LogZone;
         public int Version = 3;
@@ -75,7 +77,8 @@ namespace LocalWatch
         public bool AutoAuthorBridges=true;
         public string AuthorBridgeHash="";
         public long AuthorBridgeStamp;
-        public int Sidebar=372,RosterHeight=253,FeedShare=50,LookupWidth=400;
+        public const int DefaultSidebar=408;
+        public int Sidebar=DefaultSidebar,RosterHeight=253,FeedShare=50,LookupWidth=400;
         public int Repeat = 15;
         public bool ChannelSound=true,ShowHistory;
         public bool EdgeAlerts=true,BigLossAlerts;
@@ -109,6 +112,8 @@ namespace LocalWatch
             var codec = new System.Web.Script.Serialization.JavaScriptSerializer();
             var fields=codec.Deserialize<Dictionary<string,object>>(json);
             var s=codec.ConvertToType<Settings>(fields);
+            // Migrate only the previous default, not a manually resized sidebar.
+            if(!fields.ContainsKey("LastSeenVersion") && s.Sidebar==372)s.Sidebar=DefaultSidebar;
             s.MarkedDroppers=(s.MarkedDroppers??new List<string>()).Where(n=>!String.IsNullOrWhiteSpace(n)&&n.Length<=37)
                 .Select(n=>n.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var normalizedTags=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);

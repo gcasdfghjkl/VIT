@@ -14,7 +14,7 @@
      <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
       <TextBlock Name="Heading" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
      </StackPanel>
-     <TextBlock Text="优先读取框选的星系名。未框选时使用手填星系，默认填入星图上次聚焦的星系。" Style="{DynamicResource Hint}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+      <TextBlock Text="优先读取框选的星系名。手填框默认使用上次聚焦的 EVE 角色所在星系，请核对角色与位置后保存。" Style="{DynamicResource Hint}" TextWrapping="Wrap" Margin="0,0,0,14"/>
 
      <!-- Screen OCR -->
      <Border Style="{DynamicResource Card}" Padding="15,12" Margin="0,11,0,0">

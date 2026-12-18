@@ -36,7 +36,21 @@ namespace LocalWatch
         readonly List<Battle> battles=new List<Battle>();
         readonly Dictionary<long,string> ships=new Dictionary<long,string>();
         readonly HashSet<long> seen=new HashSet<long>();
-        readonly HashSet<string> announcedSafe=new HashSet<string>();
+        readonly Dictionary<string,DateTime> announcedSafe=new Dictionary<string,DateTime>();
+        List<Signal> clearOverflow=new List<Signal>();
+        // Local and zKB alerts have no channel row. Retain the first and last sample
+        // per minute so repeated OCR readings extend quiet time without storing every poll.
+        readonly List<Signal> areaWarnings=new List<Signal>();
+        internal void NoteAreaWarning(Star at,DateTime now)
+        {
+            if(at==null)return;
+            var cutoff=now.AddSeconds(-IntelFrame.ClearHistorySeconds);
+            areaWarnings.RemoveAll(e=>e.Time<=cutoff);
+            long minute=now.Ticks/TimeSpan.TicksPerMinute;
+            var recent=areaWarnings.Where(e=>e.At==at && e.Time.Ticks/TimeSpan.TicksPerMinute==minute).Take(2).ToArray();
+            if(recent.Length==2)recent[1].Time=now;
+            else areaWarnings.Add(new Signal{At=at,Time=now,Kind="预警"});
+        }
         readonly HashSet<string> announcedHork=new HashSet<string>();
         // A muted or busy cue may be retried over many frames. Its event is final
         // on first observation, even if the user clears history before playback.
@@ -82,6 +96,17 @@ namespace LocalWatch
         readonly DateTime[] kbBurstAt=new DateTime[3];
         DateTime nextOuterResolve;
         internal Star LastFocusedStar;
+        internal Star PilotLocation(string pilot)
+        {
+            return PositionFor(log.Positions,pilot,DateTime.UtcNow);
+        }
+        internal static Star PositionFor(IEnumerable<Signal> positions,string pilot,DateTime now)
+        {
+            if(String.IsNullOrWhiteSpace(pilot))return null;
+            var entry=positions.FirstOrDefault(e=>String.Equals(e.Pilot,pilot,StringComparison.OrdinalIgnoreCase));
+            if(entry==null || entry.Time>now.AddMinutes(5) || entry.Time<now.AddDays(-1))return null;
+            return entry.At;
+        }
         internal bool IsFastKbGroup(int groupIndex){return groupIndex==0 || groupIndex==kbTab;}
         readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
         readonly DispatcherTimer logTimer=new DispatcherTimer();
@@ -231,13 +256,13 @@ namespace LocalWatch
             UpdateClock();
             if(!interactive)return;
             logTimer.Interval=TimeSpan.FromMilliseconds(config.PollMs);
-            logTimer.Tick+=delegate{Reload();};
+            logTimer.Tick+=delegate{board.ObserveClient(WindowGuard.Foreground);Reload();};
             timer.Tick+=delegate{
                 PollScreen();
                 UpdateClock();
                 tick++;if(tick%300==0)SyncBridges();
                 if(tick%15==0 && !reading)ChooseHome(log.Positions,false);
-                if(reports.Count!=0){UpdateOverlay();if(filter)RefreshMessages();}
+                if(reports.Count!=0 || clearOverflow.Count!=0)UpdateOverlay();
                 board.CheckChannelAudio();
                 FlushSlowKbTabs();
                 Chart.ExpireKills(DateTime.UtcNow);
@@ -370,40 +395,38 @@ namespace LocalWatch
         {
             messages=entries;logStatus=status;
             reports=alerts??entries.Where(e=>e.Kind=="危险" || e.Kind=="安全" || e.KillReport || e.Wormhole).ToList();
-            UpdateOverlay();RefreshMessages();
+            UpdateOverlay();
         }
-        void RefreshMessages()
+        Signal ClearView(Signal e)
+        {
+            Signal view;
+            if(e.At!=null && (Chart.Intel.MissingReports.TryGetValue(e.At.Id,out view) || Chart.Intel.SafeConfirmed.TryGetValue(e.At.Id,out view)) &&
+                view.Time==e.Time && view.Channel==e.Channel && view.Pilot==e.Pilot && view.Text==e.Text)return view;
+            return null;
+        }
+        void RefreshMessages(DateTime? clockOverride=null)
         {
             Write("Logs",logStatus);
             string channels=config.EffectiveChannels();
             Get<TextBlock>("Logs").ToolTip=logStatus+"\n"+folder+"\n频道  "+(channels==""?"本地":channels);
             Get<Button>("Extra").ToolTip="频道关键词  "+(channels==""?"本地":channels)+"\n气泡停留 "+config.BubbleSeconds+" 秒";
             Get<Button>("Filter").Content=filter?"全部发言":"只看情报";
-            var now=DateTime.UtcNow;
-            var latestDanger=reports.Where(c=>c.At!=null && c.Kind=="危险" && c.Time<=now)
-                .GroupBy(c=>c.At).ToDictionary(g=>g.Key,g=>g.Max(c=>c.Time));
+            var now=clockOverride??DateTime.UtcNow;
             var cleared=reports.Where(c=>c.At!=null && c.Kind=="安全" && c.Time<=now)
                 .GroupBy(c=>c.At).ToDictionary(g=>g.Key,g=>g.Max(c=>c.Time));
             var sourceRows=(filter?reports.Where(e=>{
                 if(e.Time>now)return false;
                 double age=(now-e.Time).TotalSeconds;
                 if(e.Kind=="战报" || e.Kind=="虫洞")return age<config.RiskSeconds;
-                if(e.Kind=="安全"){
-                    if(e.At!=null && latestDanger.ContainsKey(e.At) && latestDanger[e.At]>e.Time)return false;
-                    return age<IntelFrame.ClearDelaySeconds+Math.Min(12,config.BubbleSeconds);
-                }
+                if(e.Kind=="安全")return ClearView(e)!=null;
                 return age<config.RiskSeconds && (e.At==null || !cleared.ContainsKey(e.At) || cleared[e.At]<=e.Time);
             }):messages).Take(150).ToArray();
             var essCounts=ChannelIntel.ActiveEssCounts(reports,now,config.RiskSeconds);
             var rows=sourceRows.Select(e=>{
                 var view=ChannelIntel.EssView(e,essCounts);
                 if(e.Kind=="安全" && e.At!=null && e.Time<=now){
-                    double age=(now-e.Time).TotalSeconds;
-                    if(!latestDanger.ContainsKey(e.At) || latestDanger[e.At]<=e.Time){
-                        view=e.Clone();
-                        if(age<IntelFrame.ClearDelaySeconds)view.Kind=view.Summary=ChannelIntel.ClearState(e);
-                        else{view.Kind="安全";view.Summary="星系安全";}
-                    }
+                    view=ClearView(e);
+                    if(view==null){view=e.Clone();view.Kind=view.Summary=ChannelIntel.ClearState(e);}
                 }
                 channelBadges.Stamp(view);
                 StampJump(view);
@@ -411,7 +434,7 @@ namespace LocalWatch
             }).ToArray();
             if(filter && logStatus.Contains("条报告"))Write("Logs","近期报告  "+rows.Length+" 条");
             var list=Get<ListBox>("ChannelLog");
-            bool same=list.Items.Count==rows.Length && list.Items.Cast<Signal>().Zip(rows,(a,b)=>a.BubbleKey==b.BubbleKey && a.Kind==b.Kind && a.Summary==b.Summary && a.Scan==b.Scan && a.Jumps==b.Jumps && a.Colored==b.Colored && a.Channel==b.Channel && a.At==b.At).All(x=>x);
+            bool same=list.Items.Count==rows.Length && list.Items.Cast<Signal>().Zip(rows,(a,b)=>a.BubbleKey==b.BubbleKey && a.Kind==b.Kind && a.Summary==b.Summary && a.SafeAt==b.SafeAt && a.Scan==b.Scan && a.Jumps==b.Jumps && a.Colored==b.Colored && a.Channel==b.Channel && a.At==b.At).All(x=>x);
             if(!same)list.ItemsSource=rows;
             var empty=Get<TextBlock>("NoLog");
             empty.Visibility=rows.Length==0?Visibility.Visible:Visibility.Collapsed;
@@ -466,27 +489,29 @@ namespace LocalWatch
         {
             var now=clockOverride??DateTime.UtcNow;
             var previous=Chart.Risk;
-            var frame=IntelFrame.Build(reports,now,config.BubbleSeconds,config.TrackReports,config.RiskSeconds,config.WatchSeconds,Chart.Marked,Chart.PilotTags);
+            IEnumerable<Signal> extra=clearOverflow;
+            if(areaWarnings.Count>0)extra=extra.Concat(areaWarnings);
+            var frame=IntelFrame.Build(reports,now,config.BubbleSeconds,config.TrackReports,config.RiskSeconds,config.WatchSeconds,Chart.Marked,Chart.PilotTags,extra);
             foreach(var s in frame.Bubbles)StampJump(s);
             foreach(var s in frame.ActiveReports.Values)StampJump(s);
             foreach(var s in frame.EssAlerts.Values)StampJump(s);
             foreach(var s in frame.MissingReports.Values)StampJump(s);
             foreach(var s in frame.SafeConfirmed.Values)StampJump(s);
             Chart.SetIntel(frame,config.BubbleSeconds);
+            RefreshMessages(now);
             foreach(var key in recordedNotices.Where(p=>p.Value<now).Select(p=>p.Key).ToArray())recordedNotices.Remove(key);
-            // #12: Play all-clear sound once when a system transitions from a pending clear to "星系安全" after 3 minutes quiet.
+            // Key by the original departure, not a deadline that late evidence can shift.
+            foreach(var key in announcedSafe.Where(p=>p.Value<now).Select(p=>p.Key).ToArray())announcedSafe.Remove(key);
             foreach(var kv in frame.SafeConfirmed){
                 var safe=kv.Value;
-                string key=kv.Key+"|"+safe.SafeAt.Ticks;
-                if(announcedSafe.Contains(key))continue;
-                double sinceSafe=(now-safe.SafeAt).TotalSeconds;
-                if(sinceSafe>15){announcedSafe.Add(key);continue;}
+                string key=kv.Key+"|"+safe.Time.Ticks;
+                if(announcedSafe.ContainsKey(key))continue;
+                var expiry=safe.Time.AddSeconds(IntelFrame.ClearHistorySeconds);
                 int h;
-                if(jumps.TryGetValue(kv.Key,out h) && config.RangeTone(h)>0){
-                    if(board.NotifyAllClear(safe.At.Name,h,soundNowMs,FirstNotice("clear/"+key,safe.SafeAt.AddSeconds(15))))announcedSafe.Add(key);
-                }else announcedSafe.Add(key);
+                if(jumps.TryGetValue(kv.Key,out h) && config.RangeTone(h)>0 && !(config.ExcludedMuteAll && board.IsExcludedSystem(safe.At.Name))){
+                    if(board.NotifyAllClear(safe.At.Name,h,soundNowMs,FirstNotice("clear/"+key,expiry)))announcedSafe[key]=expiry;
+                }else announcedSafe[key]=expiry;
             }
-            if(announcedSafe.Count>200)announcedSafe.Clear();
             // Special Horkkisen (霍尔吉森) activity alert: report every activity regardless of jump distance.
             var horkReports=reports.Where(r=>r.SpecialWatch && r.Kind=="危险" && r.Time<=now && (now-r.Time).TotalSeconds<=600)
                 .OrderByDescending(r=>r.Time).ToList();
@@ -667,6 +692,7 @@ namespace LocalWatch
             int grp=KbGroupOf(battle);
             var now=DateTime.UtcNow;
             if(battle.SystemId==ChannelIntel.HorkkisenId && !battle.Npc && battle.Time>=now.AddMinutes(-5)){
+                NoteAreaWarning(Map.Stars[battle.SystemId],now);
                 string hKey="kb/"+battle.Id;
                 string hTitle="霍尔吉森 zKB 战报活动";
                 string hDetail="霍尔吉森出现击毁 "+battle.Ship+" ("+battle.Attackers+" 攻击者 "+DisplayTime.Clock(battle.Time)+")";
@@ -688,11 +714,12 @@ namespace LocalWatch
                 }
                 // Outer region groups: silent unless a burst of PvP KMs arrives within 2 minutes.
                 if(!battle.Npc && battle.ShipId!=60244 && battle.ShipId!=92183 && battle.Time>=now.AddMinutes(-2)){
-                    int burst=battles.Count(b=>KbGroupOf(b)==grp && !b.Npc && b.ShipId!=60244 && b.ShipId!=92183 && b.Time>=now.AddMinutes(-2) && b.Time<=now.AddMinutes(1));
-                    if(burst>=OuterBurstThreshold && (now-kbBurstAt[grp]).TotalSeconds>=60){
+                    var burst=battles.Where(b=>KbGroupOf(b)==grp && !b.Npc && b.ShipId!=60244 && b.ShipId!=92183 && b.Time>=now.AddMinutes(-2) && b.Time<=now.AddMinutes(1)).ToArray();
+                    if(burst.Length>=OuterBurstThreshold && (now-kbBurstAt[grp]).TotalSeconds>=60){
                         kbBurstAt[grp]=now;
                         if(!IsFastKbGroup(grp)){kbUnread[grp]=true;kbPendingUnread[grp]=false;UpdateKbTabs();}
-                        board.NotifyKillBurst(KbGroupTitles[grp],burst);
+                        foreach(int id in burst.Select(b=>b.SystemId).Distinct())if(Map.Stars.ContainsKey(id))NoteAreaWarning(Map.Stars[id],now);
+                        board.NotifyKillBurst(KbGroupTitles[grp],burst.Length);
                     }
                 }
             }
@@ -716,6 +743,7 @@ namespace LocalWatch
                 if(closed || feed==null)return;
                 if(!String.IsNullOrEmpty(name))battle.Ship=name;
             }
+            if(Map.Stars.ContainsKey(battle.SystemId))NoteAreaWarning(Map.Stars[battle.SystemId],DateTime.UtcNow);
             board.NotifyLoss(battle,DateTime.UtcNow);
         }
         void SetStatus(string message)

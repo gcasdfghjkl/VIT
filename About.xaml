@@ -14,7 +14,7 @@
     <StackPanel Orientation="Horizontal">
      <TextBlock Text="Vale Intel Tool" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
      <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="7,1" Margin="10,0,0,0" VerticalAlignment="Center">
-      <TextBlock Name="AboutVersion" Text="2.7.1.1" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
+      <TextBlock Name="AboutVersion" Text="2.7.1.2" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
      </Border>
     </StackPanel>
     <TextBlock Text="EVE Online 本地监控 / 频道情报 / 星图战术预警工具" FontSize="12.5" Foreground="{DynamicResource Dim}" Margin="0,4,0,0"/>
@@ -44,7 +44,7 @@
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition Width="84"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <TextBlock Text="版本检查" FontSize="13.5" Foreground="{DynamicResource Dim}" VerticalAlignment="Center"/>
-      <TextBlock Grid.Column="1" Name="AboutUpdate" Text="当前版本 2.7.1.1" FontSize="12.5" Foreground="{DynamicResource SubText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+      <TextBlock Grid.Column="1" Name="AboutUpdate" Text="当前版本 2.7.1.2" FontSize="12.5" Foreground="{DynamicResource SubText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
      <Button Grid.Column="2" Name="OpenReleases" Content="GitHub ↗" Height="24" FontSize="12" Padding="8,0" Margin="8,0,0,0"/>
     </Grid>
    </StackPanel>
@@ -52,14 +52,15 @@
    <StackPanel Grid.Row="2">
     <Border BorderBrush="{DynamicResource Accent}" BorderThickness="3,0,0,0" Background="{DynamicResource CardBg}" Padding="13,9" Margin="0,0,0,14">
      <StackPanel>
-      <TextBlock FontSize="13" TextWrapping="Wrap" LineHeight="21" Text="如果你喜欢 VIT，也喜欢我和模型们一起捣鼓出来的这些小玩意儿，愿意支持我继续更新的话……"/>
-      <TextBlock Margin="0,5,0,0" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource AccentSoft}"><Run Text="请给我钱！(っ˘ω˘ς )"/><Run Text="　完全自愿，谢谢你！" FontSize="12" FontWeight="Normal" Foreground="{DynamicResource SubText}"/></TextBlock>
+      <TextBlock Text="自愿支持与问题反馈" FontSize="12" Foreground="{DynamicResource Dim}"/>
+      <TextBlock Margin="0,4,0,0" FontSize="13.5" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource AccentSoft}" Text="{DynamicResource SupportMessage}"/>
      </StackPanel>
     </Border>
    <TextBlock Text="适用于 EVE Online 国际服 Tranquility" FontSize="12" Foreground="{DynamicResource Dim}" Margin="0,0,0,10"/>
    <DockPanel LastChildFill="False">
     <Button Name="CloseAbout" DockPanel.Dock="Right" Content="关闭" IsDefault="True" IsCancel="True" Width="78" Height="30"/>
-    <Button Name="OpenWelcome" DockPanel.Dock="Left" Content="教程与风险须知" Height="30" Padding="10,0" HorizontalAlignment="Left" Foreground="{DynamicResource InkInfo}" ToolTip="重新打开首次使用教程、隐私声明与账号风险须知"/>
+     <Button Name="OpenWelcome" DockPanel.Dock="Left" Content="教程与风险须知" Height="30" Padding="10,0" HorizontalAlignment="Left" Foreground="{DynamicResource InkInfo}" ToolTip="重新打开首次使用教程、隐私声明与账号风险须知"/>
+     <Button Name="OpenChanges" DockPanel.Dock="Left" Content="本次更新" Height="30" Padding="10,0" Margin="8,0,0,0"/>
    </DockPanel>
   </StackPanel>
  </Grid>

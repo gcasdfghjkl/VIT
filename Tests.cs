@@ -513,6 +513,40 @@ namespace LocalWatch
                 actual.Targets.SequenceEqual(expected.Targets) && actual.Hull=="" && actual.WatchReason=="probe" && source.Last().WatchReason=="",
                 "indexed history matches full scan across channel boundaries, 150s cutoff, clear, pilot clue and Horkkisen delta");
         }
+        static void QuietPeriodChecks(Universe map)
+        {
+            var start=new DateTime(2026,12,18,12,0,0,DateTimeKind.Utc);
+            var center=map.Find("4-HWWF");var hops=map.Distances(center);
+            Func<int,int,Signal> hostile=(distance,seconds)=>new Signal{
+                At=map.Stars[hops.First(x=>x.Value==distance).Key],Kind="危险",Channel="other",Text="+1",Time=start.AddSeconds(seconds)};
+            var clear=new Signal{At=center,Kind="安全",Channel="home",Text="4-HWWF clr",Time=start};
+            Func<int,Signal[],IntelFrame> at=(seconds,events)=>IntelFrame.Build(events,start.AddSeconds(seconds),10,false,15,30);
+            Check(at(119,new[]{clear}).Missing.Contains(center.Id) && at(120,new[]{clear}).SafeConfirmed[center.Id].SafeAt==start.AddSeconds(120),"departure needs exactly 120 seconds without reports");
+            var unknown=clear.Clone();unknown.Text="4-HWWF safe";
+            Check(at(120,new[]{unknown}).Missing.Contains(center.Id) && at(180,new[]{unknown}).SafeConfirmed.ContainsKey(center.Id),"unknown departure keeps the longer wait");
+            for(int d=0;d<=3;d++){
+                var reports=new[]{clear,hostile(d,-20)};
+                Check(at(159,reports).Missing.Contains(center.Id) && at(160,reports).SafeConfirmed[center.Id].SafeAt==start.AddSeconds(160),"pre-clear threat survives marker expiry at hop "+d);
+            }
+            var chain=new[]{hostile(3,230),clear,hostile(1,60),hostile(2,30)};
+            Check(at(239,chain).Missing.Contains(center.Id) && at(409,chain).Missing.Contains(center.Id) && at(410,chain).SafeConfirmed[center.Id].SafeAt==start.AddSeconds(410),"overlapping warnings across channels extend quiet period from the last report");
+            Check(at(120,new[]{clear,hostile(4,119),hostile(3,121)}).SafeConfirmed.ContainsKey(center.Id),"four gate jumps and future reports do not block");
+            Check(at(120,new[]{clear,hostile(3,120)}).Missing.Contains(center.Id),"report exactly at release time prevents premature clear");
+            Check(!at(320,new[]{clear,hostile(2,140)}).SafeConfirmed.ContainsKey(center.Id),"old departure cannot announce twice");
+            var returned=at(230,new[]{clear,hostile(0,50)});
+            Check(!returned.Missing.Contains(center.Id) && !returned.SafeConfirmed.ContainsKey(center.Id),"local hostile cancels departure even after marker fades");
+            Check(!IntelFrame.Build(new[]{clear},start.AddSeconds(120),75,true,extraHistory:new[]{hostile(2,-10)}).SafeConfirmed.ContainsKey(center.Id),"overflow retains threats for quiet period");
+            var wormhole=hostile(3,80);wormhole.Kind="虫洞";wormhole.Wormhole=true;
+            var km=hostile(1,90);km.Kind="战报";km.KillReport=true;
+            Check(at(120,new[]{clear,wormhole}).MissingReports[center.Id].SafeAt==start.AddSeconds(260),"located wormhole delays all-clear");
+            Check(at(120,new[]{clear,km}).MissingReports[center.Id].SafeAt==start.AddSeconds(270),"located kill report delays all-clear");
+            var local=hostile(0,100);local.Kind="预警";
+            var held=IntelFrame.Build(new[]{clear},start.AddSeconds(120),75,true,extraHistory:new[]{local});
+            Check(held.MissingReports[center.Id].SafeAt==start.AddSeconds(280) && held.Risk.Count==0,"local observation extends quiet window without a fake channel report");
+            var after=IntelFrame.Build(new[]{clear},start.AddSeconds(280),75,true,extraHistory:new[]{local});
+            Check(after.SafeConfirmed.ContainsKey(center.Id),"recovery after full local warning cooldown");
+        }
+        const string ExpectedSupport="请给游戏ID：Meow Star Technology转账ISK，有任何问题请邮件Meow Star Technology";
         static void WelcomeChecks(Dashboard board,Settings settings)
         {
             Check(!settings.FirstRunSeen && !Settings.Parse("{}").FirstRunSeen,"welcome defaults off for new and upgraded settings");
@@ -540,7 +574,7 @@ namespace LocalWatch
                 warning.Close();
             }
             var guide=board.CreateWelcomeDialog();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.7.1.1" && Updater.CurrentVersion=="2.7.1.1","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.7.1.2" && Updater.CurrentVersion=="2.7.1.2","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -553,6 +587,25 @@ namespace LocalWatch
                 Check(text.Contains(phrase),"welcome disclosure: "+phrase);
             guide.Get<Button>("AcceptWelcome").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(settings.FirstRunSeen && Settings.Parse(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(settings)).FirstRunSeen,"welcome acceptance persists");
+            Check(!settings.NeedsUpdateNotice() && !new Settings().NeedsUpdateNotice(),"fresh installs see only the welcome guide");
+            var old=Settings.Parse("{\"FirstRunSeen\":true,\"Sidebar\":372}");
+            Check(old.NeedsUpdateNotice() && old.Sidebar==408 && Settings.Parse("{\"Sidebar\":389}").Sidebar==389,"migrate only old sidebar default and show notes to existing users");
+            Check(Settings.Parse("{\"LastSeenVersion\":\"2.7.1.2\",\"Sidebar\":372}").Sidebar==372,"manual resize back to 372 survives restart");
+            var upgraded=new Dashboard(old,false,board.Tactical.Map);int displayed=0;
+            Action<Window> show=win=>{
+                displayed++;Render(win,"changes");
+                var panel=(DockPanel)((Border)win.Content).Child;
+                Check(panel.Children.OfType<ScrollViewer>().Single().ScrollableHeight<1,"all changes, contact and risk fit at default size");
+                var body=new System.Text.StringBuilder();CollectText((DependencyObject)win.Content,body);
+                Check((string)win.Tag==Updater.CurrentVersion && body.ToString().Contains(Updater.CurrentVersion),"release guide must match this build");
+                foreach(string phrase in new[]{ExpectedSupport,"120 秒","180 秒","三跳","408","账号风险"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
+                win.Get<Button>("CloseChanges").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            };
+            upgraded.ShowChangesOnce(show);upgraded.ShowChangesOnce(show);
+            Check(displayed==1 && !Settings.Parse(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(old)).NeedsUpdateNotice(),"update notice persists and never repeats on restart");
+            old.LastSeenVersion="2.7.1.1";Check(old.NeedsUpdateNotice(),"new version re-arms notice");
+            old.LastSeenVersion="9.0.0";Check(!old.NeedsUpdateNotice(),"no notice on rollback");
+            upgraded.Main.Close();
             bool reopened=false;
             var about=Dashboard.CreateAbout(board.Main,null,delegate{reopened=true;});
             about.Get<Button>("OpenWelcome").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -611,8 +664,8 @@ namespace LocalWatch
             var custom=new Dashboard(testLayout,false);
             Check(testLayout.Sidebar==476 && testLayout.LookupWidth==374 && testLayout.FeedShare==70 && testLayout.RosterHeight==425,"limits protect map and lists");
             custom.Main.Get<Button>("ResetLayout").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(testLayout.Sidebar==372 && testLayout.LookupWidth==400 && testLayout.FeedShare==50 && testLayout.RosterHeight==253,"reset module sizes");
-            Check(columns[0].Width.Value==372 && w.Get<Border>("Drawer").Width==400,"workspace defaults");
+            Check(testLayout.Sidebar==408 && testLayout.LookupWidth==400 && testLayout.FeedShare==50 && testLayout.RosterHeight==253,"reset module sizes");
+            Check(columns[0].Width.Value==408 && w.Get<Border>("Drawer").Width==400,"workspace defaults");
             var manager=w.Get<StackPanel>("ZoneManager");
             Check(manager.Visibility==Visibility.Visible && w.Get<Border>("Drawer").Visibility==Visibility.Collapsed,"first setup opens only zone management");
             var zones=Enumerable.Range(0,7).Select(i=>board.Commit(null,new Zone{
@@ -1078,6 +1131,7 @@ namespace LocalWatch
                 var atlas=tactical.Map;
                 Check(atlas.Stars.Count==8490 && atlas.Stars.Values.Count(s=>s.Plotted)==5485,"full SDE");
                 HistoryChecks(atlas);
+                QuietPeriodChecks(atlas);
                 var jita=atlas.Find("Jita");var tama=atlas.Find("Tama");
                 Check(atlas.Find("吉他")==jita && jita.Id==30000142 && jita.Gates.Length==7 && jita.Region=="伏尔戈","SDE bilingual names and official Chinese region");
                 Check(atlas.Find("4-HWWF").Region=="静寂谷" && atlas.Find("W6VP-Y").Region=="特布特" && atlas.Find("FDZ4-A").Region=="对舞之域" &&
@@ -1135,6 +1189,14 @@ namespace LocalWatch
                     e.Time=now.AddSeconds(-age);e.Channel="wc.Vale+Tr+Ge";return e;
                 };
                 var one=parseReport("Vex Marlow  T-ZWA1*",58);
+                var hurricanes=parseReport("3A1P-N BaltickMan +16 hurricanes",1);
+                Check(hurricanes.At==atlas.Find("3A1P-N") && hurricanes.Hull=="暴风级" && hurricanes.Targets.SequenceEqual(new[]{"BaltickMan"}) && hurricanes.Quantity=="+16" && hurricanes.Crowd,"plural hurricanes is a hull, not a second hostile pilot");
+                foreach(string hullCase in new[]{"HURRICANES=暴风级","Hurricane Fleet Issues=暴风级舰队型","Helios=太阳神级","Proteus=海神级","Deimos=戴默斯级","Helioses=太阳神级","harpies=女妖级","feroxes=猛鲑级","Ospreys=鱼鹰级"}){
+                    var parts=hullCase.Split('=');var parsed=parseReport("3A1P-N BaltickMan +16 "+parts[0],1);
+                    Check(parsed.Hull==parts[1] && parsed.Targets.SequenceEqual(new[]{"BaltickMan"}),"preserve exact name before plural: "+parts[0]);
+                }
+                Check(parseReport("3A1P-N HurricanesX +16",1).Hull=="" && parseReport("3A1P-N The Hurricanes +16",1).Hull=="","do not stem inside names");
+                Check(parseReport("3A1P-N no hounds no prospects",1).WatchReason=="","negated plural hulls do not trigger scouts");
                 Check(parseReport("T-ZWA1* +10 nv",1).Crowd && !parseReport("T-ZWA1* +9 nv",1).Crowd,"deep red threshold");
                 foreach(string value in new[]{"10", "2000", "-20", "+500 km", "+12:30", "500 ISK", "-3人", "+20 M ISK", "+3+", "2000人民币", "第20名", "+3.5", "12:30+", "x500 km", "10+ ISK", "AX3", "3x4"}){
                     var ignored=parseReport("T-ZWA1* "+value+" nv",1);
@@ -1303,6 +1365,10 @@ namespace LocalWatch
                 File.WriteAllText(sampleFile,"  Listener: Test\r\n\uFEFF[ 2026.12.15 01:02:17 ] EVE系统 > 频道更换为本地：吉他*\r\n[ 2026.12.15 01:03:00 ] Test > ",System.Text.Encoding.Unicode);
                 logs.Update(localPath,"");
                 Check(logs.Positions.Count==1 && logs.Positions[0].At==jita && logs.Events.Count==1,"streaming partial record");
+                Check(WindowGuard.PilotFromTitle("EVE - Test Pilot")=="Test Pilot" && WindowGuard.PilotFromTitle("EVE")=="" && WindowGuard.PilotFromTitle("Other - Test")=="","only EVE pilot titles");
+                var moving=new[]{new Signal{Pilot="Test Two",Time=now,At=tama},new Signal{Pilot="Test",Time=now.AddSeconds(-10),At=jita}};
+                Check(Tactical.PositionFor(moving,"test",now)==jita && Tactical.PositionFor(moving,"TEST TWO",now)==tama && Tactical.PositionFor(moving,"Tes",now)==null,"focus matches pilot exactly, not most recent log or prefix");
+                Check(Tactical.PositionFor(moving,"Test",now.AddDays(2))==null,"reject stale client log position");
                 File.AppendAllText(sampleFile,"Tama clear\r\n",System.Text.Encoding.Unicode);
                 logs.Update(localPath,"");logs.Update(localPath,"");
                 Check(logs.Events.Count==2 && logs.Events.First().Kind=="安全","incremental log deduplication");
@@ -1442,8 +1508,22 @@ namespace LocalWatch
                 Check(departure.Kind=="离开本地" && departure.Summary==chart.Intel.Bubbles.Single().Summary && clrTama.Kind=="安全","list and bubble agree without mutating the source clear");
                 int clearsBefore=board.ClearCuesPlayed;
                 // Leave time for earlier audio to finish, before the 50s spike fixtures.
-                tactical.UpdateOverlay(now.AddSeconds(181),30000);
-                Check(board.ClearCuesPlayed==clearsBefore+1,"all-clear chime plays after 3 minutes quiet");
+                tactical.UpdateOverlay(now.AddSeconds(118),29000);
+                Check(board.ClearCuesPlayed==clearsBefore,"no early clear sound");
+                tactical.UpdateOverlay(now.AddSeconds(121),30000);
+                tactical.UpdateOverlay(now.AddSeconds(122),31000);
+                Check(board.ClearCuesPlayed==clearsBefore+1,"single all-clear chime after quiet departure");
+                var retry=clrTama.Clone();retry.Time=now.AddSeconds(200);
+                tactical.ShowLog(new[]{retry}.ToList(),"Test");
+                var nearby=atlas.Stars[tama.Gates.First()];
+                foreach(int s in new[]{224,226,230})tactical.NoteAreaWarning(nearby,now.AddSeconds(s));
+                tactical.UpdateOverlay(now.AddSeconds(320),40000);
+                Check(board.ClearCuesPlayed==clearsBefore+1 && chart.Intel.MissingReports[tama.Id].SafeAt==now.AddSeconds(410) &&
+                    board.Main.Get<ListBox>("ChannelLog").Items.Cast<Signal>().Single().PendingClear,"nearby alerts hold list, map and audio together");
+                settings.ExcludedMuteAll=true;settings.ExcludedSystems.Add("Tama");
+                tactical.UpdateOverlay(now.AddSeconds(410),42000);
+                Check(chart.Intel.SafeConfirmed.ContainsKey(tama.Id) && board.ClearCuesPlayed==clearsBefore+1,"excluded all-mute suppresses the all-clear cue");
+                settings.ExcludedSystems.Remove("Tama");settings.ExcludedMuteAll=false;
                 tactical.ShowLog(new[]{firstReport}.ToList(),"Test");
                 Check(ring(13000)==null,"rapid return does not reset quota");
                 var history=board.PrepareHistory();
@@ -1684,10 +1764,12 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.7.1.1" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.7.1.2" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");
+                var aboutText=new System.Text.StringBuilder();CollectText((DependencyObject)aboutWin.Content,aboutText);
+                Check(aboutWin.Get<Button>("OpenChanges")!=null && aboutText.ToString().Contains(ExpectedSupport),"About links to release notes and displays the exact contact");
                 // Theme switching: 10 redesigned high-contrast themes (5 dark + 5 light, 4 cute) + 4 crisp Windows-native fonts.
                 Check(Themes.All.Length==10 && Themes.All.Count(t=>t.Light)==5 && Themes.All.Count(t=>t.Cute)==4 && Themes.Fonts.Length==4 && settings.Theme=="carbon" && settings.EffectiveFontStyle()=="default","ten redesigned themes (5 dark + 5 light, 4 cute) and four native font options with carbon default");
                 Check(Themes.Find("paper").Id=="azure" && Themes.Find("sand").Id=="hdrlight" && Themes.Find("midnight").Id=="ribbon" && Themes.FindFont("marker").Id=="cute" && Themes.FindFont("kuaile").Id=="cute","legacy theme and font ids upgrade gracefully");
@@ -1699,6 +1781,7 @@ namespace LocalWatch
                 Render(board.Main,"theme-mist");
                 var lightGuide=board.CreateWelcomeDialog();
                 Render(lightGuide,"first-run-light");lightGuide.Close();
+                var lightChanges=Dashboard.CreateChanges(board.Main);Render(lightChanges,"changes-light");lightChanges.Close();
                 board.ApplyTheme("azure",false);
                 Check(Themes.Current.Id=="azure" && Themes.Current.Light && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["CanvasBg"]).Color.ToString()=="#FFDCEBFB","switch to higher-saturation azure light theme");
                 Render(board.Main,"theme-azure");
@@ -2024,6 +2107,15 @@ namespace LocalWatch
                     Check(!tactical.Chart.Local.ContainsKey(atlas.Find("Amarr").Id),"no old roster on first frame after travel");
                     board.Poll(capture);
                     Check(strip.Children.Count==2 && tactical.Chart.Local.Count==2,"two simultaneous local groups");
+                    board.Areas[0].Source=(IntPtr)41;board.Areas[2].Source=(IntPtr)42;
+                    board.RememberClient((IntPtr)42,"Pilot Two");board.RefreshReport();
+                    Check(editor.Text.StartsWith("Amarr 4人 ") && board.DefaultLocationSystem(new Place())=="Amarr","focus picks the client's full roster and location, not a map click");
+                    editor.Text="Amarr draft nv";board.RememberClient((IntPtr)41,"Pilot One");board.RefreshReport();
+                    Check(editor.Text=="Amarr draft nv" && board.DefaultLocationSystem(new Place())=="Jita","changing focused client preserves manual edits");
+                    nav("ResetMessage");board.RememberClient((IntPtr)42,"Pilot Two");board.RefreshReport();
+                    board.RememberClient((IntPtr)41,"Pilot One");board.RefreshReport();
+                    Check(editor.Text.StartsWith("Jita 4人 "),"switch back to first matching group");
+                    board.Areas[0].Source=board.Areas[2].Source=IntPtr.Zero;
                     board.ApplyFontStyle("cute",false);board.ApplyTheme("cotton",false);
                     Render(board.Main,"theme-cotton-zones");
                     board.ApplyFontStyle("default",false);board.ApplyTheme("carbon",false);

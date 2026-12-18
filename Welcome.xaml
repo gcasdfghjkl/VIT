@@ -11,7 +11,7 @@
      <StackPanel Orientation="Horizontal">
       <TextBlock Text="Vale Intel Tool (VIT)" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
       <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="7,1" Margin="10,0,0,0" VerticalAlignment="Center">
-       <TextBlock Name="WelcomeVersion" Text="2.7.1.1" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
+       <TextBlock Name="WelcomeVersion" Text="2.7.1.2" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
       </Border>
      </StackPanel>
      <TextBlock Text="欢迎使用 · 快速上手教程、隐私保护与账号风险须知" FontSize="12.5" Foreground="{DynamicResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
@@ -90,6 +90,7 @@
         <StackPanel Grid.Column="1" Margin="12,0,0,0">
          <TextBlock Text="没有游戏内存读取、缓存抓取、自动按键或持续剪贴板监听。" FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
          <TextBlock Text="不注入客户端；剪贴板仅在主动点击复制 / 粘贴或按下查询热键时单次读写。" FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"/>
+         <TextBlock Text="快捷预警在本机匹配最近聚焦的 EVE 窗口标题与角色的本地频道移动日志，不上传窗口标题。复制前请核对星系和名单。" FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"/>
         </StackPanel>
        </Grid>
 

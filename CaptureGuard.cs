@@ -16,6 +16,7 @@ namespace LocalWatch
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window,out uint pid);
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr window,StringBuilder title,int capacity);
         [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr window,StringBuilder name,int capacity);
         internal readonly HashSet<IntPtr> Demos=new HashSet<IntPtr>();
         readonly StringBuilder name=new StringBuilder(100);
@@ -73,6 +74,22 @@ namespace LocalWatch
             return root;
         }
         internal IntPtr Visible(Zone z){return VisibleRoot(z,Root,IsClient);}
+        internal static string PilotFromTitle(string title)
+        {
+            const string prefix="EVE - ";
+            if(String.IsNullOrEmpty(title) || !title.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))return "";
+            var pilot=title.Substring(prefix.Length).Trim();
+            return pilot.Length<=37?pilot:"";
+        }
+        // Never query titles of other applications. A client can change pilot without changing HWND.
+        internal string ClientPilot(IntPtr root)
+        {
+            if(!IsClient(root) || Demos.Contains(root))return null;
+            var title=new StringBuilder(128);
+            GetWindowText(root,title,title.Capacity);
+            return PilotFromTitle(title.ToString());
+        }
+        internal static IntPtr Foreground {get{return GetForegroundWindow();}}
     }
 
     // Use a header when one was calibrated or repeatedly detected. Headerless lists

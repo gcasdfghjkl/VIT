@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.7.1.1")]
-[assembly: AssemblyFileVersion("2.7.1.1")]
-[assembly: AssemblyInformationalVersion("2.7.1.1")]
+[assembly: AssemblyVersion("2.7.1.2")]
+[assembly: AssemblyFileVersion("2.7.1.2")]
+[assembly: AssemblyInformationalVersion("2.7.1.2")]
 
 namespace LocalWatch
 {
@@ -174,6 +174,7 @@ namespace LocalWatch
         public RosterGuard Guard=new RosterGuard();
         public string Paused="";
         public IntPtr Source;
+        public string ClientSystem="";
         public void InvalidateReading()
         {
             Delay.Reset();Alarm=new Alarm();Live=null;Stable=false;Previous="";
@@ -188,7 +189,7 @@ namespace LocalWatch
         public string Label {get{return "区域 "+Zone.Id;}}
         public void Clear()
         {
-            Counter=new RosterCount();InvalidateReading();Guard=new RosterGuard();Failed=false;Paused="";Source=IntPtr.Zero;
+            Counter=new RosterCount();InvalidateReading();Guard=new RosterGuard();Failed=false;Paused="";Source=IntPtr.Zero;ClientSystem="";
             Card.Get<TextBlock>("Number").Text="#"+Zone.Id;
             Card.Get<TextBlock>("Device").Text="屏幕 "+Zone.Device.Replace(@"\\.\DISPLAY","");
             Card.Get<TextBlock>("Title").Text="待定位";
@@ -252,7 +253,26 @@ namespace LocalWatch
         }
         void MarkWelcomeSeen()
         {
-            if(!config.FirstRunSeen){config.FirstRunSeen=true;Save();}
+            if(config.FirstRunSeen)return;
+            config.FirstRunSeen=true;
+            config.LastSeenVersion=Updater.CurrentVersion;
+            Save();
+        }
+        internal static Window CreateChanges(Window owner)
+        {
+            var win=UI.Read<Window>("Changes.xaml");
+            win.Resources=owner.Resources;win.Icon=Brand.Mark;
+            win.MaxHeight=Math.Max(win.MinHeight,SystemParameters.WorkArea.Height-24);
+            if(owner.IsVisible)win.Owner=owner;
+            win.Get<Button>("CloseChanges").Click+=delegate{win.Close();};
+            return win;
+        }
+        internal void ShowChangesOnce(Action<Window> display)
+        {
+            if(!config.NeedsUpdateNotice())return;
+            display(CreateChanges(Main));
+            config.LastSeenVersion=Updater.CurrentVersion;
+            Save();
         }
         internal Window CreateWelcomeDialog(){return CreateWelcome(Main,MarkWelcomeSeen);}
         internal void ShowWelcomeDialog(){CreateWelcomeDialog().ShowDialog();}
@@ -271,6 +291,7 @@ namespace LocalWatch
             }else status.Text="当前版本 "+Updater.CurrentVersion;
             string releaseUrl=latest!=null && !String.IsNullOrEmpty(latest.Url)?latest.Url:Updater.ReleasesPageUrl;
             win.Get<Button>("OpenReleases").Click+=delegate{OpenLink(releaseUrl);};
+            win.Get<Button>("OpenChanges").Click+=delegate{CreateChanges(win).ShowDialog();};
             win.Get<Button>("OpenSmt").Click+=delegate{OpenLink(SmtUrl);};
             win.Get<Button>("OpenWelcome").Click+=delegate{
                 if(openWelcome!=null)openWelcome();
@@ -481,6 +502,11 @@ namespace LocalWatch
         }
         IntPtr Hook(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp,ref bool handled)
         {
+            // WM_ACTIVATE supplies the window that just lost focus, including brief switches between polls.
+            if(msg==6 && (wp.ToInt64()&0xffff)!=0 && config.FirstRunSeen){
+                ObserveClient(lp);
+                if(selectClient && !editing && !exiting)RefreshReport();
+            }
             if(msg==0x0312 && !editing && Main.IsEnabled)
             {
                 handled=true;
@@ -1065,6 +1091,8 @@ namespace LocalWatch
             StartOnce(Reader.Capture);
             if(config.ShowHistory)SetHistory(true);
             CheckForUpdatesAsync();
+            // A release note is informational; never wait for it before monitoring.
+            if(!exiting)ShowChangesOnce(win=>win.Show());
         }
         internal void StartOnce(Func<Zone,Bitmap> capture)
         {
@@ -1139,6 +1167,7 @@ namespace LocalWatch
             int highest=0,alertAreas=0,bad=0,paused=0;
             bool desktop=capture==new Func<Zone,Bitmap>(Reader.Capture);
             bool switching=desktop && windows.Switching(watch.ElapsedMilliseconds);
+            if(desktop && !switching)ObserveClient(WindowGuard.Foreground);
             names.Begin(watch.ElapsedMilliseconds);
             foreach(var area in Areas)
             {
@@ -1153,7 +1182,13 @@ namespace LocalWatch
                         PauseArea(area,"选区被遮挡或 EVE 不可见");paused++;continue;
                     }
                     if(area.Source!=root){
-                        area.Source=root;area.InvalidateReading();area.Guard=new RosterGuard();
+                        area.Source=root;area.ClientSystem="";area.InvalidateReading();area.Guard=new RosterGuard();
+                    }
+                    if(desktop){
+                        var location=z.Location;
+                        var star=location==null || (location.Box==null && String.IsNullOrWhiteSpace(location.Manual))
+                            ?Tactical.PilotLocation(windows.ClientPilot(root)):null;
+                        area.ClientSystem=star==null?"":star.Name;
                     }
                     using(var bmp=capture(z))
                     {
@@ -1172,6 +1207,7 @@ namespace LocalWatch
                         bool redOnly=config.RedOnly || IsExcludedSystem(GroupKey(area));
                         int n=read.Count(redOnly);
                         area.Delay.Tick(n,watch.ElapsedMilliseconds);
+                        if(area.Delay.Audible>0)Tactical.NoteAreaWarning(Tactical.Map.Find(GroupKey(area)),DateTime.UtcNow);
                         int was=area.Alarm.Confirmed;
                         if(area.Alarm.Tick(n,read.Level(redOnly),watch.ElapsedMilliseconds,config.Repeat))
                         {

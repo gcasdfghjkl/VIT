@@ -3,7 +3,10 @@
 > Updated by DSH Coordinator / `fast-worker`. Shared-file locks (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) must be recorded here before editing.
 
 ## Active Locks
-- All locks released. No Claude Opus. New button EdgeTiming registered in CONTRACTS.md.
+- All locks released. No Claude Opus.
+
+## Task Queue (v2.7.1.2 stable)
+- Done: safe2712 implemented departure timing and three-gate quiet checks; audit2712 reviewed notification paths; hull2712 added English plural recognition. docs2712 synced docs and verified WPF screenshots. Lead integrated local and battle alerts, focus-aware quick reports, wider sidebar, contact and versioned release guide. 1912 checks + XAML render.
 
 ## Task Queue (v2.7.1.1 stable)
 - Done: map271 restored regional dots and fixed cluster clipping; ess271 implemented group-aware ESS alerts; history271 anchored history; version271 updated the release parser; docs271 synced docs; audit271 checked source fields. Lead integrated duration settings, history timeline, channel/region badges, About and stable packaging. 1860 checks + XAML render.

@@ -83,7 +83,7 @@ namespace LocalWatch
                 !Intel.Tracks.SelectMany(t=>t.Stops).SequenceEqual(next.Tracks.SelectMany(t=>t.Stops));
             Intel=next;Risk=next.Risk;duration=seconds;
             if(refresh && hovered!=null)RefreshHover();
-            if(refresh || next.Bubbles.Any(b=>(b.Kind=="安全"?Math.Min(seconds,12):seconds)-(DateTime.UtcNow-b.Time).TotalSeconds<5))InvalidateVisual();
+            if(refresh || next.Bubbles.Any(b=>(b.Kind=="安全"?Math.Min(seconds,12):seconds)-(DateTime.UtcNow-(b.Kind=="安全"?b.SafeAt:b.Time)).TotalSeconds<5))InvalidateVisual();
         }
         bool OnMap(Star a)
         {
@@ -198,7 +198,7 @@ namespace LocalWatch
             var essItems=Intel.EssAlerts.Values.Where(VisibleBubble).OrderByDescending(e=>e.Time).Take(3).ToList();
             var watches=Intel.Watches.Where(w=>VisibleBubble(w.Latest)).GroupBy(w=>w.Latest.At).Select(g=>g.First()).ToList();
             var shown=essItems.Concat(watches.Select(w=>w.Latest).Take(3)).Concat(Intel.Bubbles.Where(b=>VisibleBubble(b)&&!essItems.Contains(b)&&!watches.Any(w=>w.Latest==b))
-                .OrderByDescending(b=>b.Crowd?3:b.HighValue?2:(b.Kind=="安全"||b.PendingClear)?1:Intel.LowPriority.Contains(b.At.Id)?-1:0))
+                .OrderByDescending(b=>b.Crowd?3:b.HighValue?2:b.Kind=="安全"?1:Intel.LowPriority.Contains(b.At.Id)?-1:0))
                 .Take(6).Concat(Losses.Where(VisibleBubble).Take(3)).ToList();
             var tracks=Intel.Tracks.Where(t=>OnMap(t.Stops.Last().At)).Take(6).ToList();
             foreach(var track in tracks)Trail(d,track,now);
@@ -224,7 +224,7 @@ namespace LocalWatch
                 double age=Math.Max(0,(now-item.Time).TotalSeconds);
                 double clearAge=clear?Math.Max(0,(now-(item.SafeAt>DateTime.MinValue?item.SafeAt:item.Time)).TotalSeconds):age;
                 double left=ess?(item.EssDurationSeconds>0?(item.EssEndUtc-now).TotalSeconds:(Math.Max(duration,360)-age)):
-                    focus?(watch.Until-now).TotalSeconds:missing?(IntelFrame.ClearDelaySeconds-age):
+                    focus?(watch.Until-now).TotalSeconds:missing?(item.SafeAt-now).TotalSeconds:
                     clear?(Math.Min(duration,12)-clearAge):(loss?lossSeconds:duration)-age;
                 if(left<=0)continue;
                 var p=P(item.At);
@@ -241,7 +241,7 @@ namespace LocalWatch
                 if(focus && hull=="")hull=watch.Evidence.Hull;
                 string[] pilots=loss||clear||missing?new string[0]:item.Targets;
                 string essCountdown=ess?(item.EssDurationSeconds>0?"倒计时 "+ChannelIntel.FormatCountdown((int)Math.Ceiling(left)):"等待倒计时确认")+(item.EssBank!=""?" "+item.EssBank:""):"";
-                string row=ess?essCountdown:missing?"等待新情报 "+(int)Math.Ceiling(left)+"s 后报安全":loss?item.Brief:focus?(hull==""&&watch.Manual?"手标 "+watch.Name:hull==""?watch.Evidence.WatchReason:hull):
+                string row=ess?essCountdown:missing?"三跳静默观察 · 还需 "+(int)Math.Ceiling(left)+"s":loss?item.Brief:focus?(hull==""&&watch.Manual?"手标 "+watch.Name:hull==""?watch.Evidence.WatchReason:hull):
                     pilots.Length==0?item.Brief:ChannelIntel.PilotRow(item);
 
                 string detail=ess?(hull!=""?hull:(item.Quantity!=""?item.Quantity+"人":"")):focus?(watch.Name==""?"星系线索":(item.Targets.Length>1?watch.Name+" ":"")+watch.Verification)+"  "+(int)Math.Ceiling(left)+"s":

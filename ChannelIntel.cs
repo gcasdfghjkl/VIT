@@ -153,7 +153,7 @@ namespace LocalWatch
             if(ways[0]==1 && pilots!=null)for(int i=0;i<n;i=next[i])pilots.Add(String.Join(" ",parts,i,next[i]-i));
             return ways[0];
         }
-        static bool InsideKnownPilot(string body,int start,int len,HashSet<string> knownPilots)
+        internal static bool InsideKnownPilot(string body,int start,int len,HashSet<string> knownPilots)
         {
             if(knownPilots==null || knownPilots.Count==0)return false;
             foreach(string pilot in knownPilots){
@@ -835,7 +835,7 @@ namespace LocalWatch
             }
             if(query || (!hork && places.Count>1)){e.Kind=query?"询问":"多星系";return;}
             bool negative=unsafeText.IsMatch(t);
-            string text=Ships.Read(t,e);
+            string text=Ships.Read(t,e,knownPilots);
             if(!negative && safe.IsMatch(t) && !risk.IsMatch(safe.Replace(text,"")) && e.WatchReason==""){
                 e.Kind="安全";e.Summary=(hork?"霍尔吉森 ":"")+(localClear.IsMatch(t)?"离开本地":"已报安全");return;
             }
@@ -963,7 +963,8 @@ namespace LocalWatch
     }
     class IntelFrame
     {
-        public const int ClearDelaySeconds=180;
+        public const int ClearDelaySeconds=120,QuietSeconds=180;
+        internal const int ClearHistorySeconds=3600;
         public readonly Dictionary<int,Signal> ActiveReports=new Dictionary<int,Signal>();
         public readonly Dictionary<int,Signal> EssAlerts=new Dictionary<int,Signal>();
         public readonly Dictionary<int,Signal> MissingReports=new Dictionary<int,Signal>();
@@ -977,15 +978,68 @@ namespace LocalWatch
         public HashSet<int> Crowds=new HashSet<int>(),Valuable=new HashSet<int>();
         public Dictionary<int,double> Strength=new Dictionary<int,double>();
         public List<PilotWatch> Watches=new List<PilotWatch>();
-        public static IntelFrame Build(IEnumerable<Signal> source,DateTime now,int seconds,bool motion,int riskSeconds=150,int watchSeconds=600,HashSet<string> marked=null,Dictionary<string,PilotTag> pilotTags=null)
+        // Use the raw, chronological reports, not the risk markers: movements, a later
+        // clr and short display timers must not erase evidence of nearby activity.
+        void ResolveClears(IEnumerable<Signal> history,DateTime now,int seconds)
+        {
+            var latest=new Dictionary<int,Signal>();
+            var threats=new List<Signal>();
+            foreach(var e in history){
+                if(e.At==null)continue;
+                if(e.Kind=="安全")latest[e.At.Id]=e;
+                else if(e.Kind=="危险")latest.Remove(e.At.Id);
+                // Other alerts defer confirmation without inventing a hostile sighting.
+                if(e.Kind!="安全" || e.KillReport || e.Wormhole)threats.Add(e);
+            }
+            if(latest.Count==0)return;
+            var latestViews=new List<Signal>();
+            var affected=new Dictionary<int,List<Signal>>();
+            foreach(var raw in latest.Values){
+                var clear=raw.Clone();
+                clear.SafeAt=raw.Time.AddSeconds(ChannelIntel.ClearState(raw)=="离开本地"?ClearDelaySeconds:QuietSeconds);
+                foreach(int id in raw.At.QuietArea()){
+                    List<Signal> group;
+                    if(!affected.TryGetValue(id,out group))affected[id]=group=new List<Signal>();
+                    group.Add(clear);
+                }
+                latestViews.Add(clear);
+            }
+            foreach(var e in threats){
+                List<Signal> group;
+                if(!affected.TryGetValue(e.At.Id,out group))continue;
+                var until=e.Time.AddSeconds(QuietSeconds);
+                foreach(var clear in group){
+                    // A report after confirmation ends the green flash, but cannot
+                    // resurrect an already completed departure and ring it again.
+                    if(e.Time>clear.SafeAt)clear.SafeAt=DateTime.MinValue;
+                    else if(until>clear.SafeAt)clear.SafeAt=until;
+                }
+            }
+            foreach(var clear in latestViews){
+                if(now<clear.SafeAt){
+                    clear.Kind=clear.Summary=ChannelIntel.ClearState(clear);
+                    Missing.Add(clear.At.Id);MissingReports[clear.At.Id]=clear;
+                }else if((now-clear.SafeAt).TotalSeconds<Math.Min(12,seconds)){
+                    clear.Summary="星系安全";SafeConfirmed[clear.At.Id]=clear;
+                }else continue;
+                Bubbles.Add(clear);
+            }
+        }
+        public static IntelFrame Build(IEnumerable<Signal> source,DateTime now,int seconds,bool motion,int riskSeconds=150,int watchSeconds=600,HashSet<string> marked=null,Dictionary<string,PilotTag> pilotTags=null,IEnumerable<Signal> extraHistory=null)
         {
             var droppers=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if(marked!=null)droppers.UnionWith(marked);
             if(pilotTags!=null)foreach(var kv in pilotTags)if(kv.Value==PilotTag.Dropper)droppers.Add(kv.Key);
             var frame=new IntelFrame();
             int lookback=Math.Max(Math.Max(riskSeconds,watchSeconds),2700);
-            var history=source.Where(e=>(e.Kind=="危险" || e.Kind=="安全") &&
-                e.Time<=now && e.Time>now.AddSeconds(-lookback)).OrderBy(e=>e.Time).ToList();
+            var cutoff=now.AddSeconds(-Math.Max(lookback,ClearHistorySeconds));
+            var history=source.Where(e=>(e.Kind=="危险" || e.Kind=="安全" || e.KillReport || e.Wormhole) &&
+                e.Time<=now && e.Time>cutoff).OrderBy(e=>e.Time).ToList();
+            if(history.Any(e=>e.Kind=="安全") || (extraHistory!=null && extraHistory.Any(e=>e.Kind=="安全")))
+                frame.ResolveClears(extraHistory==null?history.AsEnumerable():extraHistory.Where(e=>e.Time<=now && e.Time>cutoff)
+                    .Concat(history).OrderBy(e=>e.Time),now,seconds);
+            var riskCutoff=now.AddSeconds(-lookback);
+            history.RemoveAll(e=>e.Time<=riskCutoff || (e.Kind!="危险" && e.Kind!="安全"));
             // Reconcile older inaccurate IDs and protect already-identified spaced IDs (#11) without breaking untouched object identity.
             ChannelIntel.ReconcileFrame(history,now);
             var essCounts=ChannelIntel.ActiveEssCounts(history,now,riskSeconds);
@@ -1059,22 +1113,9 @@ namespace LocalWatch
                     frame.Risk.Add(kv.Key);
                 }
             }
-            foreach(var e in current.Values.OrderByDescending(x=>x.Time)){
+            foreach(var e in current.Values){
                 double age=(now-e.Time).TotalSeconds;
-                if(e.Kind=="安全"){
-                    // clr confirms a local departure; retain the quiet period before all-clear.
-                    if(age<ClearDelaySeconds){
-                        var missing=e.Clone();missing.Kind=missing.Summary=ChannelIntel.ClearState(e);
-                        frame.Missing.Add(e.At.Id);
-                        frame.MissingReports[e.At.Id]=missing;
-                        frame.Bubbles.Add(missing);
-                    }else if(age<ClearDelaySeconds+Math.Min(12,seconds)){
-                        var safe=e.Clone();safe.Kind="安全";safe.Summary="星系安全";safe.SafeAt=e.Time.AddSeconds(ClearDelaySeconds);
-                        frame.SafeConfirmed[e.At.Id]=safe;
-                        frame.Bubbles.Add(safe);
-                    }
-                    continue;
-                }
+                if(e.Kind=="安全")continue;
                 if(age>=riskSeconds)continue;
                 frame.ActiveReports[e.At.Id]=e;
                 frame.Risk.Add(e.At.Id);
@@ -1089,6 +1130,7 @@ namespace LocalWatch
                 frame.Strength[e.At.Id]=1-age/riskSeconds;
                 if(age<seconds)frame.Bubbles.Add(e);
             }
+            frame.Bubbles=frame.Bubbles.OrderByDescending(e=>e.Time).ToList();
             if(motion)frame.Tracks=tracks.Values.Where(t=>t.Stops.Count>1 && frame.Risk.Contains(t.Stops.Last().At.Id)
                 && (!cleared.ContainsKey(t.Stops.Last().At.Id) || cleared[t.Stops.Last().At.Id]<t.Stops.Last().Time)
                 && (now-t.LastMove).TotalSeconds<seconds).OrderByDescending(t=>t.Stops.Last().Time).Take(12).ToList();

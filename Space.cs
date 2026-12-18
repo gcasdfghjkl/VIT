@@ -45,6 +45,26 @@ namespace LocalWatch
         }
         public bool Plotted;
         public int[] Gates;
+        internal Universe Universe;
+        int[] quietArea;
+        // Gate topology is fixed for the lifetime of this universe. Never use bridge routes here.
+        internal int[] QuietArea()
+        {
+            if(quietArea!=null)return quietArea;
+            var ids=new HashSet<int>{Id};
+            var queue=new Queue<Star>();queue.Enqueue(this);
+            for(int depth=0;depth<3;depth++){
+                for(int remaining=queue.Count;remaining>0;remaining--){
+                    var star=queue.Dequeue();
+                    if(star.Gates==null)continue;
+                    foreach(int id in star.Gates){
+                        Star next;
+                        if(ids.Add(id) && depth<2 && Universe!=null && Universe.Stars.TryGetValue(id,out next))queue.Enqueue(next);
+                    }
+                }
+            }
+            return quietArea=ids.ToArray();
+        }
         public string Sec {get{return (Security>0 && Security<0.05?0.1:Security).ToString("0.0",CultureInfo.InvariantCulture);}}
     }
     class Universe
@@ -59,7 +79,7 @@ namespace LocalWatch
                 while((line=f.ReadLine())!=null)
                 {
                     string[] p=line.Split('\t');
-                    var star=new Star{Id=int.Parse(p[0]),Name=p[1],Zh=p[2],Region=p[3],Plotted=p[4]!="" && p[5]!="",
+                    var star=new Star{Universe=this,Id=int.Parse(p[0]),Name=p[1],Zh=p[2],Region=p[3],Plotted=p[4]!="" && p[5]!="",
                         Security=int.Parse(p[6])/1000.0,Gates=p[7].Split(new[]{','},StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray()};
                     if(star.Plotted){star.X=int.Parse(p[4])/10000.0;star.Y=-int.Parse(p[5])/10000.0;}
                     star.SpaceX=long.Parse(p[8]);star.SpaceY=long.Parse(p[9]);star.SpaceZ=long.Parse(p[10]);

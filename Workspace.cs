@@ -51,7 +51,7 @@ namespace LocalWatch
                 thumb.DragCompleted+=delegate{Save();};
             }
             Main.Get<Button>("ResetLayout").Click+=delegate{
-                config.Sidebar=372;config.RosterHeight=253;config.LookupWidth=400;config.FeedShare=50;
+                config.Sidebar=Settings.DefaultSidebar;config.RosterHeight=253;config.LookupWidth=400;config.FeedShare=50;
                 ApplySizes();Save();
             };
             ApplySizes();

@@ -70,6 +70,7 @@ namespace LocalWatch
         public string EssTitle {get{return (EssDurationSeconds>0?"ESS 正在被":"ESS 可能将被")+(EssRaid?"抢夺":"窃取");}}
         public int Jumps=-1;
         public DateTime SafeAt;
+        internal bool AffectsQuietPeriod {get{return At!=null && (Kind=="危险" || Kind=="安全" || KillReport || Wormhole);}}
         public string KillKey;
         public string BubbleKey {get{return KillKey??String.Join("\u001f",Kind,Channel,Pilot,At==null?"":At.Id.ToString(),Time.Ticks.ToString(),Text);}}
         public bool Crowd {get{int n;return int.TryParse(Quantity.Trim('+'),out n)&&n>=10;}}
@@ -113,6 +114,7 @@ namespace LocalWatch
         readonly Dictionary<string,Session> sessions=new Dictionary<string,Session>(StringComparer.OrdinalIgnoreCase);
         public List<Signal> Events=new List<Signal>();
         public List<Signal> Intel=new List<Signal>();
+        internal List<Signal> ClearOverflow=new List<Signal>();
         internal List<Signal> ScanRows=new List<Signal>();
         public List<Signal> Positions=new List<Signal>();
         public string Status="";
@@ -125,10 +127,13 @@ namespace LocalWatch
             public Signal Position;
             public List<Signal> Entries=new List<Signal>();
             public List<Signal> RecentHulls=new List<Signal>();
+            public List<Signal> RecentIntel=new List<Signal>();
             public void Trim(int count)
             {
                 var now=DateTime.UtcNow;
                 RecentHulls.AddRange(Entries.Take(count).Where(e=>e.Observation!=null && e.Observation.Hull!="" && HullMemory.Live(e.Time,now)));
+                var cutoff=now.AddSeconds(-IntelFrame.ClearHistorySeconds);
+                RecentIntel.AddRange(Entries.Take(count).Where(e=>e.AffectsQuietPeriod && e.Time>cutoff));
                 Entries.RemoveRange(0,count);
             }
         }
@@ -224,7 +229,7 @@ namespace LocalWatch
             }
             var keys=ChannelIntel.Terms(extra);
             var dir=new DirectoryInfo(path);
-            if(!dir.Exists){scanAfter=DateTime.MinValue;MatchedRows=0;Status="未找到日志目录";Positions=new List<Signal>();Events=new List<Signal>();Intel=new List<Signal>();ScanRows=new List<Signal>();sessions.Clear();return;}
+            if(!dir.Exists){scanAfter=DateTime.MinValue;MatchedRows=0;Status="未找到日志目录";Positions=new List<Signal>();Events=new List<Signal>();Intel=new List<Signal>();ClearOverflow=new List<Signal>();ScanRows=new List<Signal>();sessions.Clear();return;}
             // Check byte lengths between directory scans. New channels or a rotated log force rediscovery.
             if(!changed && DateTime.UtcNow<scanAfter && directoryTime==dir.LastWriteTimeUtc &&
                 sessions.All(p=>SameSize(p.Key,p.Value.Offset)))return;
@@ -295,8 +300,15 @@ namespace LocalWatch
             }
             Events=events.Take(150).ToList();
             ScanRows=events.Where(e=>!e.Local && (e.Kind=="危险" || e.Kind=="安全" || e.ScanId!=null) && ChannelIntel.MatchAny(e.Channel,keys)).Take(800).ToList();
-            Intel=events.Where(e=>(keys.Length==0?e.Local:ChannelIntel.MatchAny(e.Channel,keys)) &&
-                (e.Kind=="危险"||e.Kind=="安全"||e.KillReport||e.Wormhole)).Take(400).ToList();
+            var matching=events.Where(e=>(keys.Length==0?e.Local:ChannelIntel.MatchAny(e.Channel,keys)) &&
+                (e.Kind=="危险"||e.Kind=="安全"||e.KillReport||e.Wormhole)).ToList();
+            Intel=matching.Take(400).ToList();
+            // Avoid losing evidence at either 400-row cap without changing visible reports.
+            var cutoff=now.AddSeconds(-IntelFrame.ClearHistorySeconds);
+            foreach(var session in sessions.Values)session.RecentIntel.RemoveAll(e=>e.Time<=cutoff);
+            ClearOverflow=sessions.Values.SelectMany(s=>s.RecentIntel).Where(e=>keys.Length==0?e.Local:ChannelIntel.MatchAny(e.Channel,keys))
+                .Concat(matching.Skip(400).Where(e=>e.AffectsQuietPeriod && e.Time>cutoff))
+                .GroupBy(e=>new{e.Time,e.Kind,e.At.Id}).Select(g=>g.First()).ToList();
             int matched=files.Where(f=>ChannelIntel.MatchAny(f.Channel,keys)).Select(f=>f.Channel).Distinct().Count();
             Status=keys.Length>0?(matched==0?"未匹配情报频道":matched+" 个频道 "+Intel.Count+" 条报告"):sessions.Count==0?"等待本地频道日志":Positions.Count+" 个角色 本地频道";
             if(errors>0)Status+=" "+errors+" 份读取失败";

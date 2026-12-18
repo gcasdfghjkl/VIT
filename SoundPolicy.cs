@@ -247,7 +247,7 @@ namespace LocalWatch
         internal bool NotifyAllClear(string systemName,int hops,long? nowMs=null,bool record=true)
         {
             long now=nowMs??watch.ElapsedMilliseconds;
-            ShowEdge(Cue.Clear,1,systemName+"   /   "+hops+" 跳","星系安全  ·  已连续 3 分钟无新威胁","c/"+systemName);
+            if(record)ShowEdge(Cue.Clear,1,systemName+"   /   "+hops+" 跳","星系安全  ·  3 跳内已连续 180 秒无预警","c/"+systemName);
             if(record)RecordSound(1,hops,false,"解除警报",new SoundSite(systemName,hops));
             if(!config.ChannelSound)return true;
             if(!soundPolicy.CanPlayCue(Cue.Clear,now))return false;

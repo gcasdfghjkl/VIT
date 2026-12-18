@@ -21,6 +21,28 @@ namespace LocalWatch
         Report current=new Report();
         long latest,feedbackUntil;
         string originalMessage="";
+        IntPtr lastClient;
+        string lastPilot="";
+        bool selectClient;
+        internal void ObserveClient(IntPtr window)
+        {
+            if(window==IntPtr.Zero || window==handle)return;
+            string pilot=windows.ClientPilot(window);
+            if(pilot!=null)RememberClient(window,pilot);
+        }
+        internal void RememberClient(IntPtr window,string pilot)
+        {
+            if(lastClient==window && lastPilot==pilot)return;
+            lastClient=window;lastPilot=pilot;selectClient=true;
+        }
+        Star FocusLocation()
+        {
+            if(Tactical==null || lastClient==IntPtr.Zero)return null;
+            var area=Areas.FirstOrDefault(a=>a.Source==lastClient && a.Zone.Enabled && a.Live!=null && !a.Failed);
+            var local=area==null?null:Tactical.Map.Find(GroupKey(area));
+            if(local!=null && area.Zone.Location!=null && area.Zone.Location.Box!=null)return local;
+            return Tactical.PilotLocation(lastPilot)??local;
+        }
         void MessageState()
         {
             var box=Main.Get<TextBox>("Message");
@@ -86,6 +108,7 @@ namespace LocalWatch
         void Pick(string key)
         {
             if(!choices.Contains(key))return;
+            selectClient=false;
             selected=key;
             pinnedArea=Areas.First(a=>a.Zone.Enabled && String.Equals(GroupKey(a),selected,StringComparison.OrdinalIgnoreCase)).Zone.Id;
             feedbackUntil=0;RefreshReport();
@@ -129,6 +152,7 @@ namespace LocalWatch
         string GroupKey(RegionView a)
         {
             var name=a.Locator.Value(a.Zone.Location);
+            if(name=="" && (a.Zone.Location==null || a.Zone.Location.Box==null))name=a.ClientSystem;
             return name==""?"#"+a.Zone.Id:name;
         }
         Report Summarize(string key,List<RegionView> views)
@@ -201,6 +225,7 @@ namespace LocalWatch
             long now=nowMs??watch.ElapsedMilliseconds;
             int delta=Spikes.Check(key,population,now,limit);
             if(delta>0){
+                if(star!=null)Tactical.NoteAreaWarning(star,DateTime.UtcNow);
                 if(isHork){
                     string title="霍尔吉森 隐投队伍加人 (+"+delta+" → "+population+" 人)";
                     string detail=title+" 本地人数突增，请关注隐投集结/出发动向";
@@ -221,12 +246,27 @@ namespace LocalWatch
                 var z=area.Zone;var place=z.Location;
                 var title=area.Card.Get<TextBlock>("Title");
                 string sys=area.Locator.Value(place);
+                bool fromLog=sys=="" && area.ClientSystem!="" && (place==null || place.Box==null);
+                if(fromLog)sys=area.ClientSystem;
                 title.Text=sys==""?"待定位":sys;
-                title.ToolTip=area.Locator.Source(place)+"  "+z.Device+"   "+z.Width+" × "+z.Height+"   ("+z.X+", "+z.Y+")\n"+
+                title.ToolTip=(fromLog?"角色本地日志":area.Locator.Source(place))+"  "+z.Device+"   "+z.Width+" × "+z.Height+"   ("+z.X+", "+z.Y+")\n"+
                     (place==null?"点击「设星系」配置定位":place.Pilot+" "+area.Locator.Esi.Error+" "+area.Locator.ScreenError);
             }
             var groups=enabled.GroupBy(GroupKey,StringComparer.OrdinalIgnoreCase).ToList();
             choices=groups.Select(g=>g.Key).ToList();
+            // Select an entire matching roster, never substitute a different system in its text.
+            if(selectClient){
+                var box=Main.Get<TextBox>("Message");
+                var match=enabled.FirstOrDefault(a=>a.Source==lastClient && a.Live!=null && !a.Failed);
+                if(match==null){
+                    var at=FocusLocation();
+                    if(at!=null)match=enabled.FirstOrDefault(a=>Tactical.Map.Find(GroupKey(a))==at);
+                }
+                if(match!=null){
+                    if(box.IsReadOnly || (box.Text==originalMessage && !box.IsKeyboardFocusWithin))pinnedArea=match.Zone.Id;
+                    selectClient=false;
+                }
+            }
             var anchor=enabled.FirstOrDefault(a=>a.Zone.Id==pinnedArea);
             if(anchor!=null)selected=choices.First(k=>String.Equals(k,GroupKey(anchor),StringComparison.OrdinalIgnoreCase));
             else {selected=choices.FirstOrDefault()??"";pinnedArea=enabled.Count>0?enabled[0].Zone.Id:0;}
@@ -299,6 +339,9 @@ namespace LocalWatch
 
         internal string DefaultLocationSystem(Place draft)
         {
+            var client=FocusLocation();
+            if(client!=null)return client.Name;
+            if(lastClient!=IntPtr.Zero)return draft==null?"":(draft.Manual??"");
             var focused=Tactical==null?null:(Tactical.LastFocusedStar??Tactical.Chart.Selected??Tactical.Chart.Home);
             if(focused!=null && !String.IsNullOrWhiteSpace(focused.Name))return focused.Name;
             return draft==null?"":(draft.Manual??"");
@@ -337,7 +380,7 @@ namespace LocalWatch
                 if(!esiDisabled)error=(area.Locator.Esi.Error+" "+error).Trim();
                 if(error.Trim()!="")note.Text="上次定位提示  "+error.Trim();
                 else if(defaultSystem!="" && !String.Equals(defaultSystem,draft.Manual,StringComparison.OrdinalIgnoreCase))
-                    note.Text=(String.IsNullOrWhiteSpace(draft.Manual)?"":"原设定 "+draft.Manual+"  ")+"已默认选用上一个焦点星系："+defaultSystem;
+                    note.Text=(String.IsNullOrWhiteSpace(draft.Manual)?"":"原设定 "+draft.Manual+"  ")+(lastClient!=IntPtr.Zero?"上次聚焦的游戏客户端：":"上次聚焦的星图位置：")+defaultSystem;
                 Action update=()=>{
                     d.Get<TextBlock>("Pilot").Text=esiDisabled?(draft.HasEsi()?"旧绑定："+draft.Pilot:"没有已绑定的角色"):
                         (draft.HasEsi()?"已绑定 "+draft.Pilot:"尚未授权，可直接框选或手填");

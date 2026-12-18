@@ -1,0 +1,42 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ Title="Vale Intel Tool · 本次更新" Tag="2.7.1.2" Width="630" Height="620" MinWidth="400" MinHeight="330"
+ WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource CanvasBg}"
+ Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}" FontSize="14"
+ TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+ <Border Background="{DynamicResource CanvasBg}" Padding="22,18">
+ <DockPanel>
+  <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,14">
+   <TextBlock Text="本次更新" FontSize="22" FontWeight="Bold"/>
+   <Border VerticalAlignment="Center" Background="{DynamicResource RaisedBg}" CornerRadius="4" Padding="9,3" Margin="12,0,0,0">
+    <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=Window}}" FontFamily="Consolas" Foreground="{DynamicResource AccentSoft}"/>
+   </Border>
+  </StackPanel>
+  <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+   <Button DockPanel.Dock="Right" Name="CloseChanges" Content="知道了" Width="90" Height="32" IsDefault="True" IsCancel="True"/>
+   <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource Dim}" FontSize="12" Text="在「关于 → 本次更新」中可再次查看"/>
+  </DockPanel>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel>
+    <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="6" Padding="15,12">
+     <StackPanel>
+      <TextBlock Text="收到「离开本地」，何时才报安全？" FontSize="16" FontWeight="SemiBold"/>
+      <TextBlock Text="收到 clr 后至少等待 120 秒。只有该星系及星门三跳内连续 180 秒没有预警，才提示「星系安全」。" TextWrapping="Wrap" LineHeight="22" Margin="0,6,0,0"/>
+      <TextBlock Text="离开前的预警也算。比如 12:00 报离开，12:01 邻近星系又报敌，最早 12:04 才会提示安全。" Foreground="{DynamicResource SubText}" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
+     </StackPanel>
+    </Border>
+    <TextBlock Text="多开时，预警跟随上一个游戏窗口" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,4"/>
+    <TextBlock Text="切回 VIT 后，先核对「英文预警」里的星系和名单，再点「复制预警」。找不到角色位置时，可点「设置星系」手填。" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource SubText}"/>
+    <TextBlock Text="左栏更宽，舰型识别更准" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,4"/>
+    <TextBlock Text="默认宽度从 372 调至 408，拖动分隔线可调整。频道中的 hurricanes 现在会识别为暴风级，不再列作角色名。" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource SubText}"/>
+    <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Accent}" BorderThickness="3,0,0,0" Padding="12,9" Margin="0,14,0,0">
+     <StackPanel>
+      <TextBlock Text="自愿支持与问题反馈" FontSize="12" Foreground="{DynamicResource Dim}"/>
+      <TextBlock Text="{DynamicResource SupportMessage}" TextWrapping="Wrap" MaxWidth="390" HorizontalAlignment="Left" LineHeight="21" Margin="0,4,0,0" Foreground="{DynamicResource AccentSoft}"/>
+     </StackPanel>
+    </Border>
+    <TextBlock Text="账号风险：自动读屏可能违反游戏规则。请先查阅 CCP 政策，谨慎启用。" FontSize="12.5" FontWeight="SemiBold" Margin="0,12,0,0" TextWrapping="Wrap"/>
+   </StackPanel>
+  </ScrollViewer>
+ </DockPanel>
+ </Border>
+</Window>
