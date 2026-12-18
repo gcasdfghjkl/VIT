@@ -242,10 +242,10 @@ namespace LocalWatch
                 if(focus && hull=="")hull=watch.Evidence.Hull;
                 string[] pilots=loss||clear||missing?new string[0]:item.Targets;
                 string essCountdown=ess?(item.EssDurationSeconds>0?"倒计时 "+ChannelIntel.FormatCountdown((int)Math.Ceiling(left)):"等待倒计时确认")+(item.EssBank!=""?" "+item.EssBank:""):"";
-                string row=ess?essCountdown:missing?"三跳静默观察 · 还需 "+(int)Math.Ceiling(left)+"s":loss?item.Brief:focus?(hull==""&&watch.Manual?"手标 "+watch.Name:hull==""?watch.Evidence.WatchReason:hull):
+                string row=ess?essCountdown:missing?"四跳及同星座 · 还需 "+(int)Math.Ceiling(left)+"s":loss?item.Brief:focus?(hull==""?watch.Label:hull):
                     pilots.Length==0?item.Brief:ChannelIntel.PilotRow(item);
 
-                string detail=ess?(hull!=""?hull:(item.Quantity!=""?item.Quantity+"人":"")):focus?(watch.Name==""?"星系线索":(item.Targets.Length>1?watch.Name+" ":"")+watch.Verification)+"  "+(int)Math.Ceiling(left)+"s":
+                string detail=ess?(hull!=""?hull:(item.Quantity!=""?item.Quantity+"人":"")):focus?(watch.Interdictor!=null?watch.Label+" · 轻拦 "+watch.Interdictor.Place:watch.Name==""?"星系线索":(item.Targets.Length>1?watch.Name+" ":"")+watch.Verification)+"  "+(int)Math.Ceiling(left)+"s":
                     track!=null?String.Join(" → ",track.Stops.Select(s=>s.At.Name)):"";
                 bool scan=item.Scan!=null && !clear && !missing && !loss;
                 if(scan && !ess && !focus)row=item.Summary;

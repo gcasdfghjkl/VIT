@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 namespace LocalWatch
 {
-    enum Cue { Initial, Details, Suspected, Confirmed, Clear, KillBurst, MassEntry, Horkkisen, Local, BigLoss, Wormhole, KillReport, OwnLoss }
+    enum Cue { Initial, Details, Suspected, Confirmed, Clear, KillBurst, MassEntry, Horkkisen, Local, BigLoss, Wormhole, KillReport, OwnLoss, BattleReport, NotablePilot }
 
     // One observation per system, even if several screens or channels see it.
     sealed class SoundSite
@@ -38,8 +38,8 @@ namespace LocalWatch
         {
             AddReport(w.Latest);
             LowPriority=false;
-            Suspects.Add(w.Name);
-            if(w.HasCovertHistory && Confirmed.Add(w.Name))Evidence.Add(w.Tags.Label+" · "+w.Name);
+            Suspects.Add(w.Label);
+            if(w.Confirmed && Confirmed.Add(w.Label))Evidence.Add(w.Basis+" · "+w.Label);
         }
     }
     sealed class Notice
@@ -162,11 +162,25 @@ namespace LocalWatch
         {
             return e.ReportKillId>0?"km/"+e.ReportKillId+"/"+e.OwnLoss:String.Join("\u001f",e.Channel,e.Time.Ticks.ToString(),e.Pilot,e.Text);
         }
+        internal static string ChannelTitle(Signal e)
+        {
+            return (e.At==null?"":e.Place+"  /  ")+e.Pilot+(e.KillReport && !String.IsNullOrEmpty(e.Pilot)?"：":"");
+        }
         internal void NotifyChannelReports(IEnumerable<Signal> reports,DateTime now,long? nowMs=null)
         {
             if(exiting || editing || confirmingLocalRisk || (interactive && !startupHandled))return;
             var since=now.AddSeconds(-15);
             foreach(var key in channelSeen.Where(p=>p.Value<now).Select(p=>p.Key).ToArray())channelSeen.Remove(key);
+            foreach(var e in reports.Where(r=>r.Kind=="危险" && r.Time>=since && r.Time<=now && r.At!=null && !r.KillReport && !r.Wormhole)){
+                if(config.ExcludedMuteAll && IsExcludedSystem(e.At.Name))continue;
+                foreach(var name in e.Targets){
+                    string note=Notable.Find(name);if(note=="")continue;
+                    string key="notable/"+name.ToUpperInvariant();if(channelSeen.ContainsKey(key))continue;
+                    channelSeen[key]=now.AddMinutes(3);
+                    ShowEdge(Cue.NotablePilot,1,name+" · "+e.Place,note);
+                    RecordSound(1,e.Jumps,false,"知名角色",new SoundSite(e.Place,e.Jumps),name+" · "+note,"频道");
+                }
+            }
             var recent=reports.Where(e=>(e.KillReport || e.Wormhole) && e.Time>=since && e.Time<=now && !e.SpecialWatch &&
                 !(config.ExcludedMuteAll && e.At!=null && IsExcludedSystem(e.At.Name)))
                 .OrderBy(e=>e.Time).ToArray();
@@ -175,7 +189,7 @@ namespace LocalWatch
                 string key=ChannelEventKey(e);
                 if(channelSeen.ContainsKey(key))continue;
                 channelSeen[key]=now.AddMinutes(3);
-                string title=e.At==null?e.Pilot:e.Place+"  /  "+e.Pilot;
+                string title=ChannelTitle(e);
                 ShowEdge(cue,cue==Cue.OwnLoss?2:1,title,e.Text);
                 string cause=cue==Cue.Wormhole?"虫洞活动":cue==Cue.OwnLoss?"队友自损":"频道击毁";
                 Tactical.StampJump(e);
@@ -247,7 +261,7 @@ namespace LocalWatch
         internal bool NotifyAllClear(string systemName,int hops,long? nowMs=null,bool record=true)
         {
             long now=nowMs??watch.ElapsedMilliseconds;
-            if(record)ShowEdge(Cue.Clear,1,systemName+"   /   "+hops+" 跳","星系安全  ·  3 跳内已连续 180 秒无预警","c/"+systemName);
+            if(record)ShowEdge(Cue.Clear,1,systemName+"   /   "+hops+" 跳","星系安全 · 四跳内及同星座 180 秒无预警","c/"+systemName);
             if(record)RecordSound(1,hops,false,"解除警报",new SoundSite(systemName,hops));
             if(!config.ChannelSound)return true;
             if(!soundPolicy.CanPlayCue(Cue.Clear,now))return false;

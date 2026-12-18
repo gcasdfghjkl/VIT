@@ -21,13 +21,23 @@ namespace LocalWatch
         public readonly string Title,Detail,Label,Color;
         public readonly long Until;
         public readonly bool Urgent,Flash;
-        public readonly string Link;
-        public EdgeItem(long now,Cue cue,int level,string title,string detail,long killId=0,Settings settings=null)
+        public readonly string Link,BackupLink;
+        public readonly bool IsBattle;
+        static string BattleLink(string value)
+        {
+            Uri uri;
+            if(!Uri.TryCreate(value,UriKind.Absolute,out uri) || uri.Scheme!=Uri.UriSchemeHttps ||
+                !uri.IsDefaultPort || uri.UserInfo.Length!=0 || (uri.Host!="br.evetools.org" && uri.Host!="warbeacon.net"))return null;
+            return uri.AbsoluteUri;
+        }
+        public EdgeItem(long now,Cue cue,int level,string title,string detail,long killId=0,Settings settings=null,string primary=null,string backup=null)
         {
             Title=title;Detail=(detail??"").Replace('\r',' ').Replace('\n',' ');
             Flash=cue==Cue.Local || cue==Cue.MassEntry;
+            IsBattle=cue==Cue.BattleReport;
+            if(IsBattle){Link=BattleLink(primary);BackupLink=BattleLink(backup);}
             if(cue==Cue.BigLoss && killId>0)Link=new Battle{Id=killId}.Link;
-            int seconds=Flash?(settings==null?8:settings.EntrySeconds):cue==Cue.BigLoss?(settings==null?12:settings.LossSeconds):(settings==null?5:settings.EdgeSeconds);
+            int seconds=Flash?(settings==null?8:settings.EntrySeconds):(cue==Cue.BigLoss || IsBattle)?(settings==null?12:settings.LossSeconds):(settings==null?5:settings.EdgeSeconds);
             Until=now+seconds*1000L;
             Urgent=Flash || cue==Cue.Confirmed || cue==Cue.Suspected || cue==Cue.Horkkisen || level==3;
             switch(cue){
@@ -39,6 +49,8 @@ namespace LocalWatch
                 case Cue.Clear:Label="解除警报";Color="#58E4BE";break;
                 case Cue.KillBurst:Label="战报激增";Color="#FFAD56";break;
                 case Cue.BigLoss:Label="乐子提醒";Color="#FFDA76";break;
+                case Cue.BattleReport:Label="BR 战报";Color="#FFDA76";break;
+                case Cue.NotablePilot:Label="知名角色";Color="#7DD3FC";break;
                 case Cue.Wormhole:Label="虫洞活动";Color="#57E1D9";break;
                 case Cue.KillReport:Label="频道击毁";Color="#8BC7FF";break;
                 case Cue.OwnLoss:Label="队友自损";Color="#FFB962";break;
@@ -109,6 +121,12 @@ namespace LocalWatch
             return new TextBlock{Text=value,FontSize=size,Foreground=UI.Ink(color),FontFamily=new FontFamily("Microsoft YaHei UI"),
                 TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center};
         }
+        static void AddLink(StackPanel strip,string caption,string url)
+        {
+            if(url==null)return;
+            var link=Text(caption,12,"#7DD3FC");link.TextDecorations=TextDecorations.Underline;
+            link.Height=20;link.Padding=new Thickness(5,0,0,0);link.Tag=url;strip.Children.Add(link);
+        }
         internal static Border Card(EdgeItem item,bool left=false)
         {
             var body=new StackPanel{Margin=new Thickness(10,0,10,0),VerticalAlignment=VerticalAlignment.Center};
@@ -117,16 +135,17 @@ namespace LocalWatch
             var name=Text(item.Title,14,"#F4F4F5");name.FontWeight=FontWeights.SemiBold;
             heading.Children.Add(badge);heading.Children.Add(name);body.Children.Add(heading);
             var row=new DockPanel{Margin=new Thickness(0,2,0,0)};
-            if(item.Link!=null){
-                var link=Text("打开 zKB ↗",12,"#7DD3FC");link.TextDecorations=TextDecorations.Underline;
-                link.Height=20;link.Padding=new Thickness(5,0,0,0);DockPanel.SetDock(link,Dock.Right);row.Children.Add(link);
-                body.Tag=link;
+            if(item.Link!=null || item.BackupLink!=null){
+                var strip=new StackPanel{Orientation=Orientation.Horizontal};
+                AddLink(strip,item.IsBattle?"主站 ↗":"打开 zKB ↗",item.Link);
+                AddLink(strip,"备用入口 ↗",item.BackupLink);
+                DockPanel.SetDock(strip,Dock.Right);row.Children.Add(strip);body.Tag=strip;
             }
             row.Children.Add(Text(item.Detail,12,"#D4D4D8"));body.Children.Add(row);
             return new Border{Width=CardWidth,Height=54,Background=UI.Ink("#FB18181C"),CornerRadius=new CornerRadius(1),
                 BorderThickness=left?new Thickness(0,0,4,0):new Thickness(4,0,0,0),BorderBrush=UI.Ink(item.Color),Child=body};
         }
-        // The stack stays WS_EX_TRANSPARENT. Only the settled zKB text gets its own
+        // The stack stays WS_EX_TRANSPARENT. Only the settled link strip gets its own
         // tiny non-activating popup; never intercept a game click during animation.
         void CloseLinks()
         {
@@ -137,7 +156,7 @@ namespace LocalWatch
         {
             if(!IsVisible)return;
             foreach(var item in queue.Items){
-                if(item.Link==null)continue;
+                if(item.Link==null && item.BackupLink==null)continue;
                 Popup old;
                 if(item.Until<=clock.ElapsedMilliseconds){
                     if(links.TryGetValue(item,out old)){old.IsOpen=false;links.Remove(item);}continue;
@@ -145,12 +164,17 @@ namespace LocalWatch
                 if(links.ContainsKey(item))continue;
                 var card=views[item];var shift=(TranslateTransform)card.RenderTransform;
                 if(shift.X!=0 || shift.Y!=queue.Items.IndexOf(item)*Stride)continue;
-                var anchor=(TextBlock)((StackPanel)card.Child).Tag;
+                var anchor=(StackPanel)((StackPanel)card.Child).Tag;
                 if(anchor.ActualWidth<1)continue;
-                var hit=new Border{Width=anchor.ActualWidth,Height=anchor.ActualHeight,Background=UI.Ink("#01000000"),
-                    ToolTip=item.Link,Cursor=Cursors.Hand};
-                hit.MouseLeftButtonUp+=(s,e)=>{e.Handled=true;Tactical.Open(item.Link);};
-                var popup=new Popup{PlacementTarget=anchor,Placement=PlacementMode.Relative,Child=hit,
+                var hits=new StackPanel{Orientation=Orientation.Horizontal};
+                foreach(TextBlock link in anchor.Children){
+                    string url=(string)link.Tag;
+                    var hit=new Border{Width=link.ActualWidth,Height=link.ActualHeight,Background=UI.Ink("#01000000"),
+                        ToolTip=url,Cursor=Cursors.Hand};
+                    hit.MouseLeftButtonUp+=(s,e)=>{e.Handled=true;Tactical.Open(url);};
+                    hits.Children.Add(hit);
+                }
+                var popup=new Popup{PlacementTarget=anchor,Placement=PlacementMode.Relative,Child=hits,
                     AllowsTransparency=true,StaysOpen=true,Focusable=false};
                 links[item]=popup;popup.IsOpen=true;
             }
@@ -193,7 +217,7 @@ namespace LocalWatch
         {
             return Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==device)??Screen.FromHandle(main);
         }
-        public void Push(Window main,Settings settings,Cue cue,int level,string title,string detail,long killId)
+        public void Push(Window main,Settings settings,Cue cue,int level,string title,string detail,long killId,string primary=null,string backup=null)
         {
             if(!IsVisible){
                 var work=Destination(settings.EdgeScreen,new WindowInteropHelper(main).Handle).WorkingArea;
@@ -210,12 +234,12 @@ namespace LocalWatch
                 Show();
                 if(!SetWindowPos(new WindowInteropHelper(this).Handle,new IntPtr(-1),target.X,target.Y,w,h,0x0010)){Hide();return;}
             }
-            Enqueue(cue,level,title,detail,killId,settings);
+            Enqueue(cue,level,title,detail,killId,settings,primary,backup);
         }
-        internal void Enqueue(Cue cue,int level,string title,string detail,long killId=0,Settings settings=null)
+        internal void Enqueue(Cue cue,int level,string title,string detail,long killId=0,Settings settings=null,string primary=null,string backup=null)
         {
             long now=clock.ElapsedMilliseconds;
-            queue.Add(new EdgeItem(now,cue,level,title,detail,killId,settings),now);LayoutCards();timer.Start();
+            queue.Add(new EdgeItem(now,cue,level,title,detail,killId,settings,primary,backup),now);LayoutCards();timer.Start();
         }
     }
 
@@ -290,7 +314,11 @@ namespace LocalWatch
             if(edge!=null){edge.Close();edge=null;}
             previousSites.Clear();specialEdges.Clear();
         }
-        void ShowEdge(Cue cue,int tone,string title,string detail,string key=null,long killId=0)
+        internal void ShowBattleEdge(string title,string detail,string primary,string backup)
+        {
+            ShowEdge(Cue.BattleReport,1,title,detail,primary:primary,backup:backup);
+        }
+        void ShowEdge(Cue cue,int tone,string title,string detail,string key=null,long killId=0,string primary=null,string backup=null)
         {
             if(!interactive || !startupHandled || !config.EdgeAlerts || exiting || editing)return;
             if(key!=null){
@@ -301,7 +329,7 @@ namespace LocalWatch
             }
             try{
                 if(edge==null)edge=new EdgeWindow(config.EdgeLeft);
-                edge.Push(Main,config,cue,tone,title,detail,killId);
+                edge.Push(Main,config,cue,tone,title,detail,killId,primary,backup);
             }catch(Exception e){CloseEdges();Log("桌面滑条显示失败："+e.Message,true);}
         }
         void ShowReports(List<SoundSite> sites)

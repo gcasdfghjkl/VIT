@@ -46,24 +46,29 @@ namespace LocalWatch
         public bool Plotted;
         public int[] Gates;
         internal Universe Universe;
-        int[] quietArea;
+        int[] quietArea,covertArea;
+        internal int[] ConstellationMembers;
         // Gate topology is fixed for the lifetime of this universe. Never use bridge routes here.
         internal int[] QuietArea()
         {
-            if(quietArea!=null)return quietArea;
+            return quietArea??(quietArea=GateArea(4).Concat(ConstellationMembers??new int[0]).Distinct().ToArray());
+        }
+        internal int[] CovertArea(){return covertArea??(covertArea=GateArea(3));}
+        int[] GateArea(int radius)
+        {
             var ids=new HashSet<int>{Id};
             var queue=new Queue<Star>();queue.Enqueue(this);
-            for(int depth=0;depth<3;depth++){
+            for(int depth=0;depth<radius;depth++){
                 for(int remaining=queue.Count;remaining>0;remaining--){
                     var star=queue.Dequeue();
                     if(star.Gates==null)continue;
                     foreach(int id in star.Gates){
                         Star next;
-                        if(ids.Add(id) && depth<2 && Universe!=null && Universe.Stars.TryGetValue(id,out next))queue.Enqueue(next);
+                        if(ids.Add(id) && depth+1<radius && Universe!=null && Universe.Stars.TryGetValue(id,out next))queue.Enqueue(next);
                     }
                 }
             }
-            return quietArea=ids.ToArray();
+            return ids.ToArray();
         }
         public string Sec {get{return (Security>0 && Security<0.05?0.1:Security).ToString("0.0",CultureInfo.InvariantCulture);}}
     }
@@ -89,6 +94,10 @@ namespace LocalWatch
                     if(p[2]!="")Index[p[2]]=star;
                     Index[star.Name]=star;
                 }
+            }
+            foreach(var group in Stars.Values.Where(s=>s.ConstellationId>0).GroupBy(s=>s.ConstellationId)){
+                var members=group.Select(s=>s.Id).ToArray();
+                foreach(var star in group)star.ConstellationMembers=members;
             }
             ColorSystems();
             using(var f=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("Regions.tsv"))){

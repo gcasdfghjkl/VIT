@@ -83,6 +83,8 @@ namespace LocalWatch
         public bool ChannelSound=true,ShowHistory;
         public bool EdgeAlerts=true,BigLossAlerts;
         public bool EdgeLeft,LocalRiskAccepted;
+        public bool LocalPreview,PreviewAccepted;
+        internal bool LocalAllowed(){return LocalPreview && PreviewAccepted && LocalRiskAccepted;}
         public string EdgeScreen="";
         public int EdgeSeconds=5,EntrySeconds=8,LossSeconds=12;
         public int UrgentJumps=2,MediumJumps=4,SoundJumps=6;
@@ -112,6 +114,8 @@ namespace LocalWatch
             var codec = new System.Web.Script.Serialization.JavaScriptSerializer();
             var fields=codec.Deserialize<Dictionary<string,object>>(json);
             var s=codec.ConvertToType<Settings>(fields);
+            if(!fields.ContainsKey("LocalPreview") && s.LocalRiskAccepted && s.FirstRunSeen)
+                s.LocalPreview=s.PreviewAccepted=true;
             // Migrate only the previous default, not a manually resized sidebar.
             if(!fields.ContainsKey("LastSeenVersion") && s.Sidebar==372)s.Sidebar=DefaultSidebar;
             s.MarkedDroppers=(s.MarkedDroppers??new List<string>()).Where(n=>!String.IsNullOrWhiteSpace(n)&&n.Length<=37)

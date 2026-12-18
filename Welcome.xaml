@@ -11,7 +11,7 @@
      <StackPanel Orientation="Horizontal">
       <TextBlock Text="Vale Intel Tool (VIT)" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
       <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="7,1" Margin="10,0,0,0" VerticalAlignment="Center">
-       <TextBlock Name="WelcomeVersion" Text="2.7.1.3" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
+       <TextBlock Name="WelcomeVersion" Text="2.8.0.1" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
       </Border>
      </StackPanel>
      <TextBlock Text="欢迎使用 · 快速上手教程、隐私保护与账号风险须知" FontSize="12.5" Foreground="{DynamicResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
@@ -99,7 +99,7 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
         <TextBlock Text="✓" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource InkSafe}" Margin="12,0,0,0" VerticalAlignment="Top"/>
         <StackPanel Grid.Column="1" Margin="12,0,0,0">
-         <TextBlock Text="涉及的角色：手动查询名单、频道关注对象及选中分析的名单。" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource SubText}"/>
+         <TextBlock Text="核验对象包括明确单人危险报点、隐投关注对象和手动查询的角色。" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource SubText}"/>
          <TextBlock Text="角色查询和威胁分析仅提交上面列出的名字或角色 ID。" FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
          <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"><Run Text="查询与自动核验会访问 ESI 和 zKillboard。点击「分析名单」或「LocalThreat」会将匹配的角色名发送给"/><Run Text="第三方 LocalThreat" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/><Run Text="，生成可分享的报告。"/></TextBlock>
         </StackPanel>
@@ -160,7 +160,7 @@
         </Border>
         <StackPanel Grid.Column="1">
          <TextBlock Text="本地名单选区监控" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0"/>
-         <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"><Run Text="在左侧栏"/><Run Text="「选区管理」" Foreground="{DynamicResource TextBrush}"/><Run Text="点"/><Run Text="「新增选区」" Foreground="{DynamicResource TextBrush}"/><Run Text="，框住游戏本地紧凑名单的小人头人数、声望图标与名字列（可先用"/><Run Text="「模拟名单」" Foreground="{DynamicResource TextBrush}"/><Run Text="体验校准）；开启监控后连续看到非友善约 "/><Run Text="2.2 秒" FontWeight="SemiBold" Foreground="{DynamicResource InkWarn}"/><Run Text="响铃，切窗或遮挡自动暂缓，"/><Run Text="人数激增立刻告警" FontWeight="SemiBold" Foreground="{DynamicResource InkDanger}"/><Run Text="。"/></TextBlock>
+         <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"><Run Text="先在齿轮设置开启「本地预警（灰度）」，再到左侧栏"/><Run Text="「选区管理」" Foreground="{DynamicResource TextBrush}"/><Run Text="点"/><Run Text="「新增选区」" Foreground="{DynamicResource TextBrush}"/><Run Text="，框住游戏本地紧凑名单的小人头人数、声望图标与名字列（可先用"/><Run Text="「模拟名单」" Foreground="{DynamicResource TextBrush}"/><Run Text="体验校准）；开启监控后连续看到非友善约 "/><Run Text="2.2 秒" FontWeight="SemiBold" Foreground="{DynamicResource InkWarn}"/><Run Text="响铃，切窗或遮挡自动暂缓，"/><Run Text="人数激增立刻告警" FontWeight="SemiBold" Foreground="{DynamicResource InkDanger}"/><Run Text="。"/></TextBlock>
         </StackPanel>
        </Grid>
 

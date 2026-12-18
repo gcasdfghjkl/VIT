@@ -35,6 +35,8 @@ $common += 'LocalRisk.cs'
 $common += @('DScan.cs','DScanReports.cs')
 $common += @('HullMemory.cs','AuthorBridges.cs','/resource:JumpBridges.json','/resource:WestA.tsv')
 $common += @('/resource:Welcome.xaml','/resource:Changes.xaml')
+$common += @('CovertRules.cs','Manual.cs','/resource:HELP.md')
+$common += @('Notable.cs','BattleReport.cs')
 $output='VIT.exe'
 if ($Staged) {
     New-Item -ItemType Directory -Force -Path 'dist\beta' | Out-Null

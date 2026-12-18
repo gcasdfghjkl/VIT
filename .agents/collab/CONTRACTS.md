@@ -1,5 +1,9 @@
 # VIT UI ↔ Code-Behind Interface Contracts
 
+2.8.0.1 supersedes 2.7.2. Lead adds CheckBox LocalPreview in Main.xaml settings and retains OpenManual. Old AutoMonitor ID unchanged.
+
+2.7.2: lead adds Main.xaml Button OpenManual for embedded HELP.md; keep existing keys, tutorial and rules controls.
+
 2.7.1.2: lead adds About.xaml Button OpenChanges, Main.xaml resource SupportMessage and Changes.xaml Button CloseChanges. Changes.xaml Window.Tag must match the assembly release. Keep all prior names and keys. No agent edits XAML.
 
 2.7.1.1: lead adds Main.xaml Button EdgeTiming opening a code-built duration page. Preserve all other names and keys including event history Grip StackPanel. Channel list gets compact source and region badges. No changes to chart controls.

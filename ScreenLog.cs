@@ -29,8 +29,10 @@ namespace LocalWatch
         internal readonly DateTime At=DateTime.UtcNow;
         internal readonly List<ScreenWord[]> Rows=new List<ScreenWord[]>();
         static readonly Regex words=new Regex(@"[a-zA-Z0-9'._-]+|[\u4e00-\u9fff]+",RegexOptions.Compiled);
-        static readonly Regex directionWrap=new Regex(@"\bwent(?:\s+to)?\s*$",RegexOptions.IgnoreCase|RegexOptions.Compiled);
-        static readonly Regex shortTail=new Regex(@"(?<=\bwent\s)(?:to\s+)?[a-z0-9]{1,3}-\s*$",RegexOptions.IgnoreCase|RegexOptions.Compiled);
+        readonly HashSet<int> engineStarts=new HashSet<int>();
+        internal void BeginEngine(){engineStarts.Add(Rows.Count);}
+        static readonly Regex chatHeader=new Regex(@"^\s*\[?\s*\d{1,2}:\d\d(?::\d\d)?\s*\]?\s+",RegexOptions.Compiled);
+        static readonly Regex shortTail=new Regex(@"(?<![a-z0-9_-])[a-z0-9]{1,3}-\s*$",RegexOptions.IgnoreCase|RegexOptions.Compiled);
         static string Key(string s){return new string(s.Where(Char.IsLetterOrDigit).Select(Char.ToUpperInvariant).ToArray());}
         static string FuzzyKey(string key)
         {
@@ -45,33 +47,40 @@ namespace LocalWatch
             return new string(chars);
         }
 
-        IEnumerable<ScreenWord[]> CandidateRows()
+        IEnumerable<ScreenWord[]> CandidateRows(int maxBody)
         {
             for(int i=0;i<Rows.Count;i++){
                 var row=Rows[i];yield return row;
-                // Chat can wrap a short destination onto its own line. Require
-                // a match spanning the break, still checked against the full log below.
-                if(i+1>=Rows.Count || row.Length==0 || row[row.Length-1].Ink!=LinkInk.Plain ||
-                    !directionWrap.IsMatch(String.Join(" ",row.Select(w=>w.Text))))continue;
-                var next=Rows[i+1];
-                if(next.Length==0 || next.Any(w=>w.Ink!=LinkInk.Plain))continue;
-                int length=Key(String.Concat(next.Select(w=>w.Text))).Length;
-                if(length>0 && length<=7)yield return row.Concat(next).ToArray();
+                // Wrapping can split any part of a report, including a surname.
+                // Never join OCR engines. Stop before another chat header or when
+                // the continuation alone is too long to fit any log message.
+                int tail=0;
+                for(int j=i+1;j<Rows.Count && !engineStarts.Contains(j);j++){
+                    var next=Rows[j];
+                    if(next.Length==0 || chatHeader.IsMatch(String.Join(" ",next.Select(w=>w.Text))))break;
+                    int length=next.Sum(w=>Key(w.Text).Length);
+                    if(length==0)break;
+                    tail+=length;
+                    if(tail>=maxBody)break;
+                    row=row.Concat(next).ToArray();
+                    yield return row;
+                }
             }
         }
         internal Dictionary<Signal,Signal> Match(Universe map,Signal[] recent,string[] keywords,string[] marked=null)
         {
             var result=new Dictionary<Signal,Signal>();
             var known=new HashSet<string>(recent.Select(e=>e.Pilot).Concat(recent.SelectMany(e=>e.Targets)).Concat(marked??new string[0]).Where(s=>!String.IsNullOrEmpty(s)),StringComparer.OrdinalIgnoreCase);
-            var bodies=recent.Select(e=>{var body=Key(e.Text);return new{Entry=e,Body=body,Fuzzy=FuzzyKey(body)};}).Where(x=>x.Body.Length>=4).ToArray();
-            foreach(var row in CandidateRows()){
+            var bodies=recent.Select(e=>{var body=Key(e.Text);return new{Entry=e,Body=body,Fuzzy=FuzzyKey(body)};}).Where(x=>x.Body.Length>=3).ToArray();
+            if(bodies.Length==0)return result;
+            foreach(var row in CandidateRows(bodies.Max(x=>x.Body.Length))){
                 var glyphs=new List<ScreenWord>();
                 foreach(var w in row)glyphs.AddRange(Enumerable.Repeat(w,Key(w.Text).Length));
                 string text=Key(String.Concat(row.Select(w=>w.Text)));
                 string fuzzyText=FuzzyKey(text);
                 // WinRT can omit a two-letter continuation and misread the clock.
                 // Match the sender AND entire visible body, then use only the log for the tail.
-                if(row.Any(w=>w.Ink==LinkInk.Entity) && directionWrap.IsMatch(String.Join(" ",row.Select(w=>w.Text)))){
+                if(row.Any(w=>w.Ink==LinkInk.Entity) && !bodies.Any(x=>fuzzyText.EndsWith(x.Fuzzy,StringComparison.Ordinal))){
                     var candidates=bodies.Where(x=>!String.IsNullOrWhiteSpace(x.Entry.Pilot) && shortTail.IsMatch(x.Entry.Text) &&
                         fuzzyText.EndsWith(FuzzyKey(Key(x.Entry.Pilot)+Key(shortTail.Replace(x.Entry.Text,""))),StringComparison.Ordinal))
                         .GroupBy(x=>new{x.Entry.Pilot,x.Entry.Channel,x.Entry.Time,x.Entry.Text}).Take(2).ToArray();
@@ -79,7 +88,7 @@ namespace LocalWatch
                         foreach(var candidate in candidates[0]){
                             int visible=Key(shortTail.Replace(candidate.Entry.Text,"")).Length;
                             int offset=text.Length-visible;
-                            if(offset<=0 || glyphs[offset-1]==glyphs[offset])continue;
+                            if(visible<3 || offset<=0 || glyphs[offset-1]==glyphs[offset])continue;
                             var colors=glyphs.Skip(offset).Concat(Enumerable.Repeat(new ScreenWord("",LinkInk.Plain),candidate.Body.Length-visible)).ToArray();
                             var match=Analyze(map,candidate.Entry,keywords,colors,known);
                             if(match!=null && match.Targets.Length>0)result[candidate.Entry]=match;
@@ -87,21 +96,18 @@ namespace LocalWatch
                     }
                 }
                 // Never match a substring in the sender/timestamp. Require a unique full-body suffix (with OCR confusable fallback).
-                bool usedFuzzy=false;
-                var options=bodies.Where(x=>x.Body.Length<=text.Length && text.EndsWith(x.Body,StringComparison.Ordinal))
-                    .OrderByDescending(x=>x.Body.Length).ToList();
-                if(options.Count==0){
-                    options=bodies.Where(x=>x.Fuzzy.Length<=fuzzyText.Length && fuzzyText.EndsWith(x.Fuzzy,StringComparison.Ordinal))
-                        .OrderByDescending(x=>x.Fuzzy.Length).ToList();
-                    usedFuzzy=options.Count>0;
-                }
+                // A short exact suffix (e.g. a separate "Sabre" log) must not
+                // hide a longer full report with one confusable OCR character.
+                var options=bodies.Where(x=>x.Fuzzy.Length<=fuzzyText.Length && fuzzyText.EndsWith(x.Fuzzy,StringComparison.Ordinal))
+                    .OrderByDescending(x=>x.Body.Length).ThenByDescending(x=>text.EndsWith(x.Body,StringComparison.Ordinal)).ToList();
                 if(options.Count==0)continue;
                 var best=options[0];var e=best.Entry;
+                bool usedFuzzy=!text.EndsWith(best.Body,StringComparison.Ordinal);
                 int start=text.Length-best.Body.Length;
                 if(start>0){
                     if(glyphs[start-1]==glyphs[start] || String.IsNullOrEmpty(e.Pilot))continue;
-                    string prefix=usedFuzzy?fuzzyText.Substring(0,start):text.Substring(0,start);
-                    string sender=usedFuzzy?FuzzyKey(Key(e.Pilot)):Key(e.Pilot);
+                    string prefix=fuzzyText.Substring(0,start);
+                    string sender=FuzzyKey(Key(e.Pilot));
                     if(sender.Length==0 || !prefix.EndsWith(sender,StringComparison.Ordinal) ||
                         !prefix.Take(prefix.Length-sender.Length).All(Char.IsDigit))continue;
                 }
@@ -154,8 +160,8 @@ namespace LocalWatch
                     last=i;n++;
                 }
             }
-            // Any white-text (plain) span identified in the sentence is strictly excluded from pilot IDs.
-            if(plainWords.Count>0)pilots.RemoveAll(p=>plainWords.Contains(p));
+            // Only Classify (amber spans) populated pilots. A white occurrence
+            // of the same spelling is not evidence against the linked occurrence.
             var entry=new Signal{Pilot=source.Pilot,Text=body,Time=source.Time,Channel=source.Channel,Colored=true,PlainWords=plainWords.ToArray()};
             // Apply the user's rule to the original text, never to invented OCR words.
             // In enhanced recognition mode, white words are explicitly excluded and only color-verified amber links may become pilot IDs.
@@ -268,6 +274,7 @@ namespace LocalWatch
                     try{Marshal.Copy(gray,0,bits.Scan0,gray.Length);}finally{bright.UnlockBits(bits);}
                     using(var g=Graphics.FromImage(sheet))g.DrawImage(bright,0,0,sheet.Width,sheet.Height);
                     foreach(var engine in new[]{english,chinese}.Where(t=>t!=null)){
+                        frame.BeginEngine();
                         foreach(var line in NameOcr.RecognizeImage(sheet,engine).Lines){
                             var row=new List<ScreenWord>();double prev=0;
                             double lineH=line.Words.Count==0?12:line.Words.Max(w=>w.BoundingRect.Height);

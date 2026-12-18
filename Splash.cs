@@ -393,7 +393,7 @@ namespace LocalWatch
             string pct=((int)Math.Round(effective*100)).ToString()+"%";
             Text(d,pct,"Consolas",12.5,"#7DD3FC",556,367,FontWeights.Bold);
             d.DrawLine(StarChart.PenOf("#272D3B",1),new Point(598,367),new Point(598,383));
-            Tracked(d,"V 2.7.1.3",609,368,101,11,"#94A3B8");
+            Tracked(d,"V 2.8.0.1",609,368,101,11,"#94A3B8");
 
             d.Pop();
 
@@ -408,6 +408,7 @@ namespace LocalWatch
         internal static string ReadyText(Settings config)
         {
             int count=config.Zones.Count(z=>z.Enabled && z.Configured());
+            if(!config.LocalAllowed())return "本地预警（灰度）已关闭 · 可在设置中开启";
             if(count==0)return config.Zones.Count==0?"尚未设置监控区域，请先框选本地名单":"所有监控区域均已停用";
             if(config.AutoMonitor && !config.LocalRiskAccepted)return count+" 个监控区域等待账号风险确认";
             return config.AutoMonitor?"即将启动 "+count+" 个监控区域":"已加载 "+count+" 个区域，自动监控已关闭";

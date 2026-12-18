@@ -3,7 +3,10 @@
 > Updated by DSH Coordinator / `fast-worker`. Shared-file locks (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) must be recorded here before editing.
 
 ## Active Locks
-- All locks released. No Claude or XAML contract changes.
+- All locks released. No Claude.
+
+## Task Queue (v2.8.0.1 stable)
+- Done: color272 amber IDs; watch272 covert pairing; audit272 review; manual272 and notes272 docs; du280 departures; br280 link research; edge280 clickable reports; famous280 public characters. Lead integrated confirmation, pilot tags, manual, preview consent, quiet area, BR alerts, UI, tests and packaging.
 
 ## Task Queue (v2.7.1.3 stable)
 - Done: pilot13 direction parsing and color matching; verify13 independent zKB counters; audit13 reviewed OCR fallback; docs13 release docs. Lead integrated real image regression, roster isolation and bridge endpoint hints. 1942 checks including optional screenshot + XAML render; live ESI/zKB verified.

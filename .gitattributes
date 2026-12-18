@@ -6,4 +6,5 @@
 *.tsv text eol=lf
 JumpBridges.json text eol=lf
 JumpBridges.md text eol=lf
+HELP.md text eol=lf
 *.png binary

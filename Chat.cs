@@ -67,6 +67,12 @@ namespace LocalWatch
         internal DateTime HullMemoryAt;
         public string[] Targets=new string[0];
         public string[] PlainWords=new string[0];
+        // Original, position-based screen evidence. Targets is a display list,
+        // not a source of links when a log is reanalysed.
+        internal string ColorMask;
+        internal string[] AmberPilots;
+        internal string DuPilot;
+        internal bool PartialDeparture {get{return DuPilot!=null && Kind=="去向不明";}}
         public bool Local,Inferred,HighValue,Colored,IsShuttle,SpecialWatch,EssTheft,Likely;
         public bool Wormhole,KillReport,OwnLoss;
         public long ReportKillId;
@@ -107,6 +113,7 @@ namespace LocalWatch
             var copy=(Signal)MemberwiseClone();
             copy.Targets=(string[])Targets.Clone();
             copy.PlainWords=(string[])PlainWords.Clone();
+            if(AmberPilots!=null)copy.AmberPilots=(string[])AmberPilots.Clone();
             return copy;
         }
     }
@@ -233,7 +240,7 @@ namespace LocalWatch
             bool effectiveColor=colorMode || frame!=null;
             bool changed=lastFrame!=frame || lastColorMode!=effectiveColor;
             // A paused, cleared or toggled enhancement mode must reprocess logs cleanly.
-            if(changed && (frame==null || lastColorMode!=effectiveColor))sessions.Clear();
+            if(lastColorMode!=effectiveColor)sessions.Clear();
             lastFrame=frame;lastColorMode=effectiveColor;
             if(cachedWords!=words || !String.Equals(cachedPath,path,StringComparison.OrdinalIgnoreCase) || cachedChannels!=extra){
                 changed=true;sessions.Clear();keywords=ChannelIntel.Terms(words);cachedWords=words;cachedPath=path;cachedChannels=extra;
@@ -272,16 +279,16 @@ namespace LocalWatch
                 var replacements=frame.Match(map,recent,keywords,knownPilots.ToArray());
                 MatchedRows=replacements.Keys.Select(e=>new{e.Channel,e.Time,e.Pilot,e.Text}).Distinct().Count();
                 foreach(var session in sessions.Values){
-                    int first=session.Entries.FindIndex(e=>replacements.ContainsKey(e) && (!e.Colored || (e.Targets.Length==0 && replacements[e].Targets.Length>0)));
-                    if(first<0)continue;
-                    // Replace rather than mutate published rows. Re-evaluate follow-ups such as 'clr'.
-                    // Color-matched rows strictly exclude white text from pilot IDs; unmatched log rows keep full text parser so IDs & suspected droppers are never dropped.
-                    var history=session.Entries.Take(first).ToList();
-                    foreach(var old in session.Entries.Skip(first)){
+                    if(!session.Entries.Any(e=>replacements.ContainsKey(e) && (!e.Colored || (e.Targets.Length==0 && replacements[e].Targets.Length>0))))continue;
+                    // A provisional text parse can also have corrected an EARLIER
+                    // empty/partial ID. Replay the bounded session in both cases,
+                    // rather than retaining a contaminated prefix or inferred row.
+                    var history=new List<Signal>(session.Entries.Count);
+                    foreach(var old in session.Entries){
                         Signal next;
-                        if(!replacements.TryGetValue(old,out next) || (old.Colored && old.Targets.Length>0 && next.Targets.Length==0)){
-                            if(old.Colored){history.Add(old);continue;}
-                            next=new Signal{Time=old.Time,Channel=old.Channel,Pilot=old.Pilot,Text=old.Text};
+                        if(!replacements.TryGetValue(old,out next) || (old.Colored && old.Targets.Length>0)){
+                            next=new Signal{Time=old.Time,Channel=old.Channel,Pilot=old.Pilot,Text=old.Text,
+                                Colored=old.Colored,ColorMask=old.ColorMask,AmberPilots=old.AmberPilots,PlainWords=old.PlainWords};
                             ChannelIntel.Analyze(map,next,false,null,keywords,null,null,false,null,knownPilots);
                         }
                         if(ChannelIntel.Accepts(next,keywords)){
@@ -312,7 +319,7 @@ namespace LocalWatch
             Events=events.Take(150).ToList();
             ScanRows=events.Where(e=>!e.Local && (e.Kind=="危险" || e.Kind=="安全" || e.ScanId!=null) && ChannelIntel.MatchAny(e.Channel,keys)).Take(800).ToList();
             var matching=events.Where(e=>(keys.Length==0?e.Local:ChannelIntel.MatchAny(e.Channel,keys)) &&
-                (e.Kind=="危险"||e.Kind=="安全"||e.KillReport||e.Wormhole)).ToList();
+                (e.Kind=="危险"||e.Kind=="安全"||e.PartialDeparture||e.KillReport||e.Wormhole)).ToList();
             Intel=matching.Take(400).ToList();
             // Avoid losing evidence at either 400-row cap without changing visible reports.
             var cutoff=now.AddSeconds(-IntelFrame.ClearHistorySeconds);

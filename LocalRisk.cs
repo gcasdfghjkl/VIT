@@ -58,17 +58,35 @@ namespace LocalWatch
         bool confirmingLocalRisk;
         bool ConfirmLocalRisk(Window owner=null)
         {
-            if(!interactive)return true;
+            if(config.LocalAllowed())return true;
+            Main.Get<Grid>("OptionsBar").Visibility=Visibility.Visible;
+            Main.Get<CheckBox>("LocalPreview").Focus();
+            Log("请先在声音与预警设置中开启「本地预警（灰度）」。",true);
+            return false;
+        }
+        internal bool SetLocalPreview(bool enable,Func<int,bool> ask)
+        {
             if(exiting || !config.FirstRunSeen || confirmingLocalRisk)return false;
-            if(config.LocalRiskAccepted)return true;
             confirmingLocalRisk=true;
             try{
-                if(!LocalRiskDialog.ConfirmBoth(step=>!exiting && new LocalRiskDialog(owner??Main,step).ShowDialog()==true) || exiting){
+                if(enable && !(config.PreviewAccepted && config.LocalRiskAccepted) &&
+                    (!LocalRiskDialog.ConfirmBoth(step=>!exiting && ask(step)) || exiting)){
                     if(!exiting)Log("未确认账号风险，本地监控未启动。",true);
                     return false;
                 }
-                config.LocalRiskAccepted=true;Save();return true;
+                if(enable)config.PreviewAccepted=config.LocalRiskAccepted=true;
+                config.LocalPreview=enable;
+                if(!enable && running)Toggle();
+                UpdatePreviewControls();Save();return true;
             }finally{confirmingLocalRisk=false;}
+        }
+        void UpdatePreviewControls()
+        {
+            bool allowed=config.LocalAllowed();
+            Main.Get<CheckBox>("LocalPreview").IsChecked=allowed;
+            Main.Get<CheckBox>("AutoMonitor").IsEnabled=allowed;
+            Main.Get<Button>("Toggle").ToolTip=allowed?"启动或停止本地名单监控":"在声音与预警设置中开启本地预警（灰度）";
+            if(!running)SetState(allowed?"未启动":"灰度关闭","#99ABC4");
         }
     }
 }

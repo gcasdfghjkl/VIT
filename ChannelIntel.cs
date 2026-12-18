@@ -31,7 +31,8 @@ namespace LocalWatch
         static readonly Regex clearReply=new Regex(@"^\s*(?:"+departure+@"|safe|安全)\s*[!！.。]*$",Flags);
         internal static bool IsReportCue(string word){return IsHedgeWord(word) || IsWormholeText(word) || clearReply.IsMatch(word) || nvWord.IsMatch(word) || inquiry.IsMatch(word) || tacticalCue.IsMatch(word) || word.Equals("K162",StringComparison.OrdinalIgnoreCase);}
         static readonly Regex localClear=new Regex(departure,Flags);
-        public static string ClearState(Signal e){return localClear.IsMatch(e.Text??"")?"离开本地":"去向不明";}
+        static readonly Regex duReply=new Regex(@"^\s*(?<name>[a-z0-9_][a-z0-9'._ -]*?)(?:\s*\*\s*[+＋]?\s*|\s*[+＋]\s*|\s+)du\s*[!.！。]*$",Flags);
+        public static string ClearState(Signal e){return e.DuPilot==null && localClear.IsMatch(e.Text??"")?"离开本地":"去向不明";}
         static readonly Regex hullRemainder=new Regex(@"^[|\s*，,。!！]*$",RegexOptions.Compiled);
         static readonly Regex casualText=new Regex(@"^[a-z0-9!！.。,，\s]+$",Flags);
         // WH-JCA, WH-2EZ and NPL-WH are real systems. A lone 洞 needs a word boundary or a tactical context.
@@ -147,7 +148,7 @@ namespace LocalWatch
         }
         internal static bool Accepts(Signal e,string[] keys)
         {
-            return keys.Length==0 || e.Kind=="安全" || e.SpecialWatch || e.EssTheft || e.Wormhole || e.KillReport || MatchAny(e.Text,keys);
+            return keys.Length==0 || e.Kind=="安全" || e.DuPilot!=null || e.SpecialWatch || e.EssTheft || e.Wormhole || e.KillReport || MatchAny(e.Text,keys);
         }
         public static int SplitKnown(string name,HashSet<string> known,List<string> pilots)
         {
@@ -434,14 +435,53 @@ namespace LocalWatch
         }
         static bool AdditionalPilot(Signal previous,Signal message)
         {
-            return previous.Hull!="" && previous.HullMemoryAt==DateTime.MinValue && !previous.KillReport && !previous.Wormhole && previous.ScanId==null &&
+            return !message.Colored && previous.Hull!="" && previous.HullMemoryAt==DateTime.MinValue && !previous.KillReport && !previous.Wormhole && previous.ScanId==null &&
                 previous.Targets.Length>0 && message.Observation!=null && message.Observation.Names.Length>0 &&
                 message.Observation.Names.All(n=>message.Targets.Contains(n,StringComparer.OrdinalIgnoreCase)) &&
                 !previous.Targets.Intersect(message.Observation.Names,StringComparer.OrdinalIgnoreCase).Any();
         }
+        static void ResolveDu(Signal message,List<Signal> earlier)
+        {
+            // Never fall back to the sender, partial-name matching or an older
+            // location after the latest sighting was already cleared.
+            var names=StringComparer.OrdinalIgnoreCase;
+            string fullName=spaces.Replace(message.Text.Trim()," ");
+            Signal sighting=null;
+            for(int i=earlier.Count-1;i>=0;i--){
+                var e=earlier[i];
+                if(e.Channel!=message.Channel || e.Local || e.Time>message.Time || (message.Time-e.Time).TotalSeconds>120)continue;
+                if(!message.Colored && e.Targets.Contains(fullName,names))return;
+                if(e.PartialDeparture && names.Equals(e.DuPilot,message.DuPilot))return;
+                if(e.Kind!="危险" || e.At==null || e.KillReport || e.Wormhole || !e.Targets.Contains(message.DuPilot,names))continue;
+                sighting=e;break;
+            }
+            if(sighting==null)return;
+            var others=new HashSet<string>(names);
+            var departed=new HashSet<string>(names);
+            bool group=false;
+            for(int i=earlier.Count-1;i>=0;i--){
+                var e=earlier[i];
+                if(e.At!=sighting.At || e.Time>message.Time || (message.Time-e.Time).TotalSeconds>150)continue;
+                if(e.Kind=="安全"){
+                    if(e.Time>=sighting.Time && i>earlier.LastIndexOf(sighting))return;
+                    break;
+                }
+                if(e.PartialDeparture){departed.Add(e.DuPilot);continue;}
+                if(e.Kind!="危险")continue;
+                others.UnionWith(e.Targets.Where(t=>!departed.Contains(t)));
+                if(e.Targets.Length==0 || ParseCount(e.Quantity)>e.Targets.Length || e.EssTheft || e.ReportedGroup)group=true;
+            }
+            string pilot=sighting.Targets.First(t=>names.Equals(t,message.DuPilot));
+            others.Remove(pilot);
+            message.At=sighting.At;message.Inferred=true;message.DuPilot=pilot;
+            message.Targets=new[]{pilot};
+            message.Kind=group || others.Count>0?"去向不明":"安全";
+            message.Summary=pilot+" 离开本地 · 去向不明";
+        }
         public static void Context(Signal message,List<Signal> earlier,Universe map=null)
         {
             if(message.Local || message.KillReport || message.Wormhole || (message.Kind!="发言" && message.Kind!="安全" && message.Kind!="危险"))return;
+            if(message.DuPilot!=null){ResolveDu(message,earlier);return;}
             bool clear=clearReply.IsMatch(message.Text);
             // Jump prefix follow-up (e.g. "jump h-5" after an active report or pilot+hull line) resolves target system and carries forward pilot/ship.
             var direction=message.SpecialTag.StartsWith("前往 ",StringComparison.Ordinal)?wentTo.Match(message.Text):Match.Empty;
@@ -456,7 +496,7 @@ namespace LocalWatch
                 if(dest!=null){
                     message.At=dest;message.Kind="危险";
                     if(prevJump!=null){
-                        if(message.Targets.Length==0 && prevJump.Targets.Length>0){message.Targets=(string[])prevJump.Targets.Clone();message.Inferred=true;}
+                        if(!message.Colored && message.Targets.Length==0 && prevJump.Targets.Length>0){message.Targets=(string[])prevJump.Targets.Clone();message.Inferred=true;}
                         if(CanCarry(prevJump,message)){
                             if(message.Hull=="" && prevJump.Hull!=""){CarryHull(prevJump,message);message.Inferred=true;}
                             if(message.WatchReason=="" && prevJump.WatchReason!="")message.WatchReason=prevJump.WatchReason;
@@ -502,13 +542,13 @@ namespace LocalWatch
                     if(cand.Channel!=message.Channel || cand.At==null || cand.Kind!="危险")continue;
                     if(message.Time<cand.Time || (message.Time-cand.Time).TotalSeconds>120)continue;
                     if(earlier.Skip(i+1).Any(e=>e.At==cand.At && e.Kind=="安全"))continue;
-                    if(cand.Targets.Any(t=>message.Targets.Contains(t,StringComparer.OrdinalIgnoreCase) || message.Targets.Any(mt=>IsPartialOf(mt,t) || IsPartialOf(t,mt)))){
+                    if(cand.Targets.Any(t=>message.Targets.Contains(t,StringComparer.OrdinalIgnoreCase) || (!message.Colored && message.Targets.Any(mt=>IsPartialOf(mt,t) || IsPartialOf(t,mt))))){
                         previous=cand;fromSameSender=cand==sameSender;break;
                     }
                 }
             }
-            if(previous==null && pilotPlusHull && !pureHull){
-                // Also match a known target name appearing directly in the follow-up text (works even in color-enhanced mode).
+            if(previous==null && !message.Colored && pilotPlusHull && !pureHull){
+                // Only unverified log text can supply a name outside Targets.
                 for(int i=earlier.Count-1;i>=0;i--){
                     var cand=earlier[i];
                     if(cand.Channel!=message.Channel || cand.At==null || cand.Kind!="危险" || cand.Targets.Length==0)continue;
@@ -532,8 +572,8 @@ namespace LocalWatch
             }
             message.Likely=message.Likely || previous.Likely;
             // Consolidate targets while protecting already-identified spaced IDs (#11).
-            if(message.Targets.Length==0)message.Targets=(string[])previous.Targets.Clone();
-            else{
+            if(!message.Colored && message.Targets.Length==0)message.Targets=(string[])previous.Targets.Clone();
+            else if(!message.Colored){
                 var prevSpaced=previous.Targets.Where(t=>t.Contains(" ")).ToArray();
                 var normalized=message.Targets.Select(t=>prevSpaced.FirstOrDefault(p=>IsPartialOf(t,p))??t);
                 message.Targets=(fromSameSender?previous.Targets.Concat(normalized):normalized)
@@ -630,7 +670,7 @@ namespace LocalWatch
             if(prev==null)return;
             // Rule 1 (#11): If previous already identified a spaced ID, never overwrite or re-correct it on subsequent reports.
             var prevSpaced=prev.Targets.Where(t=>t.Contains(" ")).ToArray();
-            if(prevSpaced.Length>0){
+            if(!entry.Colored && prevSpaced.Length>0){
                 if(entry.Targets.Length==0){
                     if(prevSpaced.Any(p=>entry.Text.IndexOf(p,StringComparison.OrdinalIgnoreCase)>=0 ||
                         p.Split(' ').Any(w=>w.Length>=3 && ContainsAsciiToken(entry.Text,w))))
@@ -642,7 +682,7 @@ namespace LocalWatch
                 }
             }
             // Rule 2 (#11): If new entry has accurate IDs and previous had empty or partial (non-spaced) IDs, supplement/replace old inaccurate info.
-            if(entry.Targets.Length>0 && prevSpaced.Length==0){
+            if(!prev.Colored && entry.Targets.Length>0 && prevSpaced.Length==0){
                 bool prevMissing=prev.Targets.Length==0;
                 bool prevHasPartial=prev.Targets.Any(old=>entry.Targets.Any(neu=>IsPartialOf(old,neu)));
                 if(prevMissing || prevHasPartial){
@@ -657,7 +697,7 @@ namespace LocalWatch
             bool sameContext=sameSenderExplicit || entry.Targets.Length==0 || prev.Targets.Length==0 ||
                 entry.Targets.Any(t=>prev.Targets.Contains(t,StringComparer.OrdinalIgnoreCase));
             if(sameContext){
-                if(sameSenderExplicit && prev.Targets.Length>0){
+                if(!entry.Colored && sameSenderExplicit && prev.Targets.Length>0){
                     entry.Targets=prev.Targets.Concat(entry.Targets).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
                 }
                 if(entry.Hull=="" && prev.Hull!="" && CanCarry(prev,entry)){
@@ -771,9 +811,34 @@ namespace LocalWatch
         }
         public static void Analyze(Universe map,Signal e,bool local,Star current,string[] keywords,string masked=null,string[] linkedPilots=null,bool skipTextPilots=false,HashSet<string> excludedIdWords=null,HashSet<string> knownPilots=null)
         {
-            e.Kind="发言";e.Quantity="";e.ReportedGroup=e.EssRaid=false;
+            if(e.Colored){
+                if(e.AmberPilots==null){
+                    e.AmberPilots=linkedPilots==null?new string[0]:(string[])linkedPilots.Clone();
+                    e.ColorMask=masked;
+                }
+                masked=e.ColorMask;linkedPilots=e.AmberPilots;skipTextPilots=true;
+                // Names are already masked. A known name in the remaining white
+                // text must not hide a hull or a system from the tactical parser.
+                knownPilots=null;e.Targets=new string[0];e.Observation=null;
+            }
+            e.Kind="发言";e.Quantity="";e.ReportedGroup=e.EssRaid=false;e.DuPilot=null;
             if(topic.IsMatch(e.Text))return;
             string body=StripReport(e,ref masked);
+            if(!local && !e.KillReport){
+                string normalized=spaces.Replace(body.Replace('’','\'').Trim()," ");
+                if(normalized.Equals("du",StringComparison.OrdinalIgnoreCase))return;
+                var du=duReply.Match(normalized);
+                if(du.Success && (knownPilots==null || !knownPilots.Contains(normalized))){
+                    string name=du.Groups["name"].Value.Trim();
+                    // The marker must be outside the amber link; never promote
+                    // a white name (or the prefix of a longer linked name).
+                    bool linked=linkedPilots!=null && linkedPilots.Length==1 && String.Equals(linkedPilots[0],name,StringComparison.OrdinalIgnoreCase);
+                    if(name.Length>=3 && person.IsMatch(name) && ((!skipTextPilots && (linkedPilots==null || linkedPilots.Length==0)) || linked)){
+                        e.DuPilot=name;return;
+                    }
+                    if(skipTextPilots && (linkedPilots==null || linkedPilots.Length==0))return;
+                }
+            }
             if(!local && !e.KillReport && body.IndexOf("dscan.",StringComparison.OrdinalIgnoreCase)>=0){
                 int index,length;
                 e.ScanId=DScan.IdFrom(body,out index,out length);
@@ -895,7 +960,8 @@ namespace LocalWatch
             if(skipTextPilots){
                 // Color-verified line: ONLY amber entity links become pilot IDs; white words are strictly excluded.
                 if(linkedPilots!=null && linkedPilots.Length>0){
-                    roster=linkedPilots.Select(CleanLinkedPilot).Where(p=>p.Length>=3 && !IsExcludedWhiteId(p,excludedIdWords)).Distinct(StringComparer.OrdinalIgnoreCase).Take(17).ToArray();
+                    // A repeated white spelling does not invalidate a separate amber span.
+                    roster=linkedPilots.Select(CleanLinkedPilot).Where(p=>p.Length>=3 && (e.Colored || !IsExcludedWhiteId(p,excludedIdWords))).Distinct(StringComparer.OrdinalIgnoreCase).Take(17).ToArray();
                     e.Targets=roster.Take(4).ToArray();
                     candidates=e.Targets;
                 }else{
@@ -978,11 +1044,14 @@ namespace LocalWatch
         public DateTime Until;
         public Threat.ActivityTags Tags;
         public bool HasCovertHistory {get{return Tags.Blops>0 || Tags.Cyno>0;}}
+        public Signal Interdictor;
+        public bool Confirmed {get{return HasCovertHistory || Interdictor!=null;}}
+        public string Basis {get{return (HasCovertHistory?Tags.Label:"")+(Interdictor==null?"":(HasCovertHistory?" + ":"")+"轻拦联判 · "+Interdictor.Place);}}
         public bool Manual;
         public string Verification="等待核验";
-        public string Level {get{return HasCovertHistory?"确认 "+Tags.Label:Manual?"手标投子":"疑似隐投";}}
+        public string Level {get{return HasCovertHistory?"确认 "+Tags.Label:Interdictor!=null?"确认隐投 · 联判":Manual?"已标投子":"疑似隐投";}}
         public string Label {get{return Name==""?"星系线索":Name;}}
-        public string Detail {get{return Level+" "+Label+" "+Latest.Place+" "+(Manual?"手动标记":Evidence.WatchReason)+" "+Latest.Clock+" "+DisplayTime.Zone+(Name==""?"":" "+Verification);}}
+        public string Detail {get{return Level+" "+Label+" "+Latest.Place+" "+(Manual?"投子清单":Evidence.WatchReason)+" "+Latest.Clock+" "+DisplayTime.Zone+(Name==""?"":" "+Verification)+(Interdictor==null?"":" · 轻拦 "+Interdictor.Place+" "+Interdictor.Clock);}}
     }
     class IntelFrame
     {
@@ -1008,7 +1077,7 @@ namespace LocalWatch
             var latest=new Dictionary<int,Signal>();
             var threats=new List<Signal>();
             foreach(var e in history){
-                if(e.At==null)continue;
+                if(e.At==null || e.PartialDeparture)continue;
                 if(e.Kind=="安全")latest[e.At.Id]=e;
                 else if(e.Kind=="危险")latest.Remove(e.At.Id);
                 // Other alerts defer confirmation without inventing a hostile sighting.
@@ -1040,12 +1109,40 @@ namespace LocalWatch
             }
             foreach(var clear in latestViews){
                 if(now<clear.SafeAt){
-                    clear.Kind=clear.Summary=ChannelIntel.ClearState(clear);
+                    clear.Kind=ChannelIntel.ClearState(clear);
+                    if(clear.DuPilot==null)clear.Summary=clear.Kind;
                     Missing.Add(clear.At.Id);MissingReports[clear.At.Id]=clear;
                 }else if((now-clear.SafeAt).TotalSeconds<Math.Min(12,seconds)){
                     clear.Summary="星系安全";SafeConfirmed[clear.At.Id]=clear;
                 }else continue;
                 Bubbles.Add(clear);
+            }
+        }
+        // Filter the frame only, never the source observations. A DU is not a
+        // new sighting and must not renew risk or assign a fleet hull to a solo.
+        static void ApplyDepartures(List<Signal> history)
+        {
+            var gone=new Dictionary<int,HashSet<string>>();
+            for(int i=history.Count-1;i>=0;i--){
+                var e=history[i];
+                if(e.At==null)continue;
+                int id=e.At.Id;
+                HashSet<string> pilots;
+                if(e.PartialDeparture){
+                    if(!gone.TryGetValue(id,out pilots))gone[id]=pilots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    pilots.Add(e.DuPilot);history.RemoveAt(i);continue;
+                }
+                if(e.Kind=="安全"){gone.Remove(id);continue;}
+                if(!gone.TryGetValue(id,out pilots) || !e.Targets.Any(pilots.Contains))continue;
+                var remaining=e.Targets.Where(n=>!pilots.Contains(n)).ToArray();
+                int count;
+                Int32.TryParse(e.Quantity.Trim('+'),out count);
+                count=Math.Max(count,e.Targets.Length)-(e.Targets.Length-remaining.Length);
+                if(count==0 && !e.EssTheft && !e.ReportedGroup){history.RemoveAt(i);continue;}
+                var view=e.Clone();view.Targets=remaining;view.Observation=null;
+                view.Quantity=count>0?count.ToString():"";
+                view.Hull=view.WatchReason="";view.HighValue=view.IsShuttle=false;
+                ChannelIntel.RefreshSummary(view);history[i]=view;
             }
         }
         public static IntelFrame Build(IEnumerable<Signal> source,DateTime now,int seconds,bool motion,int riskSeconds=150,int watchSeconds=600,HashSet<string> marked=null,Dictionary<string,PilotTag> pilotTags=null,IEnumerable<Signal> extraHistory=null)
@@ -1056,15 +1153,28 @@ namespace LocalWatch
             var frame=new IntelFrame();
             int lookback=Math.Max(Math.Max(riskSeconds,watchSeconds),2700);
             var cutoff=now.AddSeconds(-Math.Max(lookback,ClearHistorySeconds));
-            var history=source.Where(e=>(e.Kind=="危险" || e.Kind=="安全" || e.KillReport || e.Wormhole) &&
+            var history=source.Where(e=>(e.Kind=="危险" || e.Kind=="安全" || e.PartialDeparture || e.KillReport || e.Wormhole) &&
                 e.Time<=now && e.Time>cutoff).OrderBy(e=>e.Time).ToList();
+            // A single-channel departure must not erase another channel's unrelated contacts.
+            for(int i=0;i<history.Count;i++){
+                var du=history[i];if(du.DuPilot==null || du.Kind!="安全" || du.At==null)continue;
+                for(int j=i-1;j>=0;j--){
+                    var other=history[j];if((du.Time-other.Time).TotalSeconds>=riskSeconds)break;
+                    if(other.At!=du.At)continue;
+                    if(other.Kind=="安全")break;
+                    if(other.Channel==du.Channel || other.Kind!="危险")continue;
+                    if(other.Targets.Length==1 && String.Equals(other.Targets[0],du.DuPilot,StringComparison.OrdinalIgnoreCase) && !other.ReportedGroup)continue;
+                    var partial=du.Clone();partial.Kind="去向不明";history[i]=partial;break;
+                }
+            }
             if(history.Any(e=>e.Kind=="安全") || (extraHistory!=null && extraHistory.Any(e=>e.Kind=="安全")))
                 frame.ResolveClears(extraHistory==null?history.AsEnumerable():extraHistory.Where(e=>e.Time<=now && e.Time>cutoff)
                     .Concat(history).OrderBy(e=>e.Time),now,seconds);
             var riskCutoff=now.AddSeconds(-lookback);
-            history.RemoveAll(e=>e.Time<=riskCutoff || (e.Kind!="危险" && e.Kind!="安全"));
+            history.RemoveAll(e=>e.Time<=riskCutoff || (e.Kind!="危险" && e.Kind!="安全" && !e.PartialDeparture));
             // Reconcile older inaccurate IDs and protect already-identified spaced IDs (#11) without breaking untouched object identity.
             ChannelIntel.ReconcileFrame(history,now);
+            if(history.Any(e=>e.PartialDeparture))ApplyDepartures(history);
             var essCounts=ChannelIntel.ActiveEssCounts(history,now,riskSeconds);
             for(int i=0;i<history.Count;i++)history[i]=ChannelIntel.EssView(history[i],essCounts);
             var pending=new Dictionary<string,Signal>(StringComparer.OrdinalIgnoreCase);
@@ -1127,6 +1237,7 @@ namespace LocalWatch
                 }
             }
             frame.Watches=watches.Values.Where(w=>w.Until>now).OrderByDescending(w=>w.Latest.Time).ToList();
+            CovertRules.Apply(frame,history,now,riskSeconds);
             foreach(var w in frame.Watches)frame.Risk.Add(w.Latest.At.Id);
             foreach(var kv in essCurrent){
                 var es=kv.Value;

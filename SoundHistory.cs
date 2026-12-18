@@ -61,7 +61,7 @@ namespace LocalWatch
                 detail+="\n"+cause+"  "+String.Join(" ",site.Facts.Select(x=>x.Substring(x.IndexOf('/')+1)));
                 var report=site.Report??site.EssAlert;
                 if(report!=null && !String.IsNullOrEmpty(report.Quantity))detail+="  数量 "+report.Quantity;
-                if(site.Evidence.Count>0)detail+="\n历史标签："+String.Join("、",site.Evidence);
+                if(site.Evidence.Count>0)detail+="\n确认依据："+String.Join("、",site.Evidence);
             }else if(local){
                 var active=Areas.Where(a=>a.Zone.Enabled && a.Delay.Audible>0).ToList();
                 place=String.Join(" / ",active.Select(GroupKey).Distinct());

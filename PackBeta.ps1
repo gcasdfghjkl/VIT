@@ -11,7 +11,9 @@ try {
 } finally {$embedded.Dispose()}
 $version=(Get-Item -LiteralPath $binary).VersionInfo.ProductVersion
 if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-beta\.[0-9]+)?$') {throw 'Build a valid release version first'}
-$files=@($binary,'JumpBridges.txt','BETA.txt','FEEDBACK.txt','README.md')
+$files=@($binary,'JumpBridges.txt','BETA.txt','FEEDBACK.txt','README.md','HELP.md')
+$manual=$assembly.GetManifestResourceStream('HELP.md')
+try {if ((Get-FileHash -InputStream $manual).Hash -ne (Get-FileHash HELP.md).Hash) {throw 'Manual changed; rebuild first'}} finally {$manual.Dispose()}
 foreach ($file in @('BETA.txt','README.md','FEEDBACK.txt')) {
     if (!(Get-Content -Raw -LiteralPath $file).Contains($version)) {throw "Wrong version in $file"}
 }

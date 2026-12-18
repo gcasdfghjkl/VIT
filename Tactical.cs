@@ -394,7 +394,7 @@ namespace LocalWatch
         internal void ShowLog(List<Signal> entries,string status,List<Signal> alerts=null)
         {
             messages=entries;logStatus=status;
-            reports=alerts??entries.Where(e=>e.Kind=="危险" || e.Kind=="安全" || e.KillReport || e.Wormhole).ToList();
+            reports=alerts??entries.Where(e=>e.Kind=="危险" || e.Kind=="安全" || e.PartialDeparture || e.KillReport || e.Wormhole).ToList();
             UpdateOverlay();
         }
         Signal ClearView(Signal e)
@@ -445,6 +445,23 @@ namespace LocalWatch
             empty.Visibility=rows.Length==0?Visibility.Visible:Visibility.Collapsed;
             empty.Text=filter?"等待预警 请点击「预警规则」选择频道":"等待频道日志 请选择 Chatlogs 文件夹";
         }
+        // Suppress replay after the user removes or reclassifies a pilot. Only a new
+        // report can trigger another automatic entry, never a refresh of the same frame.
+        readonly Dictionary<string,DateTime> dismissedPilots=new Dictionary<string,DateTime>(StringComparer.OrdinalIgnoreCase);
+        internal void RememberConfirmed(IEnumerable<PilotWatch> watches)
+        {
+            bool changed=false;
+            foreach(var w in watches){
+                if(!w.Confirmed || String.IsNullOrWhiteSpace(w.Name) || w.Name.Length>37 || Chart.GetTag(w.Name)==PilotTag.Dropper)continue;
+                DateTime ignored;
+                if(dismissedPilots.TryGetValue(w.Name,out ignored) && w.Latest.Time<=ignored)continue;
+                Chart.Marked.Add(w.Name);Chart.PilotTags[w.Name]=PilotTag.Dropper;
+                config.PilotTags[w.Name]=PilotTag.Dropper.ToString();changed=true;
+            }
+            if(!changed)return;
+            config.MarkedDroppers=Chart.Marked.OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToList();
+            board.Save();
+        }
         void ToggleDropper(string name)
         {
             SetPilotTag(name,PilotTag.Dropper);
@@ -454,6 +471,7 @@ namespace LocalWatch
             if(String.IsNullOrWhiteSpace(name))return;
             var current=Chart.GetTag(name);
             var next=current==tag?PilotTag.None:tag;
+            if(next!=PilotTag.Dropper)dismissedPilots[name]=DateTime.UtcNow;
             if(next==PilotTag.None){
                 Chart.PilotTags.Remove(name);
                 Chart.Marked.Remove(name);
@@ -497,6 +515,9 @@ namespace LocalWatch
             IEnumerable<Signal> extra=clearOverflow;
             if(areaWarnings.Count>0)extra=extra.Concat(areaWarnings);
             var frame=IntelFrame.Build(reports,now,config.BubbleSeconds,config.TrackReports,config.RiskSeconds,config.WatchSeconds,Chart.Marked,Chart.PilotTags,extra);
+            ApplyChecks(frame);
+            RememberConfirmed(frame.Watches);
+            frame.Watches=frame.Watches.OrderByDescending(w=>w.Confirmed).ThenByDescending(w=>w.Latest.Time).ToList();
             foreach(var s in frame.Bubbles)StampJump(s);
             foreach(var s in frame.ActiveReports.Values)StampJump(s);
             foreach(var s in frame.EssAlerts.Values)StampJump(s);
@@ -543,11 +564,10 @@ namespace LocalWatch
             if(announcedHork.Count>200)announcedHork.Clear();
             board.NotifyChannelReports(reports,now,soundNowMs);
             var tracked=Chart.Intel.Watches;
-            ApplyChecks(tracked);
             var b=Get<Button>("Watchlist");b.Visibility=tracked.Count==0&&Chart.PilotTags.Count==0?Visibility.Collapsed:Visibility.Visible;
-            b.Content="隐投关注 "+tracked.Count+" 确认 "+tracked.Count(w=>w.HasCovertHistory)+(Chart.PilotTags.Count>0?" 标记 "+Chart.PilotTags.Count:"")+"  ▴";
-            b.ToolTip=String.Join("\n",tracked.Take(8).Select(w=>w.Detail));
-            if(verifyWatches && !checking && tracked.Any(w=>NeedsCheck(w.Name)))VerifyNext();
+            b.Content="隐投关注 "+tracked.Count+" 确认 "+tracked.Count(w=>w.Confirmed)+(Chart.PilotTags.Count>0?" 标记 "+Chart.PilotTags.Count:"")+"  ▴";
+            b.ToolTip="历史标签或三跳联判可能误报。点击管理角色标记。\n"+String.Join("\n",tracked.Take(8).Select(w=>w.Detail));
+            if(verifyWatches && !checking && Candidates().Any(NeedsCheck))VerifyNext();
             if(!previous.SetEquals(Chart.Risk)){UpdateNearest();ShowRoute(pointer);}
         }
         internal void RefreshHome(){ChooseHome(log.Positions,false);}
@@ -696,6 +716,7 @@ namespace LocalWatch
             if(seen.Count>18000){seen.Clear();foreach(var k in battles)seen.Add(k.Id);}
             int grp=KbGroupOf(battle);
             var now=DateTime.UtcNow;
+            CheckBattleReport(battle,now);
             if(battle.SystemId==ChannelIntel.HorkkisenId && !battle.Npc && battle.Time>=now.AddMinutes(-5)){
                 NoteAreaWarning(Map.Stars[battle.SystemId],now);
                 string hKey="kb/"+battle.Id;

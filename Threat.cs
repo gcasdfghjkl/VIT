@@ -122,7 +122,7 @@ namespace LocalWatch
             if(data.TryGetValue("cyno",out value)){
                 var cyno=value as Dictionary<string,object>;
                 if(cyno==null)throw new FormatException();
-                result.Cyno=(int)Number(cyno,"count",int.MaxValue);
+                result.Cyno=Math.Max(result.Cyno,(int)Number(cyno,"count",int.MaxValue));
             }
             return result;
         }

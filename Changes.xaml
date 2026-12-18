@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- Title="Vale Intel Tool · 本次更新" Tag="2.7.1.3" Width="630" Height="620" MinWidth="400" MinHeight="330"
+ Title="Vale Intel Tool · 本次更新" Tag="2.8.0.1" Width="630" Height="620" MinWidth="400" MinHeight="330"
  WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource CanvasBg}"
  Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}" FontSize="14"
  TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
@@ -19,15 +19,15 @@
    <StackPanel>
     <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="6" Padding="15,12">
      <StackPanel>
-      <TextBlock Text="分清角色、舰型和去向" FontSize="16" FontWeight="SemiBold"/>
-      <TextBlock Text="彩色增强会保留黄色角色链接。白字 hound, went FH- 表示猎犬级的去向，不再多出一个角色。" TextWrapping="Wrap" LineHeight="22" Margin="0,6,0,0"/>
-      <TextBlock Text="例如从 H-5GUI 前往 FH-TTC，仍在原报点显示去向，不代表已经抵达。" Foreground="{DynamicResource SubText}" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
+      <TextBlock Text="隐投确认与投子清单" FontSize="16" FontWeight="SemiBold"/>
+      <TextBlock Text="BLOPS 或 CYNO 任一命中即可确认。危险有效期内（默认 150 秒），星门三跳内同时报告隐投舰与轻拦也会确认。" TextWrapping="Wrap" LineHeight="22" Margin="0,6,0,0"/>
+      <TextBlock Text="联判比只看单舰多一项依据，但两队可能无关，仍会误报。实名确认自动加入投子清单，可在「隐投关注 → 管理角色标记」移除。" Foreground="{DynamicResource SubText}" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
      </StackPanel>
     </Border>
-    <TextBlock Text="zKB 历史标签" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,4"/>
-    <TextBlock Text="分别核对 BLOPS 和 CYNO 次数。历史记录不能证明角色这次正在开诱导。" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource SubText}"/>
-    <TextBlock Text="跳桥可能被堵" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,4"/>
-    <TextBlock Text="ansi、ansiblex 都表示跳桥。已知跳桥端点出现轻拦报点时，即使未开启跳桥导航也会提示。请在通行前核实。" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource SubText}"/>
+     <TextBlock Text="彩色增强 · 黄字人物优先" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,4"/>
+     <TextBlock Text="同一条情报已有黄色人物链接时，白字仍解析舰型、人数和去向，但不再当作人名。" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource SubText}"/>
+     <TextBlock Text="本地预警（灰度）· 新安装默认关闭" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,4"/>
+     <TextBlock Text="已确认用户升级沿用原设置。首次开启需两次 5 秒确认。按 F1 打开使用手册。角色名 + DU 表示离开、去向不明。安全观察扩大到四跳内或同星座。" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource SubText}"/>
     <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Accent}" BorderThickness="3,0,0,0" Padding="12,9" Margin="0,14,0,0">
      <StackPanel>
       <TextBlock Text="自愿支持与问题反馈" FontSize="12" Foreground="{DynamicResource Dim}"/>

@@ -22,9 +22,28 @@ namespace LocalWatch
             CheckResult r;
             return !String.IsNullOrWhiteSpace(name) && (!checks.TryGetValue(name,out r)||r.Until<=DateTime.UtcNow);
         }
-        void ApplyChecks(List<PilotWatch> watches)
+        static IEnumerable<Signal> NamedReports(IntelFrame frame)
         {
-            foreach(var w in watches){
+            return frame.ActiveReports.Values.Where(e=>e.Targets.Length==1 && !e.Crowd &&
+                (e.Quantity=="" || e.Quantity=="1" || e.Quantity=="+1") && !e.SpecialWatch && !e.KillReport && !e.Wormhole &&
+                (e.Observation==null || e.Observation.Names.Contains(e.Targets[0],StringComparer.OrdinalIgnoreCase)));
+        }
+        IEnumerable<string> Candidates()
+        {
+            var frame=Chart.Intel;
+            return frame.Watches.Select(w=>w.Name).Concat(NamedReports(frame).OrderByDescending(e=>e.Time).Select(e=>e.Targets[0]));
+        }
+        void ApplyChecks(IntelFrame frame)
+        {
+            var now=DateTime.UtcNow;
+            foreach(var e in NamedReports(frame).OrderByDescending(e=>e.Time)){
+                string name=e.Targets[0];CheckResult r;
+                if(!checks.TryGetValue(name,out r) || r.Until<=now || (r.Tags.Blops==0 && r.Tags.Cyno==0) ||
+                    frame.Watches.Any(w=>String.Equals(w.Name,name,StringComparison.OrdinalIgnoreCase)))continue;
+                frame.Watches.Add(new PilotWatch{Name=name,Evidence=e,Latest=e,Until=e.Time.AddSeconds(config.RiskSeconds)});
+                frame.LowPriority.Remove(e.At.Id);
+            }
+            foreach(var w in frame.Watches){
                 CheckResult r;
                 if(!String.IsNullOrWhiteSpace(w.Name) && checks.TryGetValue(w.Name,out r) && r.Until>DateTime.UtcNow){
                     w.Tags=r.Tags;w.Verification=r.Status;
@@ -36,14 +55,13 @@ namespace LocalWatch
             checking=true;
             try{
                 while(!closed){
-                    var entry=Chart.Intel.Watches.FirstOrDefault(w=>NeedsCheck(w.Name));
-                    if(entry==null)return;
-                    var name=entry.Name;
+                    var name=Candidates().FirstOrDefault(NeedsCheck);
+                    if(name==null)return;
                     var result=new CheckResult{Until=DateTime.UtcNow.AddMinutes(2),Status="未能核验"};
                     try{
                         var p=(await Lookup.Resolve(Lookup.Names(name))).Single();
                         if(closed)return;
-                        if(!Chart.Intel.Watches.Any(w=>String.Equals(w.Name,name,StringComparison.OrdinalIgnoreCase)))continue;
+                        if(!Candidates().Contains(name,StringComparer.OrdinalIgnoreCase))continue;
                         if(p.Found && String.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase)){
                             result.Tags=await Threat.CheckCovertHistory(p,lifetime.Token);
                             result.Status=result.Tags.Status;

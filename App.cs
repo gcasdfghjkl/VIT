@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.7.1.3")]
-[assembly: AssemblyFileVersion("2.7.1.3")]
-[assembly: AssemblyInformationalVersion("2.7.1.3")]
+[assembly: AssemblyVersion("2.8.0.1")]
+[assembly: AssemblyFileVersion("2.8.0.1")]
+[assembly: AssemblyInformationalVersion("2.8.0.1")]
 
 namespace LocalWatch
 {
@@ -245,7 +245,22 @@ namespace LocalWatch
             win.Get<TextBlock>("WelcomeVersion").Text=Updater.CurrentVersion;
             win.Get<Button>("WelcomeSmtLink").Click+=delegate{OpenLink(SmtUrl);};
             win.Get<Button>("WelcomePolicyLink").Click+=delegate{OpenLink(CcpPolicyUrl);};
-            win.Get<Button>("AcceptWelcome").Click+=delegate{
+            var accept=win.Get<Button>("AcceptWelcome");
+            if(onAccept!=null){
+                var elapsed=new Stopwatch();
+                var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
+                object label=accept.Content;
+                accept.IsEnabled=false;accept.Content="请阅读账号风险（5 秒）";
+                win.ContentRendered+=delegate{if(!elapsed.IsRunning){elapsed.Start();timer.Start();}};
+                timer.Tick+=delegate{
+                    int left=LocalRiskDialog.Remaining(elapsed.ElapsedMilliseconds);
+                    if(left>0){accept.Content="请阅读账号风险（"+left+" 秒）";return;}
+                    timer.Stop();accept.Content=label;accept.IsEnabled=true;
+                };
+                win.Closed+=delegate{timer.Stop();};
+            }
+            accept.Click+=delegate{
+                if(!accept.IsEnabled)return;
                 if(onAccept!=null)onAccept();
                 win.Close();
             };
@@ -274,7 +289,7 @@ namespace LocalWatch
             config.LastSeenVersion=Updater.CurrentVersion;
             Save();
         }
-        internal Window CreateWelcomeDialog(){return CreateWelcome(Main,MarkWelcomeSeen);}
+        internal Window CreateWelcomeDialog(){return CreateWelcome(Main,config.FirstRunSeen?null:(Action)MarkWelcomeSeen);}
         internal void ShowWelcomeDialog(){CreateWelcomeDialog().ShowDialog();}
         public static Window CreateAbout(Window main,Updater.ReleaseInfo latest=null,Action openWelcome=null)
         {
@@ -399,6 +414,13 @@ namespace LocalWatch
             var auto=Main.Get<CheckBox>("AutoMonitor");
             auto.IsChecked=config.AutoMonitor;
             auto.Click+=delegate{config.AutoMonitor=auto.IsChecked==true;Save();};
+            var preview=Main.Get<CheckBox>("LocalPreview");
+            preview.Click+=delegate{
+                bool enable=preview.IsChecked==true;
+                preview.IsChecked=config.LocalAllowed();
+                SetLocalPreview(enable,step=>new LocalRiskDialog(Main,step).ShowDialog()==true);
+            };
+            UpdatePreviewControls();
             Main.Get<Button>("Mute").Click+=delegate{Mute();};
             Main.Get<Button>("ClearLog").Click+=delegate{Main.Get<StackPanel>("Log").Children.Clear();};
             SetupRange();
@@ -460,15 +482,17 @@ namespace LocalWatch
                 var about=CreateAboutDialog();
                 about.ShowDialog();
             };
+            Main.Get<Button>("OpenManual").Click+=delegate{OpenManual();};
+            Main.PreviewKeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.F1){e.Handled=true;OpenManual();}};
             Main.Get<Button>("Help").Click+=delegate{
                 MessageBox.Show(Main,
                     "1. 在 EVE 本地频道打开紧凑成员列表。使用窗口化或无边框模式，保持名单可见。\n\n"+
-                    "2. 在「左侧栏 → 选区管理」点「新增选区」，在各屏幕连续拖框，包含顶部小人头人数、色标和名字。右键撤销，回车完成，Esc 取消本批。逐个校准名字起点并保存。列表中可以重选、校准和移除。无图标的名字属于本账号，不计入预警。完整保留图标列，确保白色图标与空白区分开。蓝绿紫为友方，白黄橙红计入非友善。\n\n"+
+                    "2. 在齿轮中开启「本地预警（灰度）」后，到「左侧栏 → 选区管理」点「新增选区」，在各屏幕连续拖框，包含顶部小人头人数、色标和名字。右键撤销，回车完成，Esc 取消本批。逐个校准名字起点并保存。列表中可以重选、校准和移除。无图标的名字属于本账号，不计入预警。完整保留图标列，确保白色图标与空白区分开。蓝绿紫为友方，白黄橙红计入非友善。\n\n"+
                     "3. 在同一选区列表点「删除」或「批量删除」，勾选后确认。可在列表上方关闭「启动时监控」。切窗或遮挡时自动暂缓，恢复后本地目标持续可见约 2.2 秒再响。颜色和文字识别可能误报或漏报，未显示的成员无法检测。\n\n"+
                     "4. 点选区的「设星系」，框选英文星系名，或清除框选后手填。ESI 定位已停用。情报按星系分组，在名单下方编辑后点「复制预警」。请先核对地名和角色名。\n\n"+
                     "5. 在游戏名单内 Ctrl+A、Ctrl+C，再按 Ctrl+Alt+L 查询。查询时向国际服 ESI 提交名字。点击数字复制 ID，点击 zKB 查看战绩。点击「分析名单」会在 LocalThreat 创建可通过链接查看的报告，并查询 zKB。\n\n"+
                     "6. 点击左上监控星系切换名单和预警，地图跟随定位。战报只显示星图选定星域。从左侧第三个图标打开「角色查询」。\n\n"+
-                    "7. 左下角「预警规则」可填多个频道名片段和可选正文关键词，逗号分隔。左侧第二个图标可框选聊天正文，用链接颜色增强已匹配日志。气泡显示近期报告，星系名旁的 * 表示推断位置。悬停列表查看原文，箭头表示同名目标的连续报点。气泡名字可打开 zKB。隐投关注会自动查询 ESI 和 zKB，确认仅指 BLOPS 或 CYNO 历史标签，不代表正在开诱导。左侧齿轮「声音与预警设置」可开关桌面滑条、试听进人音效及启用全宇宙 ≥10B ISK 乐子提醒。\n\n"+
+                    "7. 左下角「预警规则」可填多个频道名片段和可选正文关键词，逗号分隔。左侧第二个图标可框选聊天正文，用链接颜色增强已匹配日志。气泡显示近期报告，星系名旁的 * 表示推断位置。悬停列表查看原文，箭头表示同名目标的连续报点。气泡名字可打开 zKB。隐投关注会自动查询 ESI 和 zKB，BLOPS 或 CYNO 任一命中，或三跳内同时出现隐投舰与轻拦都会确认，可能误报。实名确认会加入投子清单。按 F1 查阅使用手册。左侧齿轮「声音与预警设置」可开关桌面滑条、试听进人音效及启用全宇宙 ≥10B ISK 乐子提醒。\n\n"+
                     "8. 星图悬停预览路线，单击固定并显示从当前位置到目标的直线光年，右键星系取消选择。「我的位置」选中当前星系。点「跳桥」可重读程序目录下的 JumpBridges.txt、授权 ESI 或订阅在线表，勾选「使用跳桥」加入寻路。选中星系点「设为集结点」，可选泰坦 6 光年或黑隐 8 光年。4-H 距离环常显星门，悬停高亮直连出口；静/特/对全图沿星门就近显示低安。全宇宙内可聚焦周边。单星域及北部、西部联合图可切换星门拓扑与官方 2D。官方坐标按区域宽高铺开，密集处请放大。4-H 距离环按真实光年分层，图上间距不代表距离。气泡右上角可关闭本条提示。拖动模块分隔线调整布局。\n\n9. 声音设置可输入跳数，或试听补充情报和隐投音。同一轮普通预警最多响两次，新增情报单独提醒。点击顶部时钟切换本地时间与 UTC。最小化后点托盘图标恢复。左侧栏「事件记录」显示本次运行最近 200 条事件，静音时仍记录；悬停可查看详情。\n\n"+
                     "自动读屏预警有账号风险，请先查看 CCP 第三方政策。查询功能无需启动监控。", "使用说明");
             };
@@ -1007,7 +1031,7 @@ namespace LocalWatch
         internal void CheckChannelAudio(){if(!running)CheckAudio();}
         void CheckAudio()
         {
-            if(!interactive||exiting||editing||!startupHandled||(!running&&(Areas.Count>0||!config.AutoMonitor)))return;
+            if(!interactive||exiting||editing||!startupHandled||confirmingLocalRisk)return;
             var now=watch.ElapsedMilliseconds;
             var sites=ActiveSounds(true);
             RecordSiteEvents(sites);
@@ -1098,6 +1122,7 @@ namespace LocalWatch
         {
             if(startupHandled || exiting || (interactive && !config.FirstRunSeen))return;
             startupHandled=true;
+            if(!config.LocalAllowed()){UpdatePreviewControls();return;}
             if(!config.AutoMonitor || running || editing)return;
             if(!AnyZone()){
                 SetState(Areas.Count==0?"等待框选":"区域未启用","#FFBE76");
@@ -1110,8 +1135,8 @@ namespace LocalWatch
         {
             if(interactive && !config.FirstRunSeen)return;
             startupHandled=true;
+            if(!running && !ConfirmLocalRisk())return;
             if(!running && !AnyZone()){SetZones(true);Log("请先框选并启用至少一个区域。",true);return;}
-            if(!running && !ConfirmLocalRisk()){SetState("未启动","#99ABC4");return;}
             if(!running && interactive && capture!=null)AvoidCaptureAreas();
             running=!running;
             foreach(var area in Areas)area.Clear();
@@ -1163,7 +1188,7 @@ namespace LocalWatch
         }
         internal void Poll(Func<Zone,Bitmap> capture)
         {
-            if(interactive && (!config.FirstRunSeen || !config.LocalRiskAccepted || !running))return;
+            if(!config.LocalAllowed() || (interactive && (!config.FirstRunSeen || !running)))return;
             int highest=0,alertAreas=0,bad=0,paused=0;
             bool desktop=capture==new Func<Zone,Bitmap>(Reader.Capture);
             bool switching=desktop && windows.Switching(watch.ElapsedMilliseconds);
