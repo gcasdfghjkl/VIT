@@ -42,11 +42,13 @@ namespace LocalWatch
                 warning.Close();
             }
             Render(board.Main,"feedback-main");
-            var emptyRoster=(Grid)board.Main.Get<TextBlock>("RosterEmpty").Parent;
-            var badge=emptyRoster.Children.OfType<Viewbox>().Single();
-            Check(badge.Visibility==Visibility.Visible && badge.ActualHeight>15,"idle feedback graphic");
-            var image=new RenderTargetBitmap((int)emptyRoster.ActualWidth,(int)emptyRoster.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);
-            image.Render(emptyRoster);
+            var min=board.Main.Get<Button>("WinMin");
+            var title=(StackPanel)min.Parent;
+            var badge=(Border)title.Children[title.Children.IndexOf(min)-1];
+            var label=new System.Text.StringBuilder();CollectText(badge,label);
+            Check(badge.ActualHeight>15 && label.ToString().Contains("1134050509") && !badge.IsHitTestVisible,"feedback beside minimize preserves caption dragging");
+            var image=new RenderTargetBitmap((int)title.ActualWidth,(int)title.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+            image.Render(title);
             var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(image));
             using(var file=File.Create("check/feedback-card.png"))encoder.Save(file);
             var guide=board.CreateWelcomeDialog();
@@ -84,7 +86,7 @@ namespace LocalWatch
                 Check(panel.Children.OfType<ScrollViewer>().Single().ScrollableHeight<1,"all changes, contact and risk fit at default size");
                 var body=new System.Text.StringBuilder();CollectText((DependencyObject)win.Content,body);
                 Check((string)win.Tag==Updater.CurrentVersion && body.ToString().Contains(Updater.CurrentVersion),"release guide must match this build");
-                foreach(string phrase in new[]{ExpectedSupport,"多人","紫色","问号","账号风险","反馈群 1134050509","使用感受","反馈 BUG"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
+                foreach(string phrase in new[]{ExpectedSupport,"标题栏","最小化","居中对齐","账号风险","反馈群 1134050509","使用感受","反馈 BUG"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
                 win.Get<Button>("CloseChanges").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             };
             upgraded.ShowChangesOnce(show);upgraded.ShowChangesOnce(show);

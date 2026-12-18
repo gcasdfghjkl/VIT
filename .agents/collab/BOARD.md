@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No Claude.
 
+## Task Queue (v2.8.0.6 stable)
+- Done: lead moved feedback to title and aligned rail. docs2806 synced docs. Workspace 39, Welcome 52 passed; 13 icon centers within 0.5 px at 1600×920.
+
 ## Task Queue (v2.8.0.5 stable)
 - Done: docs2805 feedback and release docs. Lead added idle roster graphic and feedback prompts. Welcome 52 and Workspace 39 passed. No XAML ID changes.
 
