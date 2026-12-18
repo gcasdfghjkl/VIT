@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No Claude.
 
+## Task Queue (v2.9.1 stable)
+- Done: events291 implemented event snapshots and details; docs291 synced docs and reviewed WPF renders. review291 returned AGY_ERROR; lead traced dispatch, implemented BR thresholds (including low-sec), delayed KMs, links and lookup stars. Staged gates: Sound 97, Favorites 28, Integration 675, Threat 22, Workspace 39, Welcome 54, Edge 38. 953 scoped checks passed.
+
 ## Task Queue (v2.9.0 stable)
 - Done: fetch290 implemented official release verification, watch290 the favorite editor and settings, docs290 synced docs and inspected screenshots. review290 returned AGY_ERROR; lead reviewed lifecycle, integrated alerts, installer and UI. Full gate 2138 checks + XAML render. Isolated GitHub download, replacement, backup and live ESI ID lookup verified.
 

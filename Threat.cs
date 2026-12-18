@@ -155,7 +155,7 @@ namespace LocalWatch
                 source.Token.ThrowIfCancellationRequested();
                 var matched=list.Where(p=>p.Found).Select(p=>new Pilot{Name=p.Name,Id=p.Id,Summary="等待战绩"}).ToList();
                 var rows=matched.Concat(list.Where(p=>!p.Found)).ToList();
-                results.ItemsSource=rows;Main.Get<StackPanel>("Empty").Visibility=Visibility.Collapsed;
+                ShowLookupResults(rows);
                 Main.Get<Button>("CopyAll").IsEnabled=matched.Count>0;
                 if(matched.Count==0){Status("没有可验证的角色，未创建报告",true);return;}
                 Status("正在创建并回读 LocalThreat 报告…",false);

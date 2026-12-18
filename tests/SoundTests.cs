@@ -75,6 +75,48 @@ namespace LocalWatch
             Check(first.Cue==Cue.Local && quiet.Next(config,new[]{nearby},66000).Cue==Cue.Local,"local arrivals and increases use the doorbell");
             var far=new SoundSite("Outside",7);far.Suspects.Add("Outside Pilot");
             Check(quiet.Next(config,new[]{far},67500)==null,"covert respects audible range");
+            HistoryDetailChecks();
+        }
+        static void HistoryDetailChecks()
+        {
+            const string primary="https://br.evetools.org/related/30002813/202612150830";
+            const string backup="https://warbeacon.net/br/create?editLocations=%5B%5D";
+            const string km="https://zkillboard.com/kill/123/";
+            foreach(string bad in new[]{"http://br.evetools.org/","https://br.evetools.org.example.org/","https://example.org/warbeacon.net",
+                "https://user@warbeacon.net/","https://zkillboard.com:444/","file:///C:/report.htm","javascript:alert(1)"})
+                Check(new SoundEntry(bad,bad).Primary==null && new SoundEntry(bad,bad).Backup==null,"reject history URL: "+bad);
+            Check(new SoundEntry(km).Primary==km,"explicit zKB links permitted");
+            var board=new Dashboard(new Settings{LocalTime=true},false);
+            var win=board.PrepareHistory();var rows=win.Get<ListBox>("HistoryRows");
+            var detail=win.Get<Grid>("HistoryDetail");var body=win.Get<TextBlock>("HistoryBody");
+            var locate=win.Get<Button>("HistoryLocate");var main=win.Get<Button>("HistoryPrimary");var alt=win.Get<Button>("HistoryBackup");
+            Action<string> click=id=>win.Get<Button>(id).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var report=new Signal{Time=DateTime.UtcNow,Channel="Vale Intel",Pilot="Scout",Text="Tama +2 Sabre gate camp "+km,
+                Targets=new[]{"First Pilot","Second Pilot"},Hull="剑齿虎级",Quantity="+2",WatchReason="联判测试"};
+            var site=new SoundSite("Tama",3);site.AddReport(report);site.Evidence.Add("CYNO · First Pilot");
+            board.RecordSound(2,3,false,PilotWatch.HistoryLabel,site);
+            var entry=board.History[0];var chart=board.Tactical.Chart;var selected=chart.Selected;var home=chart.Home;
+            report.Text="edited";report.Targets[0]="edited";report.Hull="edited";site.Evidence.Clear();site.Facts.Clear();
+            Check(board.ShowHistoryDetail(entry) && detail.Visibility==Visibility.Visible && rows.Visibility==Visibility.Collapsed && chart.Selected==selected,"opening details does not navigate");
+            Check(new[]{entry.Clock,"频道","Tama","距我3跳",PilotWatch.HistoryLabel,"Vale Intel","Scout","Sabre gate camp",km,"First Pilot","Second Pilot","剑齿虎级","联判测试","CYNO · First Pilot"}.All(body.Text.Contains) && !body.Text.Contains("edited"),"history freezes original report and evidence");
+            Check(locate.Visibility==Visibility.Visible && main.Visibility==Visibility.Collapsed && alt.Visibility==Visibility.Collapsed,"URLs in chat do not create actions");
+            Render(win,"history-detail");
+            Check(((ScrollViewer)body.Parent).ScrollableHeight>0 && body.TextWrapping==TextWrapping.Wrap,"long history details wrap and scroll");
+            string before=body.Text;click("HistoryTime");
+            Check(body.Text!=before && body.Text==entry.Body && !DisplayTime.Local,"detail follows event clock");
+            board.ToggleTime();Check(body.Text==before,"detail follows main clock");
+            board.RecordSound(1,-1,false,"BR 战报",new SoundSite("Tama",-1),"Tama · 6 艘","zKB",primary:primary,backup:backup);
+            Check(body.Text==before && main.Visibility==Visibility.Collapsed,"incoming report does not replace open snapshot");
+            click("HistoryLocate");Check(chart.Selected==board.Tactical.Map.Find("Tama") && chart.Home==home,"separate locate action preserves home");
+            click("HistoryBack");Check(rows.Visibility==Visibility.Visible && rows.SelectedItem==entry && detail.Visibility==Visibility.Collapsed,"back restores original row after insert");
+            board.ShowHistoryDetail(board.History[0]);win.Width=win.MinWidth;Render(win,"history-detail-br");
+            Check(main.Visibility==Visibility.Visible && alt.Visibility==Visibility.Visible && (string)main.ToolTip==primary && (string)alt.ToolTip==backup && locate.ActualWidth>0,"explicit report links and map action coexist at minimum width");
+            click("HideHistory");Check(rows.Visibility==Visibility.Visible && body.Text=="" && board.History.Count==2,"hide resets details without deleting history");
+            board.RecordSound(1,-1,false,"虫洞活动",new SoundSite("Tama",-1),"频道消息 "+primary,hasSystem:false);
+            Check(board.ShowHistoryDetail(board.History[0]) && body.Text.Contains("频道消息") && locate.Visibility==Visibility.Collapsed && main.Visibility==Visibility.Collapsed && alt.Visibility==Visibility.Collapsed,"systemless entry is readable without stale actions");
+            click("ClearHistory");
+            Check(board.History.Count==0 && body.Text=="" && rows.Visibility==Visibility.Visible && win.Get<TextBlock>("HistoryEmpty").Visibility==Visibility.Visible,"clear resets detail and list");
+            board.Main.Close();
         }
         static void AudioPreview()
         {

@@ -137,16 +137,9 @@ namespace LocalWatch
             Chart.Chosen=s=>Select(s,false);
             Chart.PilotChosen=OpenPilot;
             Chart.IsFavorite=name=>config.Favorites.ContainsKey(name);
-            Chart.ToggleFavorite=name=>{
-                name=Settings.FavoriteName(name);
-                if(name=="")return;
-                bool removed=config.Favorites.Remove(name);
-                if(!removed)config.Favorites[name]="";
-                Write("Hover",(removed?"已取消特别关注：":"已特别关注：")+name);
-                RefreshFavorites();board.Save();
-            };
+            Chart.ToggleFavorite=name=>Write("Hover",ToggleFavorite(name));
             Get<Button>("EditFavorites").Click+=delegate{
-                if(new WatchEditor(Window,config).ShowDialog()==true){RefreshFavorites();board.Save();}
+                if(new WatchEditor(Window,config).ShowDialog()==true){RefreshFavorites();Write("Hover","特别关注名单已更新");board.Save();}
             };
             RefreshFavorites();
             Chart.Marked.UnionWith(config.MarkedDroppers);
@@ -278,6 +271,7 @@ namespace LocalWatch
                 if(reports.Count!=0 || clearOverflow.Count!=0)UpdateOverlay();
                 board.CheckChannelAudio();
                 FlushSlowKbTabs();
+                ExpireBattleProgress(DateTime.UtcNow);
                 Chart.ExpireKills(DateTime.UtcNow);
                 if(dirty || tick%5==0)PaintFeed();
                 ResolveShips();
@@ -822,7 +816,9 @@ namespace LocalWatch
                         kbBurstAt[grp]=now;
                         if(!IsFastKbGroup(grp)){kbUnread[grp]=true;kbPendingUnread[grp]=false;UpdateKbTabs();}
                         foreach(int id in burst.Select(b=>b.SystemId).Distinct())if(Map.Stars.ContainsKey(id))NoteAreaWarning(Map.Stars[id],now);
-                        board.NotifyKillBurst(KbGroupTitles[grp],burst.Length);
+                        var breakdown=String.Join("、",burst.GroupBy(b=>b.SystemId).OrderByDescending(g=>g.Count())
+                            .Select(g=>Map.Stars[g.Key].Name+" × "+g.Count()));
+                        board.NotifyKillBurst(KbGroupTitles[grp],burst.Length,breakdown:breakdown);
                     }
                 }
             }
@@ -849,9 +845,19 @@ namespace LocalWatch
             if(Map.Stars.ContainsKey(battle.SystemId))NoteAreaWarning(Map.Stars[battle.SystemId],DateTime.UtcNow);
             board.NotifyLoss(battle,DateTime.UtcNow);
         }
+        internal string ToggleFavorite(string name,string id="")
+        {
+            name=Settings.FavoriteName(name);
+            if(name=="")return "角色名无效，未修改特别关注";
+            bool removed=config.Favorites.Remove(name);
+            if(!removed)config.Favorites[name]=Settings.FavoriteId(id);
+            RefreshFavorites();board.Save();
+            return (removed?"已取消特别关注：":"已特别关注：")+name;
+        }
         void RefreshFavorites()
         {
             Get<Button>("EditFavorites").Content="★ 特别关注 ("+config.Favorites.Count+")";
+            board.RefreshLookupFavorites();
             Chart.InvalidateVisual();
         }
         void SetStatus(string message)

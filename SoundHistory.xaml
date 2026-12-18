@@ -32,13 +32,12 @@
       <Setter Property="Template">
        <Setter.Value>
         <ControlTemplate TargetType="ListBoxItem">
-         <Border x:Name="Row" Background="Transparent" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
+          <Border x:Name="Row" Background="Transparent" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Cursor="Hand">
           <ContentPresenter/>
          </Border>
          <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource RaisedBg}"/></Trigger>
           <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource ActiveBg}"/></Trigger>
-          <DataTrigger Binding="{Binding HasSystem}" Value="True"><Setter TargetName="Row" Property="Cursor" Value="Hand"/></DataTrigger>
          </ControlTemplate.Triggers>
         </ControlTemplate>
        </Setter.Value>
@@ -73,12 +72,34 @@
     </ListBox.ItemTemplate>
    </ListBox>
     <TextBlock Name="HistoryEmpty" Text="暂无事件" Foreground="{DynamicResource Dim}" FontSize="12.5" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    <Grid Name="HistoryDetail" Grid.Row="1" Visibility="Collapsed">
+     <Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+     <DockPanel Margin="10,0">
+      <Button Name="HistoryBack" Content="‹  返回" Height="25" Padding="9,0" ToolTip="返回事件列表 (Esc)"/>
+      <Button DockPanel.Dock="Right" Name="HistoryBackup" Content="备用" Visibility="Collapsed" Height="25" Margin="6,0,0,0"/>
+      <Button DockPanel.Dock="Right" Name="HistoryPrimary" Content="主站" Visibility="Collapsed" Height="25" Margin="6,0,0,0" Style="{DynamicResource Primary}"/>
+      <Button DockPanel.Dock="Right" Name="HistoryLocate" Content="星图定位" Visibility="Collapsed" Height="25" ToolTip="在星图定位，不改变当前位置"/>
+      <TextBlock Text="事件详情" FontWeight="SemiBold" Foreground="{DynamicResource AccentSoft}" Margin="10,0,0,0" VerticalAlignment="Center"/>
+     </DockPanel>
+     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="{DynamicResource WellBg}" Focusable="True">
+      <TextBlock Name="HistoryBody" TextWrapping="Wrap" Margin="14,8,12,12" VerticalAlignment="Top" FontSize="13" LineHeight="21" Foreground="{DynamicResource TextBrush}"/>
+     </ScrollViewer>
+    </Grid>
 
    <!-- Footer status & timezone switch -->
    <Border Grid.Row="2" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
     <StackPanel Orientation="Horizontal" Margin="9,0">
      <Button Name="HistoryTime" Height="23" Padding="10,0" FontSize="12" Foreground="{DynamicResource AccentSoft}" Background="{DynamicResource ActiveBg}" BorderBrush="{DynamicResource LineBrush}" ToolTip="切换本地时间与 UTC，主界面同步切换"/>
-      <TextBlock Text="单击或按 Enter 定位 · 最近 200 条 · 静音仍记录" Foreground="{DynamicResource SubText}" FontSize="11.5" Margin="10,0" VerticalAlignment="Center"/>
+      <TextBlock Foreground="{DynamicResource SubText}" FontSize="11.5" Margin="10,0" VerticalAlignment="Center">
+       <TextBlock.Style>
+        <Style TargetType="TextBlock">
+         <Setter Property="Text" Value="单击或按 Enter 查看详情 · 最近 200 条 · 静音仍记录"/>
+         <Style.Triggers>
+          <DataTrigger Binding="{Binding Visibility, ElementName=HistoryDetail}" Value="Visible"><Setter Property="Text" Value="事件发生时的快照 · 按 Esc 返回列表"/></DataTrigger>
+         </Style.Triggers>
+        </Style>
+       </TextBlock.Style>
+      </TextBlock>
     </StackPanel>
    </Border>
   </Grid>

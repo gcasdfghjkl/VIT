@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- Title="Vale Intel Tool · 本次更新" Tag="2.9.0" Width="650" Height="666" MinWidth="400" MinHeight="330"
+ Title="Vale Intel Tool · 本次更新" Tag="2.9.1" Width="650" Height="666" MinWidth="400" MinHeight="330"
  WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource CanvasBg}"
  Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}" FontSize="14"
  TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
@@ -19,15 +19,15 @@
    <StackPanel>
     <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="6" Padding="15,12">
      <StackPanel>
-      <TextBlock Text="自动下载正式版，确认后重启" FontSize="16" FontWeight="SemiBold"/>
-      <TextBlock Text="每次启动自动检查 GitHub。校验通过后，点击顶栏「重启更新」安装。&#10;下载失败可在「关于」页重试，或加反馈群 1134050509 获取新版。" TextWrapping="Wrap" LineHeight="21" Margin="0,5,0,0"/>
+      <TextBlock Text="BR 战报 · 三个战报区和附近低安 6 条，其他星系 15 条" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <TextBlock Text="同一星系 2 分钟内的 PvP 舰船损失达到阈值时，显示「创建战报中」。即使该星系已设为不预警，仍会生成战报链接。" TextWrapping="Wrap" LineHeight="21" Margin="0,5,0,0"/>
       <TextBlock Text="请勿下载任何他人/群提供/分享给你的VIT版本，仅使用Github Release和反馈群提供的最新版本。" Foreground="{DynamicResource InkWarn}" FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="21" Margin="0,7,0,0"/>
      </StackPanel>
     </Border>
-      <TextBlock Text="特别关注" FontSize="16" FontWeight="SemiBold" Margin="0,12,0,4"/>
-      <TextBlock Text="右键星图气泡里的角色名，或在齿轮设置中按角色名、数字 ID 添加。&#10;频道报敌命中时，角色名前显示星标，并单独提醒。" TextWrapping="Wrap" LineHeight="21"/>
+      <TextBlock Text="事件详情与特别关注" FontSize="16" FontWeight="SemiBold" Margin="0,12,0,4"/>
+      <TextBlock Text="单击事件或按 Enter 查看详情，可定位星系或重开 BR 链接。&#10;在角色查询结果中点击「☆ 关注」加入特别关注，再点一次即可取消。" TextWrapping="Wrap" LineHeight="21"/>
       <TextBlock Text="反馈群 1134050509" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource AccentSoft}" Margin="0,12,0,4"/>
-      <TextBlock Text="欢迎分享使用感受、反馈 BUG。遇到问题时，请附上版本号和复现步骤。请勿在群里发送配置文件、令牌或私人聊天记录。" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource SubText}"/>
+      <TextBlock Text="欢迎分享使用感受、反馈 BUG。请勿发送配置文件、令牌或私人聊天记录。下次升级可点顶栏「重启更新」安装。" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource SubText}"/>
     <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Accent}" BorderThickness="3,0,0,0" Padding="12,9" Margin="0,14,0,0">
      <StackPanel>
       <TextBlock Text="自愿支持与问题反馈" FontSize="12" Foreground="{DynamicResource Dim}"/>

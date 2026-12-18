@@ -50,7 +50,7 @@ namespace LocalWatch
                 case Cue.Clear:Label="解除警报";Color="#58E4BE";break;
                 case Cue.KillBurst:Label="战报激增";Color="#FFAD56";break;
                 case Cue.BigLoss:Label="乐子提醒";Color="#FFDA76";break;
-                case Cue.BattleReport:Label="BR 战报";Color="#FFDA76";break;
+                case Cue.BattleReport:Label="创建战报中";Color="#FFDA76";break;
                 case Cue.NotablePilot:Label="知名角色";Color="#7DD3FC";break;
                 case Cue.FavoritePilot:Label="特别关注";Color="#FFE081";break;
                 case Cue.Wormhole:Label="虫洞活动";Color="#57E1D9";break;
@@ -371,7 +371,7 @@ namespace LocalWatch
             string amount=hit.Amount+" ISK";
             ShowEdge(Cue.BigLoss,1,ship+"  /  "+amount,place+"  ·  "+hit.Attackers+" 名攻击者",killId:hit.Id);
             Log("[乐子提醒] "+place+"  "+ship+"  损失 "+amount+"  "+hit.Link,false);
-            RecordSound(1,-1,false,"乐子提醒 "+amount,new SoundSite(place,-1),place+"  "+ship+"  "+amount+"\n"+hit.Link);
+            RecordSound(1,-1,false,"乐子提醒 "+amount,new SoundSite(place,-1),place+"  "+ship+"  "+amount+"\n"+hit.Link,primary:hit.Link);
             long ms=watch.ElapsedMilliseconds;
             if(muted || !soundPolicy.CanPlayCue(Cue.BigLoss,ms))return;
             if(interactive && !Play(1,Cue.BigLoss))return;

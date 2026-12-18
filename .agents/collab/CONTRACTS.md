@@ -1,5 +1,9 @@
 # VIT UI ↔ Code-Behind Interface Contracts
 
+2.9.1: lead adds Main.xaml TextBlock BattleProgress in the zKB footer, controlled by Tactical, independent from connection and tab updates.
+
+2.9.1: lead adds Main.xaml Button LookupFavorite to each Pilots row, handled by Dashboard. events291 may add HistoryDetail, HistoryBody, HistoryLocate, HistoryBack, HistoryPrimary, HistoryBackup in SoundHistory.xaml for event drill-down, retaining HistoryRows, Grip, all previous names and resource keys. Keep SelectHistory as map navigation helper.
+
 2.9.0: lead adds Main.xaml Button EditFavorites; Dashboard opens WatchEditor. No XAML IDs in programmatic editor. Keep pilot tags separate.
 
 2.9.0: lead adds About.xaml Button UpdateAction for check/retry/install and binds App.cs. Reuse AboutUpdate, OpenReleases and Main.xaml UpdateBadge. No removals or key changes.

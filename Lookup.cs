@@ -10,8 +10,18 @@ using System.Web.Script.Serialization;
 
 namespace LocalWatch
 {
-    public class Pilot
+    public class Pilot : System.ComponentModel.INotifyPropertyChanged
     {
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+        bool favorite;
+        public bool Favorite {
+            get{return favorite;}
+            internal set{
+                if(favorite==value)return;
+                favorite=value;
+                if(PropertyChanged!=null)PropertyChanged(this,new System.ComponentModel.PropertyChangedEventArgs("Favorite"));
+            }
+        }
         public string Name {get;set;}
         public long Id {get;set;}
         public string Summary {get;set;}

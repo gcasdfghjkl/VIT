@@ -14,6 +14,40 @@ namespace LocalWatch
 {
     partial class Tests
     {
+        static void BattleReportChecks(Universe atlas)
+        {
+            var settings=new Settings{ExcludedMuteAll=true,EdgeAlerts=false};
+            settings.ExcludedSystems.Add("4-HWWF");
+            var board=new Dashboard(settings,false,atlas);
+            var tactical=board.Tactical;
+            var home=atlas.Find("4-HWWF");var low=atlas.Find("Saranen");var outside=atlas.Find("Jita");
+            Check(tactical.BattleThreshold(home.Id)==6 && tactical.BattleThreshold(low.Id)==6 &&
+                StarChart.CorePanelIds(true).Where(id=>atlas.Stars[id].IsLowSec).All(id=>tactical.BattleThreshold(id)==6),"all WC low-sec approaches share the low BR threshold");
+            Check(tactical.BattleThreshold(outside.Id)==15,"unlisted system has higher threshold");
+            var stamp=DateTime.UtcNow.AddMinutes(-5);
+            Action<Star,int,int> add=(system,id,offset)=>tactical.Add(new Battle{Id=id,SystemId=system.Id,ShipId=585,Time=stamp.AddSeconds(offset),Value=1000000});
+            Func<int> reports=()=>board.History.Count(e=>e.Cause=="BR 战报");
+            for(int i=0;i<5;i++)add(home,100+i,30*i);
+            add(home,100,15);add(home,150,-150);add(home,151,-420);
+            Check(reports()==0,"five losses, duplicate, unrelated and stale KMs do not trigger BR");
+            add(home,105,55);
+            var progress=board.Main.Get<TextBlock>("BattleProgress");
+            var entry=board.History.Single(e=>e.Cause=="BR 战报");
+            Check(board.IsExcludedSystem(home.Name) && progress.Visibility==Visibility.Visible && progress.Text.Contains("创建战报中") && progress.Text.Contains(home.Name),"4-H BR bypasses all-mute and shows status even with edges off");
+            Check(entry.Body.Contains("6 艘") && entry.Body.Contains("KM #105") && !entry.Body.Contains("KM #150") && entry.Primary!=null && entry.Backup!=null,"late out-of-order KM completes exact 120-second BR with snapshot and both links");
+            var history=board.PrepareHistory();board.ShowHistoryDetail(entry);Render(history,"br-detail");
+            Check(history.Get<Button>("HistoryPrimary").Visibility==Visibility.Visible && history.Get<Button>("HistoryBackup").Visibility==Visibility.Visible && history.Get<TextBlock>("HistoryBody").Text.Contains("4-HWWF"),"recorded BR can be reopened");
+            Render(board.Main,"br-progress");
+            tactical.ExpireBattleProgress(DateTime.UtcNow.AddSeconds(5));
+            Check(progress.Visibility==Visibility.Collapsed,"BR progress expires independently of the feed");
+            for(int i=0;i<10;i++)add(home,200+i,i);
+            for(int i=0;i<14;i++)add(outside,300+i,i);
+            Check(reports()==1,"per-system cooldown and 14 outside KMs stay silent");
+            add(outside,315,14);
+            for(int i=0;i<6;i++)add(low,400+i,i);
+            Check(reports()==3 && board.History.Any(e=>e.Place==outside.Name && e.Body.Contains("15 艘")) && board.History.Any(e=>e.Place==low.Name && e.Body.Contains("6 艘")),"outside 15 and nearby lowsec 6 trigger independently");
+            board.Main.Close();
+        }
         static void IntegrationChecks(bool live)
         {
             var report=ExampleReport();
@@ -105,14 +139,18 @@ namespace LocalWatch
             var one=parseReport("Vex Marlow  T-ZWA1*",58);
             Check(Notable.Find("CHRiBBA")!="" && Notable.Find("Chribba II")=="" && Notable.Find("Bjornson Thellere")!="","notable exact character names");
             Check(Dashboard.ChannelTitle(new Signal{Pilot="Echo",KillReport=true})=="Echo：","KM reporter punctuation");
-            var burst280=Enumerable.Range(1,5).Select(i=>new Battle{Id=i,SystemId=tama.Id,ShipId=22456,Time=now.AddSeconds(-i),Value=200000000}).ToArray();
-            var br280=BattleSummary.Create(tama,burst280,now);
-            Check(br280.Title.Contains("5 艘") && br280.Detail.Contains("1.00 B") && br280.Primary.Contains("/related/"+tama.Id+"/") && Uri.UnescapeDataString(br280.Backup).Contains("\"id\":"+tama.Id),"two BR destinations and value");
-            Check(BattleSummary.Create(tama,burst280.Take(4).Concat(burst280.Take(1)),now)==null,"duplicate KM cannot create BR");
-            foreach(long id in new long[]{670,33328,35832,0,60244}){burst280[0].ShipId=id;Check(BattleSummary.Create(tama,burst280,now)==null,"exclude non-ship "+id);}
-            burst280[0].ShipId=22456;burst280[0].Npc=true;Check(BattleSummary.Create(tama,burst280,now)==null,"exclude NPC battle");
-            burst280[0].Npc=false;burst280[0].SystemId=jita.Id;Check(BattleSummary.Create(tama,burst280,now)==null,"no cross-system battle");
-            burst280[0].SystemId=tama.Id;burst280[0].Time=now.AddSeconds(-121);Check(BattleSummary.Create(tama,burst280,now)==null,"BR time limit");
+            BattleReportChecks(atlas);
+            var burst280=Enumerable.Range(1,6).Select(i=>new Battle{Id=i,SystemId=tama.Id,ShipId=22456,Time=now.AddSeconds(-i),Value=200000000}).ToArray();
+            Func<Battle[],BattleSummary> summarize=items=>BattleSummary.Create(tama,items,now,6);
+            var br280=summarize(burst280);
+            Check(br280.Title.Contains("6 艘") && br280.Detail.Contains("1.20 B") && br280.Primary.Contains("/related/"+tama.Id+"/") && Uri.UnescapeDataString(br280.Backup).Contains("\"id\":"+tama.Id),"two BR destinations and value");
+            Check(summarize(burst280.Take(5).Concat(burst280.Take(1)).ToArray())==null,"duplicate KM cannot create BR");
+            foreach(long id in new long[]{670,33328,35832,0,60244}){burst280[0].ShipId=id;Check(summarize(burst280)==null,"exclude non-ship "+id);}
+            burst280[0].ShipId=22456;burst280[0].Npc=true;Check(summarize(burst280)==null,"exclude NPC battle");
+            burst280[0].Npc=false;burst280[0].SystemId=jita.Id;Check(summarize(burst280)==null,"no cross-system battle");
+            burst280[0].SystemId=tama.Id;burst280[0].Time=now.AddSeconds(-123);Check(summarize(burst280)==null,"BR time limit");
+            foreach(var b in burst280)b.Time=now.AddSeconds(-601);
+            Check(summarize(burst280)==null,"do not announce stale BR backlog");
             var link280=new EdgeItem(0,Cue.BattleReport,1,"","",primary:br280.Primary,backup:br280.Backup);
             Check(link280.Link!=null && link280.BackupLink!=null && new EdgeItem(0,Cue.BattleReport,1,"","",primary:"https://br.evetools.org.example.net").Link==null,"BR trusted hosts only");
             foreach(var suffix in new[]{" + DU"," du","＋DU","+Du"}){
@@ -451,6 +489,8 @@ namespace LocalWatch
             Check(board.Main.Get<System.Windows.Shapes.Ellipse>("MapDotWest").Visibility==Visibility.Collapsed,"west map has no unread dot");
             board.Main.Get<Button>("KbTabWest").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(dotWest.Visibility==Visibility.Collapsed && feed.Items.Count==5,"visiting West tab clears red dot");
+            Check(!board.History.Any(e=>e.Cause=="BR 战报") && board.History.Any(e=>e.Body.Contains(fadeStar.Name+" × 5")),"five trigger traceable group surge but not BR");
+            tactical.Add(new Battle{Id=305,Time=DateTime.UtcNow,SystemId=fadeStar.Id,ShipId=585,Attackers=4});
             board.Main.Get<Button>("KbTabCore").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Render(tactical.Window,"map");
             Action<string> nav=key=>board.Main.Get<Button>(key).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

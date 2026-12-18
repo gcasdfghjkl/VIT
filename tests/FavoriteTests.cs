@@ -1,11 +1,22 @@
 using System;
 using System.Linq;
+using System.Windows;
 using System.Windows.Controls;
 
 namespace LocalWatch
 {
     partial class Tests
     {
+        static Button FavoriteButton(DependencyObject root)
+        {
+            var button=root as Button;
+            if(button!=null && button.Name=="LookupFavorite")return button;
+            for(int i=0;i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);i++){
+                var match=FavoriteButton(System.Windows.Media.VisualTreeHelper.GetChild(root,i));
+                if(match!=null)return match;
+            }
+            return null;
+        }
         static void FavoriteChecks(Universe atlas)
         {
             var settings=new Settings{ChannelSound=false,EdgeAlerts=false};
@@ -34,6 +45,21 @@ namespace LocalWatch
             Check(board.History.Count(e=>e.Cause=="特别关注")==2,"favorite honors excluded system");
             chart.ToggleFavorite("vex marlow");
             Check(!chart.IsFavorite("Vex Marlow") && chart.GetTag("Vex Marlow")==PilotTag.Solo,"unfollow preserves tags");
+            board.Main.Get<Button>("LookupTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var pilots=new[]{new Pilot{Name="Vex Marlow",Id=1234567890},new Pilot{Name="Vex Marlow II",Id=2345678901},new Pilot{Name="Unknown Pilot"}};
+            board.ShowLookupResults(pilots);
+            Render(board.Main,"lookup-before");
+            var list=board.Main.Get<ListBox>("Pilots");
+            var star=FavoriteButton(list.ItemContainerGenerator.ContainerFromIndex(0));
+            var missing=FavoriteButton(list.ItemContainerGenerator.ContainerFromIndex(2));
+            Check(star!=null && star.IsEnabled && !missing.IsEnabled && star.Content.ToString().Contains("☆"),"lookup only enables favorites on verified results");
+            star.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Render(board.Main,"lookup-favorite");
+            Check(star.Content.ToString().Contains("已关注") && chart.IsFavorite("vex marlow") && settings.Favorites["Vex Marlow"]=="1234567890" && !pilots[1].Favorite,"lookup stores verified ID and synchronizes only its row");
+            star.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(!pilots[0].Favorite && !chart.IsFavorite("Vex Marlow"),"lookup unfollow reaches chart");
+            chart.ToggleFavorite("VEX MARLOW");
+            Check(pilots[0].Favorite && board.Main.Get<Button>("EditFavorites").Content.ToString().Contains("(1)"),"star changes flow back to visible lookup results");
             board.Main.Close();
         }
     }

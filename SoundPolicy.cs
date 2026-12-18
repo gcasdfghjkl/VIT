@@ -182,7 +182,7 @@ namespace LocalWatch
                     channelSeen[key]=now.AddMinutes(3);
                     Tactical.StampJump(e);
                     ShowEdge(favorite?Cue.FavoritePilot:Cue.NotablePilot,1,name+" · "+e.Place,note,distance:e.JumpBadge);
-                    RecordSound(1,e.Jumps,false,favorite?"特别关注":"知名角色",new SoundSite(e.Place,e.Jumps),name+" · "+note,"频道");
+                    RecordSound(1,e.Jumps,false,favorite?"特别关注":"知名角色",new SoundSite(e.Place,e.Jumps){Report=e},name+" · "+note,"频道");
                 }
             }
             var recent=reports.Where(e=>(e.KillReport || e.Wormhole) && e.Time>=since && e.Time<=now && !e.SpecialWatch &&
@@ -197,7 +197,8 @@ namespace LocalWatch
                 Tactical.StampJump(e);
                 ShowEdge(cue,cue==Cue.OwnLoss?2:1,title,e.Text,distance:e.JumpBadge);
                 string cause=cue==Cue.Wormhole?"虫洞活动":cue==Cue.OwnLoss?"队友自损":"击毁消息";
-                RecordSound(cue==Cue.OwnLoss?2:1,e.Jumps,false,cause,new SoundSite(e.At==null?e.Channel:e.Place,e.Jumps),e.Channel+"  ·  "+e.Detail,hasSystem:e.At!=null);
+                RecordSound(cue==Cue.OwnLoss?2:1,e.Jumps,false,cause,new SoundSite(e.At==null?e.Channel:e.Place,e.Jumps){Report=e},
+                    e.Channel+"  ·  "+e.Detail,hasSystem:e.At!=null,primary:e.ReportKillId>0?new Battle{Id=e.ReportKillId}.Link:null);
                 if(!muted && config.ChannelSound)channelPending[cue]=key;
             }
             if(muted || !config.ChannelSound){channelPending.Clear();return;}
@@ -276,11 +277,12 @@ namespace LocalWatch
             ClearCuesPlayed++;
             return true;
         }
-        internal bool NotifyKillBurst(string groupTitle,int count,long? nowMs=null)
+        internal bool NotifyKillBurst(string groupTitle,int count,long? nowMs=null,string breakdown="")
         {
             long now=nowMs??watch.ElapsedMilliseconds;
             ShowEdge(Cue.KillBurst,2,groupTitle,"2 分钟内出现 "+count+" 条战报");
-            RecordSound(2,-1,false,"战报激增 "+count+" 条",new SoundSite(groupTitle,-1),groupTitle+"  ·  2 分钟内出现 "+count+" 条战报");
+            RecordSound(2,-1,false,"战报激增 "+count+" 条",new SoundSite(groupTitle,-1),groupTitle+"  ·  2 分钟内出现 "+count+" 条战报"+
+                (breakdown==""?"":"\n星系分布　"+breakdown));
             if(!soundPolicy.CanPlayCue(Cue.KillBurst,now))return false;
             if(!muted && interactive && !exiting && !editing){
                 if(!Play(2,Cue.KillBurst))return false;
