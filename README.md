@@ -13,9 +13,9 @@
 >
 > **请不要分享配置文件。** 即使未授权，配置也可能包含本地路径、标记、星系、框选坐标和订阅地址。本版已停用 ESI 定位；跳桥授权可能保存角色名、角色 ID 和 Client ID，刷新令牌由当前 Windows 用户的 DPAPI 加密后保存。
 
-**[下载 2.8.0.4 正式版 Windows x64](https://github.com/gcasdfghjkl/VIT/releases/download/v2.8.0.4/VIT-2.8.0.4-win-x64.zip)**  /  [正式版说明与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.8.0.4)  /  [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
+**[下载 2.8.0.5 正式版 Windows x64](https://github.com/gcasdfghjkl/VIT/releases/download/v2.8.0.5/VIT-2.8.0.5-win-x64.zip)**  /  [正式版说明与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.8.0.5)  /  [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
 
-> **2.8.0.4**：同一气泡报出多名角色时，只有具体有隐投记录的角色行独立显示紫色背景和问号；气泡本体恢复普通或其他原有优先配色。仅由三跳联判成立的区域级提示不替其他角色行染色；单人提示保持原样。**判定规则、门槛、时长、计数、回退记忆、声音与触发时机均不变。**「有隐投记录」「有隐投记录 · 联判」仍是可能误报或漏报的规则线索，不是安全证明；BLOPS / CYNO 只是 zKillboard 的历史参考标签，联判不是 zKB 命中。**本地名单预警（灰度）对新安装默认关闭**，彩色频道识别独立于该开关，频道危险报点仍会自动提交 ESI/zKillboard 核验；自动读屏和 OCR 的账号风险不降低。完整风险、判据和原文示例见 [`ReleaseNotes.md`](ReleaseNotes.md) 与 [`HELP.md`](HELP.md)。
+> **2.8.0.5**：首次启动教程、**关于** 和更新页（**本次更新**）均提示欢迎加入反馈群 **1134050509**，分享使用感受、反馈 BUG。**判定规则、门槛、时长、计数、回退记忆、声音与触发时机均不变。**「有隐投记录」「有隐投记录 · 联判」仍是可能误报或漏报的规则线索，不是安全证明；BLOPS / CYNO 只是 zKillboard 的历史参考标签，联判不是 zKB 命中。**本地名单预警（灰度）对新安装默认关闭**，彩色频道识别独立于该开关，频道危险报点仍会自动提交 ESI/zKillboard 核验；自动读屏和 OCR 的账号风险不降低。完整风险、判据和原文示例见 [`ReleaseNotes.md`](ReleaseNotes.md) 与 [`HELP.md`](HELP.md)。
 >
 > 若旧版未提示更新，请直接下载完整 ZIP。校验值见发布页同名 `.sha256` 文件。
 
@@ -32,7 +32,7 @@
 3. 打开 **选区管理**，先用模拟名单校准，再框选游戏里的本地频道成员列表；模拟与真实名单监控都要先开启本地预警（灰度）。新安装默认关闭，配置好选区也不会自行启动；未确认过本地风险者首次开启还须完成两次风险确认。
 4. 附带 14 条双向跳桥。确认角色可用后勾选 **使用跳桥**，同时更新寻路和声音预警距离。作者个人维护的 `JumpBridges.txt` 可以自行修改；GitHub 的 [`JumpBridges.json`](https://github.com/gcasdfghjkl/VIT/blob/main/JumpBridges.json) 由客户端校验后应用，不会覆盖手改内容。
 
-发布反馈前请按 [反馈模板](FEEDBACK.txt) 移除角色名、配置、令牌和私人聊天记录。
+欢迎加入反馈群 **1134050509**，分享使用感受、反馈 BUG。发布反馈前请按 [反馈模板](FEEDBACK.txt) 移除角色名、配置、令牌和私人聊天记录。
 
 适用于 Windows 10/11 x64 和 .NET Framework 4.8。双击 **VIT.exe** 即可运行，无须安装或以管理员身份启动。本地名单预警对新安装默认关闭，不会在首次运行自动监控屏幕；未确认过本地风险者首次开启须完成两次确认。已确认过本地风险的旧版用户升级后沿用原有本地监控设置，不再重复提示；其余情况须按需开启灰度并手动开始监控，之后才按已启用选区和「启动时监控」设置运行。国际服 Tranquility 的角色查询可独立使用。
 

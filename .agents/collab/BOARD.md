@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No Claude.
 
+## Task Queue (v2.8.0.5 stable)
+- Done: docs2805 feedback and release docs. Lead added idle roster graphic and feedback prompts. Welcome 52 and Workspace 39 passed. No XAML ID changes.
+
 ## Task Queue (v2.8.0.4 stable)
 - Done: modules2804 split 13 suites, docs2804 synced release docs. Lead integrated per-pilot history rows, scoped gates and visual checks. Overlay 21, Welcome 46, Threat 22 passed. No XAML ID changes.
 

@@ -11,7 +11,7 @@
      <StackPanel Orientation="Horizontal">
       <TextBlock Text="Vale Intel Tool (VIT)" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
       <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="7,1" Margin="10,0,0,0" VerticalAlignment="Center">
-       <TextBlock Name="WelcomeVersion" Text="2.8.0.4" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
+       <TextBlock Name="WelcomeVersion" Text="2.8.0.5" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
       </Border>
      </StackPanel>
      <TextBlock Text="欢迎使用 · 快速上手教程、隐私保护与账号风险须知" FontSize="12.5" Foreground="{DynamicResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
@@ -41,7 +41,10 @@
    <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0" Margin="0,12,0,0">
     <Grid>
      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-     <TextBlock Text="提示：可随时从左侧栏「关于」窗口重新打开本说明" FontSize="12.5" Foreground="{DynamicResource Dim}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,14,0"/>
+      <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+       <TextBlock Text="欢迎加入反馈群 1134050509，分享使用感受、反馈 BUG。" FontSize="12.5" Foreground="{DynamicResource AccentSoft}" TextWrapping="Wrap"/>
+       <TextBlock Text="可从左侧栏「关于」重新打开本说明。" FontSize="12" Foreground="{DynamicResource Dim}" TextWrapping="Wrap"/>
+      </StackPanel>
      <Button Grid.Column="1" Name="AcceptWelcome" Content="我已阅读并了解风险，开始使用" Style="{DynamicResource Primary}" Height="38" Padding="20,0" FontSize="14"/>
     </Grid>
    </Border>
