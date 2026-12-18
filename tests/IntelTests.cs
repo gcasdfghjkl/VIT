@@ -137,7 +137,7 @@ namespace LocalWatch
             board.Tactical.ShowLog(book.Events,"test",book.Intel);
             Check(board.Tactical.Chart.Risk.Count==0 && board.History.Count==3 && board.History.Any(e=>e.Cause=="队友自损" && e.Level=="中档"),"all unique events recorded before sound queue drains, without map risk");
             board.NotifyChannelReports(book.Intel.Select(s=>s.Clone()),now.AddSeconds(2),3000);board.Tactical.UpdateOverlay(now.AddSeconds(3),5000);
-            Check(board.History.Count==3 && board.History.Any(e=>e.Cause=="频道击毁" && e.Level=="轻提示") && board.History.Any(e=>e.Cause=="虫洞活动"),"queued sounds do not duplicate events");
+            Check(board.History.Count==3 && board.History.Any(e=>e.Cause=="击毁消息" && e.Level=="轻提示") && board.History.Any(e=>e.Cause=="虫洞活动"),"queued sounds do not duplicate events");
             board.NotifyChannelReports(book.Intel.Select(s=>s.Clone()),now.AddSeconds(10),12000);
             board.NotifyChannelReports(new[]{link},now.AddMinutes(2),13000);
             Check(board.History.Count==3,"reparse and old reports stay silent");

@@ -501,9 +501,9 @@ namespace LocalWatch
             tactical.ShowLog(new[]{parseReport("Tama* Vex Marlow nv",1)}.ToList(),"Test");
             Check(tactical.NearestJumps==distances[tama.Id] && tactical.OutboundJumps("Tama")==1 && distances[tama.Id]>1,"bridge helps outbound only");
             var dual=board.Main.Get<CheckBox>("ShowOutbound");
-            Check(dual.IsChecked==false && tactical.AlertDistance("Tama",distances[tama.Id])=="到我"+distances[tama.Id]+"跳","inbound only by default");
+            Check(dual.IsChecked==false && tactical.AlertDistance("Tama",distances[tama.Id])=="距我"+distances[tama.Id]+"跳","inbound only by default");
             dual.IsChecked=true;dual.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(Settings.Parse(codec.Serialize(settings)).ShowOutbound && board.Main.Get<ListBox>("ChannelLog").Items.Cast<Signal>().Single().JumpBadge=="到我"+distances[tama.Id]+"跳 / 我到1跳","enable and save both distances");
+            Check(Settings.Parse(codec.Serialize(settings)).ShowOutbound && board.Main.Get<ListBox>("ChannelLog").Items.Cast<Signal>().Single().JumpBadge=="距我"+distances[tama.Id]+"跳 / 我到1跳","enable and save both distances");
             settings.UseBridges=false;tactical.RebuildRoutes();
             Check(tactical.Network.Distance[tama.Id]==distances[tama.Id] && tactical.OutboundJumps("Tama")==1 && tactical.NearestJumps==distances[tama.Id],"navigation toggle never changes alert distances");
             settings.UseBridges=true;tactical.RebuildRoutes();
@@ -517,7 +517,7 @@ namespace LocalWatch
             };
             var firstReport=parseReport("Tama* Vex Marlow nv",9);
             tactical.ShowLog(new[]{firstReport}.ToList(),"Test");
-            Check(firstReport.Jumps==distances[tama.Id] && firstReport.JumpBadge=="到我"+distances[tama.Id]+"跳","channel intel stamped with gate distance");
+            Check(firstReport.Jumps==distances[tama.Id] && firstReport.JumpBadge=="距我"+distances[tama.Id]+"跳","channel intel stamped with gate distance");
             Check(ring(0).Cue==Cue.Initial,"parsed pilot starts short cue");
             var followUp=parseReport("Sabre",7);
             ChannelIntel.Context(followUp,new[]{firstReport}.ToList());

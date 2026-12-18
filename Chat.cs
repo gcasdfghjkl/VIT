@@ -97,7 +97,7 @@ namespace LocalWatch
         internal static string DistanceLabel(int inbound,int outbound,bool show)
         {
             if(inbound<0 && (!show || outbound<0))return "";
-            return "到我"+(inbound<0?"不可达":inbound+"跳")+(show?" / 我到"+(outbound<0?"不可达":outbound+"跳"):"");
+            return "距我"+(inbound<0?"不可达":inbound+"跳")+(show?" / 我到"+(outbound<0?"不可达":outbound+"跳"):"");
         }
         public string JumpBadge {get{return DistanceLabel(Jumps,Outbound,ShowOutbound);}}
         public string JumpTint {get{bool l=Themes.Current.Light;return Jumps<0?(l?"#475569":"#71717A"):Jumps<=2?(l?"#B91C1C":"#FF8793"):Jumps<=4?(l?"#B45309":"#FFB460"):(l?"#475569":"#A1A1AA");}}

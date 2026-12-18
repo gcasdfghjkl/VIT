@@ -193,7 +193,7 @@ namespace LocalWatch
                 string title=ChannelTitle(e);
                 Tactical.StampJump(e);
                 ShowEdge(cue,cue==Cue.OwnLoss?2:1,title,e.Text,distance:e.JumpBadge);
-                string cause=cue==Cue.Wormhole?"虫洞活动":cue==Cue.OwnLoss?"队友自损":"频道击毁";
+                string cause=cue==Cue.Wormhole?"虫洞活动":cue==Cue.OwnLoss?"队友自损":"击毁消息";
                 RecordSound(cue==Cue.OwnLoss?2:1,e.Jumps,false,cause,new SoundSite(e.At==null?e.Channel:e.Place,e.Jumps),e.Channel+"  ·  "+e.Detail,hasSystem:e.At!=null);
                 if(!muted && config.ChannelSound)channelPending[cue]=key;
             }

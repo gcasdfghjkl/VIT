@@ -39,7 +39,7 @@ namespace LocalWatch
             var distance=heading.Children.OfType<TextBlock>().Single(t=>DockPanel.GetDock(t)==Dock.Right);
             var natural=new TextBlock{Text=distance.Text,FontFamily=distance.FontFamily,FontSize=distance.FontSize};
             natural.Measure(new System.Windows.Size(double.PositiveInfinity,double.PositiveInfinity));
-            Check(distance.Text=="到我6跳 / 我到2跳" && distance.ActualWidth+1>=natural.DesiredSize.Width && entries[1].Distance=="到我3跳","edge reserves a separate column for directional hops");
+            Check(distance.Text=="距我6跳 / 我到2跳" && distance.ActualWidth+1>=natural.DesiredSize.Width && entries[1].Distance=="距我3跳","edge reserves a separate column for directional hops");
             var mirror=new EdgeWindow(true);mirror.Enqueue(Cue.Wormhole,1,"4-HWWF","侦察员 WH");
             var leftCard=((Canvas)mirror.Content).Children.OfType<Border>().Single();
             Check(leftCard.Width==292 && leftCard.Height==54 && leftCard.BorderThickness.Right==4 && ((System.Windows.Media.TranslateTransform)leftCard.RenderTransform).X<0,"compact mirrored card enters from left");mirror.Close();
@@ -104,9 +104,9 @@ namespace LocalWatch
             Check(board.History.Count==1 && board.History[0].Distance=="全宇宙" && board.History[0].Note.Contains(loss.Link),"out-of-group zKB loss reaches history once");
             oldPrefs.ShowOutbound=false;
             var snapshot=new SoundEntry{Preferences=oldPrefs,Inbound=6,Outbound=2};
-            Check(snapshot.DistanceRows=="到我6跳","history hides outbound without dropping snapshot");
+            Check(snapshot.DistanceRows=="距我6跳","history hides outbound without dropping snapshot");
             oldPrefs.ShowOutbound=true;
-            Check(snapshot.DistanceRows=="到我6跳\n我到2跳" && snapshot.Detail.Contains("到我6跳 / 我到2跳"),"history restores both directions on separate lines and in tooltip");
+            Check(snapshot.DistanceRows=="距我6跳\n我到2跳" && snapshot.Detail.Contains("距我6跳 / 我到2跳"),"history restores both directions on separate lines and in tooltip");
             board.Main.Close();
         }
     }

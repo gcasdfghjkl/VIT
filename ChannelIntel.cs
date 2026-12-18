@@ -863,7 +863,7 @@ namespace LocalWatch
                 e.Kind="战报";
                 var locations=Extract(map,ref original,knownPilots);
                 if(locations.Count==1)e.At=locations[0];
-                e.Summary=(e.OwnLoss?"队友自损 ":"频道击毁 ")+e.Text;return;
+                e.Summary=(e.OwnLoss?"队友自损 ":"击毁消息 ")+e.Text;return;
             }
             e.Likely=likelyCue.IsMatch(body);
             if(e.Wormhole)original=holeDescription.Replace(wormhole.Replace(original,"|"),"|");

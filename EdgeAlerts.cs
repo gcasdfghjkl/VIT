@@ -53,7 +53,7 @@ namespace LocalWatch
                 case Cue.BattleReport:Label="BR 战报";Color="#FFDA76";break;
                 case Cue.NotablePilot:Label="知名角色";Color="#7DD3FC";break;
                 case Cue.Wormhole:Label="虫洞活动";Color="#57E1D9";break;
-                case Cue.KillReport:Label="频道击毁";Color="#8BC7FF";break;
+                case Cue.KillReport:Label="击毁消息";Color="#8BC7FF";break;
                 case Cue.OwnLoss:Label="队友自损";Color="#FFB962";break;
                 default:Label=cue==Cue.Details?"情报补充":level==3?"近距预警":level==2?"中距预警":"远距预警";
                     Color=level==3?"#FF8493":level==2?"#FFB962":"#76C8FF";break;
