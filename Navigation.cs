@@ -263,6 +263,9 @@ namespace LocalWatch
             try{links=Routes.Parse(Map,BridgeList());}
             catch(FormatException ex){links=new List<Tuple<Star,Star>>();Write("Hover",ex.Message);}
             Get<Button>("Bridges").ToolTip="跳桥数据源 "+links.Count+" 条";
+            // Turning off route shortcuts does not remove known structures from intel.
+            Chart.BridgeEndpoints.Clear();
+            foreach(var link in links){Chart.BridgeEndpoints.Add(link.Item1.Id);Chart.BridgeEndpoints.Add(link.Item2.Id);}
             Chart.Links=config.UseBridges?links:new List<Tuple<Star,Star>>();
             Network=new Routes(Map,Chart.Home,Chart.Links);jumps=Network.Distance;
             dirty=true;if(Chart.Selected!=null)Describe(Chart.Selected);

@@ -1,4 +1,4 @@
-## Vale Intel Tool 2.7.1.2 · 正式版
+## Vale Intel Tool 2.7.1.3 · 正式版
 
 > [!WARNING]
 > **账号风险：本工具不是 CCP 官方产品。自动读屏和 OCR 预警可能导致账号受限或封禁。** 使用前请查阅 [EVE EULA](https://www.eveonline.com/eula) 和 [CCP 第三方开发政策](https://developers.eveonline.com/license-agreement)。如有疑虑，请勿使用。
@@ -13,24 +13,23 @@
 
 ### 本次更新
 
-| 功能 | 2.7.1.2 的变化 |
+| 功能 | 2.7.1.3 的变化 |
 | --- | --- |
-| 更新提示 | 更新后首次启动弹出一次本次更新提示，之后可在 **关于 → 本次更新** 重看。全新安装首次启动仍显示原教程。 |
-| 关于与支持 | **关于** 和更新弹窗提示：「请给游戏ID：Meow Star Technology转账ISK，有任何问题请邮件Meow Star Technology」。完全自愿。 |
-| 默认侧栏 | 左侧栏默认宽度由 **372** 调整为 **408**；已有自定义布局保留，仍可拖动模块分隔线调整，点 **恢复布局** 可重置模块尺寸。 |
-| 星系安全 | 收到「离开本地」后至少等 **120 秒**，且该星系和星门三跳内连续 **180 秒**无预警。离开前的报敌、其他监听频道的报敌，以及可定位的本地、虫洞与战报预警都算。再次在本星系报敌会取消本次确认。 |
-| 快捷预警 | 切回 VIT 时优先选择上一个 EVE 客户端对应的名单；设置星系时可按角色的本地日志预填。切窗不覆盖手动编辑的文本。 |
-| 英文舰型 | `hurricanes` 识别为暴风级，不再列作人物。完整舰名优先，保留 `Helios`、`Proteus` 等自带 s 的舰名。 |
+| 彩色频道识别 | 新增黄色角色名与白色正文中的 `went FH-…` 去向线索，辅助关联频道里的角色与移动方向。识别结果仍受字体、配色、滚动和 OCR 影响，不能证明实际移动或当前所在地。 |
+| 隐投历史标签 | 修复 zKB 将 CYNO 次数单独返回时的漏判。分别读取 **BLOPS** 和 **CYNO**，不重复累计诱导子类。历史标签不代表本次隐投或正在开诱导。 |
+| 跳桥提示 | 支持 `ansi` / `ansiblex` 跳桥线索。报点星系有已知跳桥且提到轻拦时，提示 **跳桥可能被堵**；有桥即可判断，不要求勾选 **使用跳桥** 或开启跳桥导航。该提示只是可能风险，不代表跳桥已确认堵塞或所有桥都受影响，通过前请在游戏内核实。 |
 
 ### 升级提示
 
 - 更新前退出旧版并备份自行修改过的 `JumpBridges.txt`，将 ZIP 完整解压到独立目录，保留同目录的 `JumpBridges.txt` 后运行 `VIT.exe`。需要 Windows 10 / 11 x64、.NET Framework 4.8 和 Windows 英语 OCR；程序未签名，请先核对 SHA-256。
-- 旧版更新器不识别四段版本号；如无法自动更新，请直接前往 [GitHub Releases](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.7.1.2) 手动下载完整 ZIP。更新后首次启动的本次更新提示可在 **关于 → 本次更新** 重看；全新安装仍先显示原教程。
+- 旧版更新器不识别四段版本号；如无法自动更新，请直接前往 [GitHub Releases](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.7.1.3) 手动下载完整 ZIP。更新后首次启动的本次更新提示可在 **关于 → 本次更新** 重看；全新安装仍先显示原教程。
 
 ### 下载与反馈
 
-- [下载 Windows x64 正式版](https://github.com/gcasdfghjkl/VIT/releases/download/v2.7.1.2/VIT-2.7.1.2-win-x64.zip) · [查看发布页与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.7.1.2) · [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
-- ZIP SHA-256：`06C8004C0C6A425815AF9171211A04572E8225A7DB191639DEDB55D37989FEBC`
+- [下载 Windows x64 正式版](https://github.com/gcasdfghjkl/VIT/releases/download/v2.7.1.3/VIT-2.7.1.3-win-x64.zip) · [查看发布页与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.7.1.3) · [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
+- ZIP SHA-256：`E3177DB63825995396DC6AD4421239D48261E593B95023F6493AEC87E6A2F62F`
 - 反馈请注明复现步骤、版本与相关设置；请勿附上配置、令牌、原始日志、真实扫描链接或私人聊天记录。
 
 作者：冬玥喵（EVE 游戏 ID：`black meow cat`） · 灵感鸣谢：[SMT](https://github.com/Slazanger/SMT)
+
+**自愿支持**：**关于** 和更新弹窗提示原文：「请给游戏ID：Meow Star Technology转账ISK，有任何问题请邮件Meow Star Technology」。完全自愿。

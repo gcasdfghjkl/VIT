@@ -110,10 +110,21 @@ namespace LocalWatch
                     (info.ContainsKey("name") && !String.Equals(info["name"] as string,name,StringComparison.OrdinalIgnoreCase)))
                     throw new FormatException("zKB 角色名不匹配");
             }
-            if(!data.TryGetValue("activityTags",out value))return new ActivityTags();
-            var tags=value as Dictionary<string,object>;
-            if(tags==null)throw new FormatException();
-            return new ActivityTags{Blops=TagCount(tags,"blops"),Cyno=TagCount(tags,"cyno")};
+            var result=new ActivityTags();
+            if(data.TryGetValue("activityTags",out value)){
+                var tags=value as Dictionary<string,object>;
+                if(tags==null)throw new FormatException();
+                result.Blops=TagCount(tags,"blops");
+                result.Cyno=TagCount(tags,"cyno");
+            }
+            // zKB publishes fitted cynos separately from combat activity. The total
+            // already includes standard, covert and industrial; never add them again.
+            if(data.TryGetValue("cyno",out value)){
+                var cyno=value as Dictionary<string,object>;
+                if(cyno==null)throw new FormatException();
+                result.Cyno=(int)Number(cyno,"count",int.MaxValue);
+            }
+            return result;
         }
         internal static async Task<ActivityTags> CheckCovertHistory(Pilot p,CancellationToken token)
         {

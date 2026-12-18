@@ -232,6 +232,30 @@ namespace LocalWatch
             }
             var frame=new ScreenFrame();
             Func<string,ScreenWord> gold=s=>new ScreenWord(s,LinkInk.Entity);
+            var directionLog=new Signal{Text="Bink Wang hound, went FH-",Pilot="D3STINYM",Time=frame.At,Channel="wc.Vale"};
+            var wrapped=new ScreenFrame();
+            wrapped.Rows.Add(new[]{gold("Bink"),gold("Wang"),new ScreenWord("hound, went",LinkInk.Plain)});
+            wrapped.Rows.Add(new[]{new ScreenWord("FH-",LinkInk.Plain)});
+            wrapped.Rows.Add(new[]{new ScreenWord(directionLog.Text,LinkInk.Plain)});
+            var sourceImage=Environment.GetEnvironmentVariable("VIT_CHAT_FIXTURE");
+            if(!String.IsNullOrEmpty(sourceImage))using(var image=new Bitmap(sourceImage)){
+                var real=new ScreenReader().ReadImage(image,null);
+                foreach(var line in real.Rows)Console.WriteLine(String.Join(" ",line.Select(w=>w.Text+":"+w.Ink)));
+                Check(real.Match(atlas,new[]{directionLog},new string[0]).Values.Single().Targets.SequenceEqual(new[]{"Bink Wang"}),"actual wrapped chat screenshot");
+            }
+            var amberReport=wrapped.Match(atlas,new[]{directionLog},new string[0])[directionLog];
+            Check(amberReport.Colored && amberReport.Targets.SequenceEqual(new[]{"Bink Wang"}) && amberReport.Hull=="猎犬级" && amberReport.PlainWords.Contains("went"),"only yellow pilot survives wrapped direction and white OCR retry");
+            var clipped=new ScreenFrame();
+            clipped.Rows.Add(new[]{new ScreenWord("D3STlNYM",LinkInk.Plain),gold("Bink"),gold("Wang"),new ScreenWord("hound, went",LinkInk.Plain)});
+            var duplicate=directionLog.Clone();
+            Check(clipped.Match(atlas,new[]{directionLog,duplicate},new string[0]).Count==2,"dropped continuation matches same event across clients");
+            duplicate.Text="Bink Wang hound, went X-";
+            Check(clipped.Match(atlas,new[]{directionLog,duplicate},new string[0]).Count==0,"ambiguous dropped continuation is not guessed");
+            var earlierReport=new Signal{Text="H-5GUI* Other Pilot +3 Sabre",Time=frame.At.AddSeconds(-12),Pilot=directionLog.Pilot,Channel=directionLog.Channel};
+            ChannelIntel.Analyze(atlas,earlierReport,false,null,new string[0]);
+            ChannelIntel.Context(amberReport,new[]{earlierReport}.ToList(),atlas);
+            var named=IntelFrame.Build(new[]{earlierReport,amberReport},frame.At,75,true).Watches.Single();
+            Check(named.Name=="Bink Wang" && named.Latest.SpecialTag=="前往 FH-TTC" && named.Latest.At==atlas.Find("H-5GUI"),"amber departure does not inherit the previous fleet");
             var data=new Signal{Text="wc.Vale+Tribute T-ZWA1* Vex Marlow Kira Vale Vexor Navy Issue +2 nv",Time=frame.At,Channel="wc.Vale",Pilot="Scout"};
             frame.Rows.Add(new[]{gold("Scout"),new ScreenWord("wc.Vale+Tribute",LinkInk.Channel),gold("T-ZWA1"),gold("Vex"),gold("Marlow"),
                 new ScreenWord("Kira",LinkInk.Entity,true),gold("Vale"),gold("Vexor"),gold("Navy"),gold("Issue"),new ScreenWord("+2 nv",LinkInk.Plain)});
@@ -574,7 +598,7 @@ namespace LocalWatch
                 warning.Close();
             }
             var guide=board.CreateWelcomeDialog();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.7.1.2" && Updater.CurrentVersion=="2.7.1.2","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.7.1.3" && Updater.CurrentVersion=="2.7.1.3","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -590,7 +614,7 @@ namespace LocalWatch
             Check(!settings.NeedsUpdateNotice() && !new Settings().NeedsUpdateNotice(),"fresh installs see only the welcome guide");
             var old=Settings.Parse("{\"FirstRunSeen\":true,\"Sidebar\":372}");
             Check(old.NeedsUpdateNotice() && old.Sidebar==408 && Settings.Parse("{\"Sidebar\":389}").Sidebar==389,"migrate only old sidebar default and show notes to existing users");
-            Check(Settings.Parse("{\"LastSeenVersion\":\"2.7.1.2\",\"Sidebar\":372}").Sidebar==372,"manual resize back to 372 survives restart");
+            Check(Settings.Parse("{\"LastSeenVersion\":\"2.7.1.3\",\"Sidebar\":372}").Sidebar==372,"manual resize back to 372 survives restart");
             var upgraded=new Dashboard(old,false,board.Tactical.Map);int displayed=0;
             Action<Window> show=win=>{
                 displayed++;Render(win,"changes");
@@ -598,7 +622,7 @@ namespace LocalWatch
                 Check(panel.Children.OfType<ScrollViewer>().Single().ScrollableHeight<1,"all changes, contact and risk fit at default size");
                 var body=new System.Text.StringBuilder();CollectText((DependencyObject)win.Content,body);
                 Check((string)win.Tag==Updater.CurrentVersion && body.ToString().Contains(Updater.CurrentVersion),"release guide must match this build");
-                foreach(string phrase in new[]{ExpectedSupport,"120 秒","180 秒","三跳","408","账号风险"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
+                foreach(string phrase in new[]{ExpectedSupport,"FH-TTC","BLOPS","CYNO","跳桥可能被堵","账号风险"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
                 win.Get<Button>("CloseChanges").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             };
             upgraded.ShowChangesOnce(show);upgraded.ShowChangesOnce(show);
@@ -1189,6 +1213,17 @@ namespace LocalWatch
                     e.Time=now.AddSeconds(-age);e.Channel="wc.Vale+Tr+Ge";return e;
                 };
                 var one=parseReport("Vex Marlow  T-ZWA1*",58);
+                var originReport=parseReport("H-5GUI* Bink Wang",18);
+                var wentReport=parseReport("Bink Wang hound, went FH-",2);
+                ChannelIntel.Context(wentReport,new[]{originReport}.ToList(),atlas);
+                Check(wentReport.At==h5 && wentReport.Inferred && wentReport.Summary.Contains("前往 FH-TTC") && wentReport.Hull=="猎犬级" && wentReport.Targets.SequenceEqual(new[]{"Bink Wang"}),"went FH- is a direction, not an arrival or pilot");
+                var pilotWatch=IntelFrame.Build(new[]{originReport,wentReport},now,75,true).Watches.Single();
+                Check(pilotWatch.Name=="Bink Wang" && pilotWatch.Latest.At==h5,"single named Hound watch reaches verification");
+                const string binkStats=@"{""type"":""characterID"",""id"":2114061886,""info"":{""name"":""Bink Wang""},""activityTags"":{""blops"":7},""cyno"":{""count"":2,""standard"":2,""covert"":0,""industrial"":0}}";
+                pilotWatch.Tags=Threat.ParseTags(binkStats,2114061886,pilotWatch.Name);
+                Check(pilotWatch.HasCovertHistory && pilotWatch.Level.Contains("BLOPS+CYNO") && pilotWatch.Tags.Blops==7 && pilotWatch.Tags.Cyno==2,"Bink Wang independent zKB counters");
+                reject(()=>Threat.ParseTags(binkStats.Replace("count", "missing"),2114061886,"Bink Wang"));
+                reject(()=>Threat.ParseTags(binkStats,2114061886,"went FH"));
                 var hurricanes=parseReport("3A1P-N BaltickMan +16 hurricanes",1);
                 Check(hurricanes.At==atlas.Find("3A1P-N") && hurricanes.Hull=="暴风级" && hurricanes.Targets.SequenceEqual(new[]{"BaltickMan"}) && hurricanes.Quantity=="+16" && hurricanes.Crowd,"plural hurricanes is a hull, not a second hostile pilot");
                 foreach(string hullCase in new[]{"HURRICANES=暴风级","Hurricane Fleet Issues=暴风级舰队型","Helios=太阳神级","Proteus=海神级","Deimos=戴默斯级","Helioses=太阳神级","harpies=女妖级","feroxes=猛鲑级","Ospreys=鱼鹰级"}){
@@ -1478,7 +1513,22 @@ namespace LocalWatch
                 File.WriteAllText(testList,"");tactical.LoadPersonal(testList);
                 settings.Bridges="";tactical.RebuildRoutes();
                 Check(chart.Links.Count==0,"empty file clears personal list");
-                settings.Bridges="Jita ↔ Tama";tactical.RebuildRoutes();
+                settings.Bridges="Jita ↔ Tama";settings.UseBridges=false;tactical.RebuildRoutes();
+                foreach(var term in new[]{"ansi","ANSIBLEX","跳桥"}){
+                    var atBridge=parseReport("Tama* Sabre "+term,1);
+                    Check(atBridge.Targets.Length==0 && atBridge.BridgeHint(chart.BridgeEndpoints)=="跳桥可能被堵","bridge terms are not pilot names: "+term);
+                    Check(parseReport("Tama* Hound "+term,1).BridgeHint(chart.BridgeEndpoints)=="跳桥","bridge mention alone is not a blockade: "+term);
+                }
+                foreach(var hullName in new[]{"轻拦","dictors","interdictor","Flycatcher","Heretic","Eris","Sabres"})
+                    Check(parseReport("Jita* "+hullName,1).BridgeHint(chart.BridgeEndpoints)=="跳桥可能被堵","light interdictor at either endpoint: "+hullName);
+                foreach(var noCamp in new[]{"H-5GUI* Sabre","Tama* Onyx","Tama* no Sabre","Tama* clr","Tama* heavy interdictor"})
+                    Check(parseReport(noCamp,1).BridgeHint(chart.BridgeEndpoints)!="跳桥可能被堵","no bridge false positive: "+noCamp);
+                var campReport=parseReport("Tama* Sabre ansi",1);
+                tactical.ShowLog(new[]{campReport}.ToList(),"Test");
+                Check(chart.Links.Count==0 && board.Main.Get<ListBox>("ChannelLog").Items.Cast<Signal>().Single().Brief.Contains("跳桥可能被堵"),"channel warning independent of route setting");
+                settings.Bridges="";tactical.RebuildRoutes();
+                Check(!board.Main.Get<ListBox>("ChannelLog").Items.Cast<Signal>().Single().Brief.Contains("可能被堵"),"route removal clears warning without rewriting source");
+                settings.Bridges="Jita ↔ Tama";settings.UseBridges=true;tactical.RebuildRoutes();
                 tactical.ShowLog(new[]{parseReport("Tama* Vex Marlow nv",1)}.ToList(),"Test");
                 Check(tactical.NearestJumps==1 && settings.RangeTone(tactical.NearestJumps)==3,"bridge path puts report in urgent sound range");
                 var livePolicy=new SoundPolicy();
@@ -1764,7 +1814,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.7.1.2" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.7.1.3" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");
@@ -1909,8 +1959,8 @@ namespace LocalWatch
                 var essCleared=IntelFrame.Build(new[]{essSig,essClr},DateTime.UtcNow.AddSeconds(1),180,true);
                 Check(!essCleared.EssAlerts.ContainsKey(hubVale.Id),"clr clears ESS alert");
                 Check(Updater.CompareVersions("2.4.5","2.4.4")>0 && Updater.CompareVersions("2.4.4","2.4.4-beta.1")>0 && Updater.CompareVersions("2.4.4","2.4.3-beta.2")>0 && Updater.CompareVersions("2.4.4","2.4.4")==0,"GitHub semantic version comparison");
-                Check(Updater.CompareVersions("2.7.1","2.7.1.0")==0 && Updater.CompareVersions("2.7.1.10","2.7.1.2")>0 && Updater.CompareVersions("2.7.2","2.7.1.99")>0,"four-part version ordering");
-                Check(Updater.ParseLatest("[{\"tag_name\":\"v2.8.0-beta.3\"},{\"tag_name\":\"v2.7.1.2\"}]","2.7.1.1").Tag=="v2.7.1.2","stable ignores future beta");
+                Check(Updater.CompareVersions("2.7.1","2.7.1.0")==0 && Updater.CompareVersions("2.7.1.10","2.7.1.3")>0 && Updater.CompareVersions("2.7.2","2.7.1.99")>0,"four-part version ordering");
+                Check(Updater.ParseLatest("[{\"tag_name\":\"v2.8.0-beta.3\"},{\"tag_name\":\"v2.7.1.3\"}]","2.7.1.1").Tag=="v2.7.1.3","stable ignores future beta");
                 var parsedRel=Updater.ParseLatest("[{\"tag_name\":\"v2.5.0\",\"html_url\":\"https://github.com/gcasdfghjkl/VIT/releases/tag/v2.5.0\",\"draft\":false,\"prerelease\":false}]","2.4.4");
                 Check(parsedRel!=null && parsedRel.IsNewer && parsedRel.Tag=="v2.5.0","GitHub release JSON parser detects newer release");
                 string previews="[{\"tag_name\":\"v2.6.1-beta.3\",\"prerelease\":true},{\"tag_name\":\"v2.5.9-beta.1\"},{\"tag_name\":\"v2.5.4\"}]";

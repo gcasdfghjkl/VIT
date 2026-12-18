@@ -428,6 +428,11 @@ namespace LocalWatch
                     view=ClearView(e);
                     if(view==null){view=e.Clone();view.Kind=view.Summary=ChannelIntel.ClearState(e);}
                 }
+                string hint=view.BridgeHint(Chart.BridgeEndpoints);
+                if(hint!=""){
+                    view=view.Clone();
+                    view.Summary=hint+" · "+(view.Summary==""?view.Detail:view.Summary);
+                }
                 channelBadges.Stamp(view);
                 StampJump(view);
                 return view;

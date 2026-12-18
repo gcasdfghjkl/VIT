@@ -73,6 +73,7 @@ namespace LocalWatch
             d.Pop();
         }
         Typeface uiFont=Themes.ActiveUiTypeface;
+        internal readonly HashSet<int> BridgeEndpoints=new HashSet<int>();
         readonly Dictionary<string,FormattedText> noteCache=new Dictionary<string,FormattedText>();
         internal void SetIntel(IntelFrame next,int seconds)
         {
@@ -248,6 +249,9 @@ namespace LocalWatch
                     track!=null?String.Join(" → ",track.Stops.Select(s=>s.At.Name)):"";
                 bool scan=item.Scan!=null && !clear && !missing && !loss;
                 if(scan && !ess && !focus)row=item.Summary;
+                if(focus && item.SpecialTag.StartsWith("前往 ",StringComparison.Ordinal))row+=" · "+item.SpecialTag;
+                var bridge=item.BridgeHint(BridgeEndpoints);
+                if(bridge!="")row=bridge+" · "+row;
                 double width=Math.Min(ActualWidth-15,scan?360:clear?224:ess?268:missing?248:pilots.Length>0?306:crowd?272:focus||track!=null?264:lowPri?242:loss?250:254);
                 double height=clear?32:33+20*(pilots.Length+(row!=""?1:0)+(detail!=""?1:0)+(scan?1:0));
                 Rect box=ChooseBox(p,width,height,taken,points);

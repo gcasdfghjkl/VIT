@@ -20,13 +20,13 @@ namespace LocalWatch
         bool NeedsCheck(string name)
         {
             CheckResult r;
-            return name!="" && (!checks.TryGetValue(name,out r)||r.Until<=DateTime.UtcNow);
+            return !String.IsNullOrWhiteSpace(name) && (!checks.TryGetValue(name,out r)||r.Until<=DateTime.UtcNow);
         }
         void ApplyChecks(List<PilotWatch> watches)
         {
             foreach(var w in watches){
                 CheckResult r;
-                if(checks.TryGetValue(w.Name,out r) && r.Until>DateTime.UtcNow){
+                if(!String.IsNullOrWhiteSpace(w.Name) && checks.TryGetValue(w.Name,out r) && r.Until>DateTime.UtcNow){
                     w.Tags=r.Tags;w.Verification=r.Status;
                 }
             }
@@ -43,7 +43,8 @@ namespace LocalWatch
                     try{
                         var p=(await Lookup.Resolve(Lookup.Names(name))).Single();
                         if(closed)return;
-                        if(p.Found && String.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase) && Chart.Intel.Watches.Any(w=>w.Name==name)){
+                        if(!Chart.Intel.Watches.Any(w=>String.Equals(w.Name,name,StringComparison.OrdinalIgnoreCase)))continue;
+                        if(p.Found && String.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase)){
                             result.Tags=await Threat.CheckCovertHistory(p,lifetime.Token);
                             result.Status=result.Tags.Status;
                             result.Until=DateTime.UtcNow.AddMinutes(10);

@@ -52,6 +52,17 @@ namespace LocalWatch
         public string RegionInk {get{return Tactical.RegionBadgeTint(RegionLabel);}}
         public string RowHint {get{return (Colored?"频道日志 + 彩色增强":Local?"本地日志":"频道日志")+(At==null?"":"  ·  "+RegionLabel)+"\n"+Explanation;}}
         public string Channel="",Tags="",Summary="",Hull="",Quantity="",WatchReason="";
+        static readonly Regex bridgeTerm=new Regex(@"(?<![a-z0-9_])(?:ansi|ansiblex)(?![a-z0-9_])|跳桥",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        static readonly Regex lightTackle=new Regex(@"(?<![a-z0-9_])(?:inter)?dictors?(?![a-z0-9_])|轻拦|轻型拦截舰",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        static readonly Regex deniedTackle=new Regex(@"(?:\b(?:no|not|without|heavy)\s+(?:(?:a|any)\s+)?(?:sabres?|flycatchers?|eris|heretics?|(?:inter)?dictors?)\b|(?:没有|未见|不是|无)\s*(?:轻拦|轻型拦截舰|剑齿虎|飞燕|异端|厄里斯))",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        internal string BridgeHint(HashSet<int> endpoints)
+        {
+            if(Kind!="危险" || At==null)return "";
+            string body=Text??"";
+            if(endpoints.Contains(At.Id) && HullMemoryAt==DateTime.MinValue &&
+                (Ships.HasInterdictor(Hull) || lightTackle.IsMatch(body)) && !deniedTackle.IsMatch(body))return "跳桥可能被堵";
+            return bridgeTerm.IsMatch(body)?"跳桥":"";
+        }
         internal HullObservation Observation;
         internal DateTime HullMemoryAt;
         public string[] Targets=new string[0];
@@ -261,14 +272,14 @@ namespace LocalWatch
                 var replacements=frame.Match(map,recent,keywords,knownPilots.ToArray());
                 MatchedRows=replacements.Keys.Select(e=>new{e.Channel,e.Time,e.Pilot,e.Text}).Distinct().Count();
                 foreach(var session in sessions.Values){
-                    int first=session.Entries.FindIndex(e=>!e.Colored && replacements.ContainsKey(e));
+                    int first=session.Entries.FindIndex(e=>replacements.ContainsKey(e) && (!e.Colored || (e.Targets.Length==0 && replacements[e].Targets.Length>0)));
                     if(first<0)continue;
                     // Replace rather than mutate published rows. Re-evaluate follow-ups such as 'clr'.
                     // Color-matched rows strictly exclude white text from pilot IDs; unmatched log rows keep full text parser so IDs & suspected droppers are never dropped.
                     var history=session.Entries.Take(first).ToList();
                     foreach(var old in session.Entries.Skip(first)){
                         Signal next;
-                        if(!replacements.TryGetValue(old,out next)){
+                        if(!replacements.TryGetValue(old,out next) || (old.Colored && old.Targets.Length>0 && next.Targets.Length==0)){
                             if(old.Colored){history.Add(old);continue;}
                             next=new Signal{Time=old.Time,Channel=old.Channel,Pilot=old.Pilot,Text=old.Text};
                             ChannelIntel.Analyze(map,next,false,null,keywords,null,null,false,null,knownPilots);

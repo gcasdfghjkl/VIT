@@ -29,6 +29,8 @@ namespace LocalWatch
         internal readonly DateTime At=DateTime.UtcNow;
         internal readonly List<ScreenWord[]> Rows=new List<ScreenWord[]>();
         static readonly Regex words=new Regex(@"[a-zA-Z0-9'._-]+|[\u4e00-\u9fff]+",RegexOptions.Compiled);
+        static readonly Regex directionWrap=new Regex(@"\bwent(?:\s+to)?\s*$",RegexOptions.IgnoreCase|RegexOptions.Compiled);
+        static readonly Regex shortTail=new Regex(@"(?<=\bwent\s)(?:to\s+)?[a-z0-9]{1,3}-\s*$",RegexOptions.IgnoreCase|RegexOptions.Compiled);
         static string Key(string s){return new string(s.Where(Char.IsLetterOrDigit).Select(Char.ToUpperInvariant).ToArray());}
         static string FuzzyKey(string key)
         {
@@ -43,16 +45,47 @@ namespace LocalWatch
             return new string(chars);
         }
 
+        IEnumerable<ScreenWord[]> CandidateRows()
+        {
+            for(int i=0;i<Rows.Count;i++){
+                var row=Rows[i];yield return row;
+                // Chat can wrap a short destination onto its own line. Require
+                // a match spanning the break, still checked against the full log below.
+                if(i+1>=Rows.Count || row.Length==0 || row[row.Length-1].Ink!=LinkInk.Plain ||
+                    !directionWrap.IsMatch(String.Join(" ",row.Select(w=>w.Text))))continue;
+                var next=Rows[i+1];
+                if(next.Length==0 || next.Any(w=>w.Ink!=LinkInk.Plain))continue;
+                int length=Key(String.Concat(next.Select(w=>w.Text))).Length;
+                if(length>0 && length<=7)yield return row.Concat(next).ToArray();
+            }
+        }
         internal Dictionary<Signal,Signal> Match(Universe map,Signal[] recent,string[] keywords,string[] marked=null)
         {
             var result=new Dictionary<Signal,Signal>();
             var known=new HashSet<string>(recent.Select(e=>e.Pilot).Concat(recent.SelectMany(e=>e.Targets)).Concat(marked??new string[0]).Where(s=>!String.IsNullOrEmpty(s)),StringComparer.OrdinalIgnoreCase);
             var bodies=recent.Select(e=>{var body=Key(e.Text);return new{Entry=e,Body=body,Fuzzy=FuzzyKey(body)};}).Where(x=>x.Body.Length>=4).ToArray();
-            foreach(var row in Rows){
+            foreach(var row in CandidateRows()){
                 var glyphs=new List<ScreenWord>();
                 foreach(var w in row)glyphs.AddRange(Enumerable.Repeat(w,Key(w.Text).Length));
                 string text=Key(String.Concat(row.Select(w=>w.Text)));
                 string fuzzyText=FuzzyKey(text);
+                // WinRT can omit a two-letter continuation and misread the clock.
+                // Match the sender AND entire visible body, then use only the log for the tail.
+                if(row.Any(w=>w.Ink==LinkInk.Entity) && directionWrap.IsMatch(String.Join(" ",row.Select(w=>w.Text)))){
+                    var candidates=bodies.Where(x=>!String.IsNullOrWhiteSpace(x.Entry.Pilot) && shortTail.IsMatch(x.Entry.Text) &&
+                        fuzzyText.EndsWith(FuzzyKey(Key(x.Entry.Pilot)+Key(shortTail.Replace(x.Entry.Text,""))),StringComparison.Ordinal))
+                        .GroupBy(x=>new{x.Entry.Pilot,x.Entry.Channel,x.Entry.Time,x.Entry.Text}).Take(2).ToArray();
+                    if(candidates.Length==1){
+                        foreach(var candidate in candidates[0]){
+                            int visible=Key(shortTail.Replace(candidate.Entry.Text,"")).Length;
+                            int offset=text.Length-visible;
+                            if(offset<=0 || glyphs[offset-1]==glyphs[offset])continue;
+                            var colors=glyphs.Skip(offset).Concat(Enumerable.Repeat(new ScreenWord("",LinkInk.Plain),candidate.Body.Length-visible)).ToArray();
+                            var match=Analyze(map,candidate.Entry,keywords,colors,known);
+                            if(match!=null && match.Targets.Length>0)result[candidate.Entry]=match;
+                        }
+                    }
+                }
                 // Never match a substring in the sender/timestamp. Require a unique full-body suffix (with OCR confusable fallback).
                 bool usedFuzzy=false;
                 var options=bodies.Where(x=>x.Body.Length<=text.Length && text.EndsWith(x.Body,StringComparison.Ordinal))
@@ -79,7 +112,10 @@ namespace LocalWatch
                 foreach(var x in ties){
                     // Client histories can differ. Context inference must own its row.
                     var enhanced=Analyze(map,x.Entry,keywords,color,known);
-                    if(enhanced!=null)result[x.Entry]=enhanced;
+                    // Multiple OCR languages may return the same log row. Do not
+                    // overwrite an amber pilot with an all-white second pass.
+                    Signal prior;
+                    if(enhanced!=null && (!result.TryGetValue(x.Entry,out prior) || prior.Targets.Length==0))result[x.Entry]=enhanced;
                 }
             }
             return result;

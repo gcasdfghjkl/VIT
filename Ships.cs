@@ -29,6 +29,7 @@ namespace LocalWatch
         const RegexOptions Flags=RegexOptions.IgnoreCase|RegexOptions.CultureInvariant|RegexOptions.Compiled;
         static readonly HashSet<string> valuable=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> shuttles=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static readonly HashSet<string> interdictors=new HashSet<string>();
         static readonly HashSet<string> groups=new HashSet<string>{"Black Ops","Marauder","Carrier","Command Carrier","Supercarrier",
             "Dreadnought","Lancer Dreadnought","Titan","Jump Freighter","Capital Industrial Ship","Force Auxiliary"};
         static readonly Regex pattern,negatedHull;
@@ -47,6 +48,7 @@ namespace LocalWatch
                 while((line=reader.ReadLine())!=null){
                     var f=line.Split('\t');table[long.Parse(f[0])]=f;
                     string canonical=String.IsNullOrEmpty(f[2])?f[1]:f[2];
+                    if(f[3]=="Interdictor")interdictors.Add(canonical);
                     toChinese[f[1]]=canonical;
                     englishNames[f[1]]=f[1];
                     if(f[2]!="")toChinese[f[2]]=canonical;
@@ -105,6 +107,7 @@ namespace LocalWatch
             pattern=new Regex(@"(?<![a-z0-9'._-])(?:"+english+@")\*?(?![a-z0-9'._-])|(?:"+chinese+@")\*?",Flags);
         }
         internal static bool IsHull(string phrase){return aliases.ContainsKey(phrase);}
+        internal static bool HasInterdictor(string hull){return !String.IsNullOrEmpty(hull) && interdictors.Any(hull.Contains);}
         internal static bool TryEnglishName(string phrase,out string name){return englishNames.TryGetValue(phrase,out name);}
         internal static bool IsShuttleHull(string phrase){return shuttles.Contains(phrase);}
         internal static string Translate(string name)
