@@ -620,7 +620,7 @@ namespace LocalWatch
             Check(board.Main.Get<Button>("OpenManual")!=null && book.Contents.Items.Count>=20,"embedded offline module index");
             book.Search.Text="CYNO";Check(book.Contents.Items.Count>0 && book.Contents.Items.Count<20,"search manual");
             book.Search.Clear();Render(book,"manual");book.Close();
-            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.8.0.1" && Updater.CurrentVersion=="2.8.0.1","welcome branding and release version");
+            Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text=="2.8.0.2" && Updater.CurrentVersion=="2.8.0.2","welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
             Check(guide.Get<Button>("WelcomeSmtLink")!=null && guide.Get<Button>("WelcomePolicyLink")!=null && guide.Get<Button>("AcceptWelcome")!=null,"welcome links and acceptance");
             Render(guide,"first-run");
@@ -646,7 +646,7 @@ namespace LocalWatch
                 Check(panel.Children.OfType<ScrollViewer>().Single().ScrollableHeight<1,"all changes, contact and risk fit at default size");
                 var body=new System.Text.StringBuilder();CollectText((DependencyObject)win.Content,body);
                 Check((string)win.Tag==Updater.CurrentVersion && body.ToString().Contains(Updater.CurrentVersion),"release guide must match this build");
-                foreach(string phrase in new[]{ExpectedSupport,"使用手册","BLOPS","CYNO","误报","投子清单","账号风险"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
+                foreach(string phrase in new[]{ExpectedSupport,"小队","普通预警","事件记录","投子清单","账号风险"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
                 win.Get<Button>("CloseChanges").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             };
             upgraded.ShowChangesOnce(show);upgraded.ShowChangesOnce(show);
@@ -1277,6 +1277,12 @@ namespace LocalWatch
                 Check(multiDu.Risk.Contains(one.At.Id) && !multiDu.Missing.Contains(one.At.Id),"DU preserves unrelated threats across channels");
                 Check(stray.At==null && stray.Kind!="安全","partial pilot never clears a system");
                 var scout272=parseReport("4-HWWF Vex Marlow Hound",8);
+                Check(parseReport("4-HWWF ALT",1).Targets.Length==0 && parseReport("4-HWWF Vex Marlow alt Hound",1).Targets.SequenceEqual(new[]{"Vex Marlow"}),"standalone alt is not a pilot");
+                Check(parseReport("4-HWWF BaltickMan Hound",1).Targets.Single()=="BaltickMan","alt substring stays intact");
+                Check(parseReport("alt DU",1).DuPilot==null,"alt DU cannot clear a pilot");
+                var altRow=new Signal{Text="4-HWWF Vex Marlow alt",Time=now,Colored=true};
+                ChannelIntel.Analyze(atlas,altRow,false,null,new string[0],"4-HWWF | alt",new[]{"Vex Marlow","Alt"},true);
+                Check(altRow.Targets.SequenceEqual(new[]{"Vex Marlow"}),"alt excluded even if OCR marks it as linked");
                 var distances272=atlas.Distances(scout272.At);
                 Func<int,int,Signal> tackle272=(d,age)=>parseReport(atlas.Stars[distances272.First(k=>k.Value==d).Key].Name+" Sabre",age);
                 Func<Signal[],IntelFrame> joint272=rows=>IntelFrame.Build(rows,now,75,true);
@@ -1299,6 +1305,26 @@ namespace LocalWatch
                 Check(Settings.Parse(codec.Serialize(prefs272)).MarkedDroppers.Single()=="Vex Marlow","confirmed pilot saved once");
                 panel272.SetPilotTag("Vex Marlow",PilotTag.Dropper);panel272.RememberConfirmed(joined272);
                 Check(prefs272.MarkedDroppers.Count==0,"cancelled mark not replayed");
+                var prefReview=new Settings();var reviewPanel=new Dashboard(prefReview,false,atlas).Tactical;
+                var normalA=parseReport("4-HWWF Vex Marlow Hurricane",4);
+                var normalB=parseReport("4-HWWF Vex Marlow Drake",2);
+                var reviewBatch=new System.Collections.Generic.List<Signal>{scout272,dictor272,normalA,normalA.Clone()};
+                reviewPanel.ShowLog(reviewBatch,"Test");reviewPanel.UpdateOverlay(now);
+                Check(prefReview.HullReviews["Vex Marlow"].Ordinary==1 && reviewPanel.Chart.Intel.Watches.Any(w=>w.Confirmed),"one later ordinary hull plus replay stays confirmed");
+                reviewBatch.Add(normalB);reviewPanel.ShowLog(reviewBatch,"Test");reviewPanel.UpdateOverlay(now);
+                Check(reviewPanel.OrdinaryPilot("vex marlow") && prefReview.MarkedDroppers.Count==0 && reviewPanel.Chart.Intel.Watches.Count==0 && reviewPanel.Chart.Risk.Contains(normalA.At.Id),"two ordinary sightings restore ordinary danger");
+                var restoredPanel=new Dashboard(Settings.Parse(codec.Serialize(prefReview)),false,atlas).Tactical;
+                restoredPanel.ShowLog(reviewBatch,"Test");Check(restoredPanel.OrdinaryPilot("VEX MARLOW") && !restoredPanel.Chart.Intel.Watches.Any(),"downgrade persists across restart and replay");
+                reviewBatch.Add(parseReport("4-HWWF Vex Marlow Hound",1));restoredPanel.ShowLog(reviewBatch,"Test");
+                Check(!restoredPanel.OrdinaryPilot("Vex Marlow") && restoredPanel.Chart.Intel.Watches.Any(w=>w.Confirmed),"new covert hull reopens pairing");
+                string hullPilot;
+                foreach(string type in new[]{"Hound","Sabre","Onyx","Falcon","Rook","Crow"})
+                    Check(CovertRules.HullEvidence(parseReport("4-HWWF Vex Marlow "+type,1),out hullPilot)!=1,"protected hull "+type);
+                var groupA=new Signal{At=scout272.At,Time=now.AddSeconds(-10),Kind="危险",Targets=new[]{"Vex Marlow","Test Two","Test Three"}};
+                var groupB=groupA.Clone();groupB.Time=now.AddSeconds(-2);groupB.At=atlas.Find("YMJG-4");
+                Check(joint272(new[]{groupA,groupB}).SquadRows.Count==2,"three repeated pilots within region");
+                Check(joint272(new[]{groupA,groupA.Clone()}).SquadRows.Count==0,"duplicate log is not a squad");
+                groupB.At=atlas.Find("Jita");Check(joint272(new[]{groupA,groupB}).SquadRows.Count==0,"no cross-region squad");
                 var originReport=parseReport("H-5GUI* Bink Wang",18);
                 var wentReport=parseReport("Bink Wang hound, went FH-",2);
                 ChannelIntel.Context(wentReport,new[]{originReport}.ToList(),atlas);
@@ -1670,6 +1696,9 @@ namespace LocalWatch
                 board.RecordSiteEvents(board.ActiveSounds(true));
                 Check(board.History.Count==4 && board.History[0].Place=="Tama" && history.Get<TextBlock>("Count").Text=="4 条","one event for repeated muted frames");
                 Render(history,"events");
+                var historyHome=chart.Home;
+                Check(board.SelectHistory(board.History[0]) && chart.Selected==tama && chart.Home==historyHome && !chart.Projecting,"history locates system without moving player");
+                Check(board.SelectHistory(board.History[0]) && !board.SelectHistory(new SoundEntry{Place="Jita"}) && !board.SelectHistory(new SoundEntry{Place="Tama / Jita",HasSystem=true}) && chart.Selected==tama,"repeat history activation, ignore region and channel names");
                 string darkTint=board.History[0].Tint;
                 var previousTheme=settings.Theme;
                 board.ApplyTheme("mist",false);history.Width=history.MinWidth;
@@ -1828,7 +1857,7 @@ namespace LocalWatch
                 var horkNow=DateTime.UtcNow;
                 var horkBase=new Signal{Time=horkNow.AddSeconds(-40),Channel="wc.Vale",Pilot="ScoutA",Text="霍尔吉森 12人 blops forming"};
                 ChannelIntel.Analyze(atlas,horkBase,false,null,new[]{"unrelated"});
-                Check(horkBase.SpecialWatch && horkBase.Kind=="危险" && horkBase.At!=null && horkBase.At.Id==ChannelIntel.HorkkisenId && horkBase.SpecialTag.Contains("集结"),"Horkkisen forming bypasses keyword filter and flags special watch");
+                Check(horkBase.SpecialWatch && horkBase.Kind=="危险" && horkBase.At!=null && horkBase.At.Id==ChannelIntel.HorkkisenId && horkBase.SpecialTag.Contains("加人"),"Horkkisen forming bypasses keyword filter and flags special watch");
                 var horkMore=new Signal{Time=horkNow.AddSeconds(-15),Channel="wc.Vale",Pilot="ScoutB",Text="霍尔吉森 19人"};
                 ChannelIntel.Analyze(atlas,horkMore,false,null,new[]{"unrelated"});
                 ChannelIntel.ReconcileWithHistory(horkMore,new[]{horkBase}.ToList());
@@ -1900,7 +1929,7 @@ namespace LocalWatch
                 Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
                 WelcomeChecks(board,settings);
                 var aboutWin=board.CreateAboutDialog();
-                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.8.0.1" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
+                Check(aboutWin.Get<TextBlock>("AboutVersion").Text=="2.8.0.2" && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
                     aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
                 Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
                 Render(aboutWin,"about");
@@ -2045,7 +2074,7 @@ namespace LocalWatch
                 var essCleared=IntelFrame.Build(new[]{essSig,essClr},DateTime.UtcNow.AddSeconds(1),180,true);
                 Check(!essCleared.EssAlerts.ContainsKey(hubVale.Id),"clr clears ESS alert");
                 Check(Updater.CompareVersions("2.4.5","2.4.4")>0 && Updater.CompareVersions("2.4.4","2.4.4-beta.1")>0 && Updater.CompareVersions("2.4.4","2.4.3-beta.2")>0 && Updater.CompareVersions("2.4.4","2.4.4")==0,"GitHub semantic version comparison");
-                Check(Updater.CompareVersions("2.7.1","2.7.1.0")==0 && Updater.CompareVersions("2.7.1.10","2.7.1.3")>0 && Updater.CompareVersions("2.8.0.1","2.7.1.99")>0,"four-part version ordering");
+                Check(Updater.CompareVersions("2.7.1","2.7.1.0")==0 && Updater.CompareVersions("2.7.1.10","2.7.1.3")>0 && Updater.CompareVersions("2.8.0.2","2.7.1.99")>0,"four-part version ordering");
                 Check(Updater.ParseLatest("[{\"tag_name\":\"v2.8.0-beta.3\"},{\"tag_name\":\"v2.7.1.3\"}]","2.7.1.1").Tag=="v2.7.1.3","stable ignores future beta");
                 var parsedRel=Updater.ParseLatest("[{\"tag_name\":\"v2.5.0\",\"html_url\":\"https://github.com/gcasdfghjkl/VIT/releases/tag/v2.5.0\",\"draft\":false,\"prerelease\":false}]","2.4.4");
                 Check(parsedRel!=null && parsedRel.IsNewer && parsedRel.Tag=="v2.5.0","GitHub release JSON parser detects newer release");

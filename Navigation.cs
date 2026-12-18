@@ -98,7 +98,7 @@ namespace LocalWatch
             Get<Button>("MapWest").Click+=delegate{OpenCluster(2);};
             Get<Button>("SetRally").Click+=delegate{
                 var s=Chart.Selected??Chart.Home;
-                if(s==null||!s.Plotted){Write("Hover","请先在星图选中集结星系");return;}
+                if(s==null||!s.Plotted){Write("Hover","请先在星图选中基准星系");return;}
                 config.Rally=s.Name;SetRange(true);
             };
             Get<CheckBox>("Range").Click+=delegate{
@@ -173,7 +173,7 @@ namespace LocalWatch
             check.Content=star==null?"显示范围":star.DisplayName+(config.RangeEnabled?" "+Chart.Reach.Count:"");
             string rangeInk=Themes.Current.Light?(config.RangeLy==6?"#0369A1":"#6D28D9"):Chart.RangeColor;
             check.Foreground=UI.Ink(rangeInk);
-            check.ToolTip=(star==null?"选中星系后设为集结点":star.DualName+" 周围 "+config.RangeLy+" 光年内共 "+Chart.Reach.Count+" 个可投送星系（已排除三神裔星域）")+"。仅计算三维直线距离，未核验安等与诱导条件。";
+            check.ToolTip=(star==null?"选中星系后设为基准点":star.DualName+" 周围 "+config.RangeLy+" 光年内共 "+Chart.Reach.Count+" 个可投送星系（已排除三神裔星域）")+"。仅计算三维直线距离，未核验安等与诱导条件。";
             var legend=Get<TextBlock>("RangeLegend");
             legend.Text="◎ "+config.RangeLy+" ly";legend.Foreground=check.Foreground;legend.ToolTip=check.ToolTip;
             foreach(string name in new[]{"TitanRange","BlopsRange"}){
@@ -182,7 +182,7 @@ namespace LocalWatch
                 button.Background=UI.Ink(active?rangeInk:Themes.Current.Raised);
                 button.Foreground=UI.Ink(active?(Themes.Current.Light?"#FFFFFF":"#09090B"):Themes.Current.Sub);
             }
-            if(on && !config.RangeEnabled)Write("Hover","请先选择集结星系");
+            if(on && !config.RangeEnabled)Write("Hover","请先选择基准星系");
             ShowRoute(pointer);Chart.InvalidateVisual();if(persist)board.Save();
         }
         void RegionMode(bool topology)
@@ -207,7 +207,7 @@ namespace LocalWatch
             Get<StackPanel>("RangeTools").Visibility=special?Visibility.Collapsed:Visibility.Visible;
             Get<Button>("UniverseFit").Visibility=Get<Button>("Nearby").Visibility=key=="All"?Visibility.Visible:Visibility.Collapsed;
             if(special){
-                Write("ProjectionBadge",umbrella?"4-HWWF":KbGroupTitles[ClusterKbGroup]+(Chart.Rally==null?"":"  ·  集结 "+Chart.Rally.Name));
+                Write("ProjectionBadge",umbrella?"4-HWWF":KbGroupTitles[ClusterKbGroup]+(Chart.Rally==null?"":"  ·  "+Chart.Rally.Name));
                 tools.ToolTip=Get<Button>(key).ToolTip;
                 var umbVis=umbrella?Visibility.Visible:Visibility.Collapsed;
                 Get<TextBlock>("InnerCount").Visibility=umbVis;
@@ -325,7 +325,7 @@ namespace LocalWatch
             string text=target==null?"悬停星系预览最短路线，单击固定":Chart.Home==null?target.DisplayName+"  尚未定位，无法计算路线":path.Count==0?target.DisplayName+"  无已知路线":
                 (path.Count-1)+" 跳"+(alerts>0?"  "+alerts+" 处警报":"")+"    "+String.Concat(parts);
             if(target!=null&&Chart.Rally!=null&&target.Plotted)
-                text=(target==Chart.Rally?Chart.Rally.DisplayName+" 集结点":
+                text=(target==Chart.Rally?Chart.Rally.DisplayName+" 基准点":
                     Chart.Rally.DisplayName+" → "+target.DisplayName+" "+Chart.Rally.LightYears(target).ToString("0.00")+" ly "+
                     (target.IsTriglavian?"三神裔不可跳入":Chart.InClusterView?"":Chart.Reach.Contains(target.Id)?"范围内":"范围外"))+"  |  "+text;
             var line=Get<TextBlock>("RouteLine");

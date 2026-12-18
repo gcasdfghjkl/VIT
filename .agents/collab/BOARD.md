@@ -5,6 +5,9 @@
 ## Active Locks
 - All locks released. No Claude.
 
+## Task Queue (v2.8.0.2 stable)
+- Done: squad2802 regional repeat detection; evidence2802 hull classification and event navigation; docs2802 manual and release docs. Lead integrated persisted downgrade, squad views, alt filtering, version, UI and tests. No XAML ID changes.
+
 ## Task Queue (v2.8.0.1 stable)
 - Done: color272 amber IDs; watch272 covert pairing; audit272 review; manual272 and notes272 docs; du280 departures; br280 link research; edge280 clickable reports; famous280 public characters. Lead integrated confirmation, pilot tags, manual, preview consent, quiet area, BR alerts, UI, tests and packaging.
 

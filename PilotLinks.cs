@@ -31,7 +31,7 @@ namespace LocalWatch
         IEnumerable<string> Candidates()
         {
             var frame=Chart.Intel;
-            return frame.Watches.Select(w=>w.Name).Concat(NamedReports(frame).OrderByDescending(e=>e.Time).Select(e=>e.Targets[0]));
+            return frame.Watches.Select(w=>w.Name).Concat(NamedReports(frame).OrderByDescending(e=>e.Time).Select(e=>e.Targets[0])).Where(n=>!OrdinaryPilot(n));
         }
         void ApplyChecks(IntelFrame frame)
         {

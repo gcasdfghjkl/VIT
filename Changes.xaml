@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- Title="Vale Intel Tool · 本次更新" Tag="2.8.0.1" Width="630" Height="620" MinWidth="400" MinHeight="330"
+ Title="Vale Intel Tool · 本次更新" Tag="2.8.0.2" Width="630" Height="620" MinWidth="400" MinHeight="330"
  WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource CanvasBg}"
  Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}" FontSize="14"
  TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
@@ -19,15 +19,15 @@
    <StackPanel>
     <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="6" Padding="15,12">
      <StackPanel>
-      <TextBlock Text="隐投确认与投子清单" FontSize="16" FontWeight="SemiBold"/>
-      <TextBlock Text="BLOPS 或 CYNO 任一命中即可确认。危险有效期内（默认 150 秒），星门三跳内同时报告隐投舰与轻拦也会确认。" TextWrapping="Wrap" LineHeight="22" Margin="0,6,0,0"/>
-      <TextBlock Text="联判比只看单舰多一项依据，但两队可能无关，仍会误报。实名确认自动加入投子清单，可在「隐投关注 → 管理角色标记」移除。" Foreground="{DynamicResource SubText}" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
+      <TextBlock Text="两次普通舰报点后，回退为普通预警" FontSize="16" FontWeight="SemiBold"/>
+      <TextBlock Text="确认隐投后，同一角色再被明确报出两次普通舰型，就从投子清单移除。回退结果保存在本机，重启后仍有效。" TextWrapping="Wrap" LineHeight="22" Margin="0,6,0,0"/>
+      <TextBlock Text="推断或重复日志不计数。新报点明确出现隐投、侦察或拦截类舰型时重新判断。普通预警不代表安全。" Foreground="{DynamicResource SubText}" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
      </StackPanel>
     </Border>
-     <TextBlock Text="彩色增强 · 黄字人物优先" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,4"/>
-     <TextBlock Text="同一条情报已有黄色人物链接时，白字仍解析舰型、人数和去向，但不再当作人名。" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource SubText}"/>
-     <TextBlock Text="本地预警（灰度）· 新安装默认关闭" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,4"/>
-     <TextBlock Text="已确认用户升级沿用原设置。首次开启需两次 5 秒确认。按 F1 打开使用手册。角色名 + DU 表示离开、去向不明。安全观察扩大到四跳内或同星座。" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource SubText}"/>
+     <TextBlock Text="同星域重复报敌 · 小队" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,4"/>
+      <TextBlock Text="同一星域内至少 3 个角色在预警期（默认 150 秒）各被报敌两次，临时标为「小队」。单独的 alt 不算角色名。" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource SubText}"/>
+     <TextBlock Text="从事件记录定位星系" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,4"/>
+     <TextBlock Text="单击带有明确星系的记录，或选中后按 Enter，即可切换星图。不会改变「我的位置」。" TextWrapping="Wrap" LineHeight="21" Foreground="{DynamicResource SubText}"/>
     <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource Accent}" BorderThickness="3,0,0,0" Padding="12,9" Margin="0,14,0,0">
      <StackPanel>
       <TextBlock Text="自愿支持与问题反馈" FontSize="12" Foreground="{DynamicResource Dim}"/>

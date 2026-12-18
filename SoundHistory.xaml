@@ -28,7 +28,7 @@
      <Style TargetType="ListBoxItem">
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Setter Property="Padding" Value="0"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="ToolTip" Value="{Binding Detail}"/>
       <Setter Property="Template">
        <Setter.Value>
         <ControlTemplate TargetType="ListBoxItem">
@@ -37,6 +37,8 @@
          </Border>
          <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource RaisedBg}"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource ActiveBg}"/></Trigger>
+          <DataTrigger Binding="{Binding HasSystem}" Value="True"><Setter TargetName="Row" Property="Cursor" Value="Hand"/></DataTrigger>
          </ControlTemplate.Triggers>
         </ControlTemplate>
        </Setter.Value>
@@ -45,7 +47,7 @@
     </ListBox.ItemContainerStyle>
     <ListBox.ItemTemplate>
      <DataTemplate>
-       <Grid Height="37" Margin="10,0,8,0" ToolTip="{Binding Detail}">
+       <Grid Height="37" Margin="10,0,8,0">
        <Grid.ColumnDefinitions>
         <ColumnDefinition Width="78"/>
         <ColumnDefinition Width="46"/>
@@ -76,7 +78,7 @@
    <Border Grid.Row="2" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
     <StackPanel Orientation="Horizontal" Margin="9,0">
      <Button Name="HistoryTime" Height="23" Padding="10,0" FontSize="12" Foreground="{DynamicResource AccentSoft}" Background="{DynamicResource ActiveBg}" BorderBrush="{DynamicResource LineBrush}" ToolTip="切换本地时间与 UTC，主界面同步切换"/>
-      <TextBlock Text="本次运行 · 最近 200 条 · 静音时仍记录" Foreground="{DynamicResource SubText}" FontSize="11.5" Margin="12,0" VerticalAlignment="Center"/>
+      <TextBlock Text="单击或按 Enter 定位 · 最近 200 条 · 静音仍记录" Foreground="{DynamicResource SubText}" FontSize="11.5" Margin="10,0" VerticalAlignment="Center"/>
     </StackPanel>
    </Border>
   </Grid>

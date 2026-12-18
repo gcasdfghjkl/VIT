@@ -228,7 +228,7 @@ namespace LocalWatch
                 if(star!=null)Tactical.NoteAreaWarning(star,DateTime.UtcNow);
                 if(isHork){
                     string title="霍尔吉森 隐投队伍加人 (+"+delta+" → "+population+" 人)";
-                    string detail=title+" 本地人数突增，请关注隐投集结/出发动向";
+                    string detail=title+" 本地人数突增，请关注隐投队伍动向";
                     var banner=Main.Get<Border>("HorkBanner");
                     banner.Tag="local/"+now;
                     Main.Get<TextBlock>("HorkText").Text=detail;

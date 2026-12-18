@@ -22,7 +22,9 @@ namespace LocalWatch
         public string Tint {get{return Themes.Current.Light?LightTint:DarkTint;}}
         public string Cause {get;set;}
         public string Note;
-        public string Detail {get{return DisplayTime.Both(Time)+"\n"+Note;}}
+        public bool HasSystem {get;set;}
+        public string Detail {get{return DisplayTime.Both(Time)+"\n"+Note+"\n"+
+            (HasSystem?"单击或按 Enter 在星图定位，不改变当前位置":"没有明确的单一星系，无法定位");}}
     }
     partial class Dashboard
     {
@@ -50,7 +52,7 @@ namespace LocalWatch
             }
             eventSites=sites.ToDictionary(s=>s.Place);
         }
-        internal void RecordSound(int tone,int hops,bool local,string cause,SoundSite site=null,string note=null,string source=null)
+        internal void RecordSound(int tone,int hops,bool local,string cause,SoundSite site=null,string note=null,string source=null,bool hasSystem=true)
         {
             string place,detail;
             if(site!=null && note!=null){place=site.Place;detail=note;}
@@ -77,6 +79,7 @@ namespace LocalWatch
             bool loss=cause.StartsWith("乐子提醒");
             bool spike=cause.StartsWith("大量进人") || cause=="人数大量增长";
             History.Insert(0,new SoundEntry{Time=now,Place=place,Source=source??(burst||loss?"zKB":local?"本地":"频道"),
+                HasSystem=hasSystem && !burst && Tactical!=null && Tactical.Map.Find(place)!=null,
                 Distance=loss?"全宇宙":hops<0?(burst?"外围":"—"):hops+" 跳",Level=loss?"乐子":clear?"安全":burst?"激增":spike?"进人":tone==3?"紧急":tone==2?"中档":"轻提示",Cause=cause,
                 LightTint=loss?"#854D0E":clear?"#047857":burst?"#9A3412":spike||tone==3?"#B91C1C":tone==2?"#92400E":"#1D4ED8",
                 DarkTint=loss?"#FFDA76":clear?"#6AE6C5":burst?"#FDBA74":spike?"#FF576B":tone==3?"#FF8493":tone==2?"#FFBA6F":"#A9D6FC",Note=detail});
@@ -89,6 +92,14 @@ namespace LocalWatch
             historyWindow.Get<TextBlock>("Count").Text=History.Count+" 条";
             historyWindow.Get<TextBlock>("HistoryEmpty").Visibility=History.Count==0?Visibility.Visible:Visibility.Collapsed;
         }
+        internal bool SelectHistory(SoundEntry entry)
+        {
+            if(entry==null || !entry.HasSystem || Tactical==null)return false;
+            var target=Tactical.Map.Find(entry.Place);
+            if(target==null)return false;
+            Tactical.Select(target,true,false,true); // Open the target region even from a projection.
+            return true;
+        }
         internal Window PrepareHistory()
         {
             if(historyWindow!=null)return historyWindow;
@@ -96,7 +107,15 @@ namespace LocalWatch
             win.Resources=Main.Resources;win.Icon=Brand.Mark;
             var time=win.Get<Button>("HistoryTime");
             time.Content=DisplayTime.Zone+"  ⇄";time.Click+=delegate{ToggleTime();};
-            win.Get<ListBox>("HistoryRows").ItemsSource=History;
+            var rows=win.Get<ListBox>("HistoryRows");rows.ItemsSource=History;
+            // Navigate on activation, not selection changes caused by a history refresh.
+            rows.PreviewMouseLeftButtonDown+=(s,e)=>{
+                var row=ItemsControl.ContainerFromElement(rows,e.OriginalSource as DependencyObject) as ListBoxItem;
+                if(row!=null)SelectHistory(row.Content as SoundEntry);
+            };
+            rows.PreviewKeyDown+=(s,e)=>{
+                if(e.Key==Key.Enter && !e.IsRepeat)e.Handled=SelectHistory(rows.SelectedItem as SoundEntry);
+            };
             win.Get<StackPanel>("Grip").MouseLeftButtonDown+=(s,e)=>{if(e.LeftButton==MouseButtonState.Pressed)win.DragMove();};
             win.Get<Button>("ClearHistory").Click+=delegate{History.Clear();RefreshHistory();};
             win.Get<Button>("HideHistory").Click+=delegate{SetHistory(false);};

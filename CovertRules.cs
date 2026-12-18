@@ -15,10 +15,20 @@ namespace LocalWatch
             22428,22430,22436,22440,44996,85236, // Black Ops
             11957,11963,11965,11969,33395,33675,44995,45531,48635,85229 // Force Recon
         }.Select(Ships.Name).Concat(new[]{"隐形特勤舰","隐轰"}),StringComparer.OrdinalIgnoreCase);
+        // Additional hulls that prevent a stand-down, not covert pairing candidates.
+        static readonly HashSet<string> reconOrTackle=new HashSet<string>(new long[]{
+            11959,11961,11971,20125,97904, // Combat Recon Ship
+            22452,22456,22460,22464, // Interdictor
+            11995,12013,12017,12021,35781,60764, // Heavy Interdiction Cruiser
+            11176,11178,11184,11186,11196,11198,11200,11202,33673,35779 // Interceptor
+        }.Select(Ships.Name).Concat(new[]{"拦截舰","重型拦截舰","截击舰"}),StringComparer.OrdinalIgnoreCase);
         const RegexOptions Flags=RegexOptions.IgnoreCase|RegexOptions.CultureInvariant;
         static readonly Regex light=new Regex(@"(?<![a-z0-9'._-])(?:inter)?dictors?(?![a-z0-9'._-])|轻拦|轻型拦截舰",Flags);
         static readonly Regex uncertain=new Regex(@"\b(?:no|not|without|none|unsure|perhaps|maybe|possibly|suspected)\b|不是|没有|未见|并非|不带|无|非|疑似|可能|大概|好像|不确定|[?？]",Flags);
         static readonly Regex heavy=new Regex(@"\bheavy\s+(?:inter)?dictors?\b",Flags);
+        static readonly Regex ambiguous=new Regex(@"也许|似乎|估计|扫描|未知|不明|\b(?:unknown|possible|probably|likely|d[ -]?scan)\b",Flags);
+        // WatchReason can be inherited even when this line has an explicit new hull.
+        static readonly Regex otherClue=new Regex(@"隐投|投子|隐诱|隐秘诱导|侦察舰|拦截舰|轻拦|重拦|截击|(?:战斗|作战)探针|\b(?:hot[ -]?drop(?:pers?|ping)?|droppers?|blops?|black\s*ops|cov(?:ert)?\s*cyno|combat\s*probes?|recons?|(?:inter|h)?dictors?|(?:inter)?ceptors?)\b",Flags);
 
         static string Solo(Signal report)
         {
@@ -26,6 +36,22 @@ namespace LocalWatch
             var original=report.Observation;
             if(original!=null)return original.Names.Length==1 && original.Matches(report)?original.Names[0]:"";
             return report.Targets.Length==1?report.Targets[0]:"";
+        }
+
+        internal static int HullEvidence(Signal e,out string pilot)
+        {
+            pilot="";
+            if(e==null || e.Kind!="危险" || e.Local || e.Inferred || e.Likely || e.KillReport || e.Wormhole ||
+                e.ScanId!=null || e.Scan!=null || e.ReportedGroup || e.HullMemoryAt!=DateTime.MinValue ||
+                e.Targets.Length!=1 || String.IsNullOrWhiteSpace(e.Hull) || e.Hull.Contains("/") ||
+                (e.Observation!=null && e.Observation.Hull!=e.Hull))return 0;
+            string name=Solo(e), body=e.Text??"";
+            if(String.IsNullOrWhiteSpace(name) || uncertain.IsMatch(body) || ambiguous.IsMatch(body))return 0;
+            string hull=Ships.Translate(e.Hull.Trim());
+            bool special=covert.Contains(hull) || reconOrTackle.Contains(hull);
+            if(!special && (!Ships.IsHull(hull) || otherClue.IsMatch(body)))return 0;
+            pilot=name;
+            return special?-1:1;
         }
 
         // IntelFrame supplies chronological history. Walk backwards so even a new
@@ -74,6 +100,7 @@ namespace LocalWatch
                     watch.Until=(partner.Time<scout.Time?partner.Time:scout.Time).AddSeconds(riskSeconds);
                 }
                 watch.Interdictor=partner;
+                watch.PairTime=scout.Time>partner.Time?scout.Time:partner.Time;
             }
         }
     }

@@ -429,6 +429,7 @@ namespace LocalWatch
                     if(view==null){view=e.Clone();view.Kind=view.Summary=ChannelIntel.ClearState(e);}
                 }
                 string hint=view.BridgeHint(Chart.BridgeEndpoints);
+                if(Chart.Intel.SquadRows.Contains(e.BubbleKey))hint=hint==""?"小队":"小队 · "+hint;
                 if(hint!=""){
                     view=view.Clone();
                     view.Summary=hint+" · "+(view.Summary==""?view.Detail:view.Summary);
@@ -448,15 +449,54 @@ namespace LocalWatch
         // Suppress replay after the user removes or reclassifies a pilot. Only a new
         // report can trigger another automatic entry, never a refresh of the same frame.
         readonly Dictionary<string,DateTime> dismissedPilots=new Dictionary<string,DateTime>(StringComparer.OrdinalIgnoreCase);
+        internal bool OrdinaryPilot(string name)
+        {
+            HullReview review;
+            return !String.IsNullOrEmpty(name) && config.HullReviews.TryGetValue(name,out review) && review.Ordinary>=2;
+        }
         internal void RememberConfirmed(IEnumerable<PilotWatch> watches)
         {
             bool changed=false;
             foreach(var w in watches){
-                if(!w.Confirmed || String.IsNullOrWhiteSpace(w.Name) || w.Name.Length>37 || Chart.GetTag(w.Name)==PilotTag.Dropper)continue;
+                if(!w.Confirmed || String.IsNullOrWhiteSpace(w.Name) || w.Name.Length>37 || OrdinaryPilot(w.Name))continue;
                 DateTime ignored;
                 if(dismissedPilots.TryGetValue(w.Name,out ignored) && w.Latest.Time<=ignored)continue;
+                if(!config.HullReviews.ContainsKey(w.Name)){
+                    config.HullReviews[w.Name]=new HullReview{LastTicks=(w.Interdictor!=null?w.PairTime:w.Latest.Time).Ticks};
+                    changed=true;
+                }
+                if(Chart.GetTag(w.Name)==PilotTag.Dropper)continue;
                 Chart.Marked.Add(w.Name);Chart.PilotTags[w.Name]=PilotTag.Dropper;
                 config.PilotTags[w.Name]=PilotTag.Dropper.ToString();changed=true;
+            }
+            if(!changed)return;
+            config.MarkedDroppers=Chart.Marked.OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToList();
+            board.Save();
+        }
+        // A time watermark survives both log rescans and restarts. Same-second duplicates
+        // count once; conflicting special hull evidence wins over an ordinary sighting.
+        void ReviewHulls(DateTime now)
+        {
+            if(config.HullReviews.Count==0 && Chart.Marked.Count==0)return;
+            bool changed=false;
+            foreach(var e in reports.Where(r=>r.Time<=now && r.Time>now.AddSeconds(-Math.Max(2700,config.WatchSeconds)) &&
+                r.Targets.Length==1 && (config.HullReviews.ContainsKey(r.Targets[0]) || Chart.Marked.Contains(r.Targets[0]))).OrderBy(r=>r.Time)){
+                string name;
+                int kind=CovertRules.HullEvidence(e,out name);
+                if(kind==0)continue;
+                HullReview review;
+                if(!config.HullReviews.TryGetValue(name,out review)){
+                    if(!Chart.Marked.Contains(name))continue;
+                    review=config.HullReviews[name]=new HullReview();
+                }
+                if(e.Time.Ticks<review.LastTicks || (e.Time.Ticks==review.LastTicks && (kind>0 || review.Ordinary==0)))continue;
+                if(kind>0 && review.Ordinary==2)continue;
+                review.LastTicks=e.Time.Ticks;
+                review.Ordinary=kind<0?0:review.Ordinary+1;
+                changed=true;
+                if(review.Ordinary==2 && Chart.GetTag(name)==PilotTag.Dropper){
+                    Chart.Marked.Remove(name);Chart.PilotTags.Remove(name);config.PilotTags.Remove(name);
+                }
             }
             if(!changed)return;
             config.MarkedDroppers=Chart.Marked.OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToList();
@@ -471,6 +511,8 @@ namespace LocalWatch
             if(String.IsNullOrWhiteSpace(name))return;
             var current=Chart.GetTag(name);
             var next=current==tag?PilotTag.None:tag;
+            config.HullReviews.Remove(name);
+            if(next==PilotTag.Dropper)config.HullReviews[name]=new HullReview{LastTicks=DateTime.UtcNow.Ticks};
             if(next!=PilotTag.Dropper)dismissedPilots[name]=DateTime.UtcNow;
             if(next==PilotTag.None){
                 Chart.PilotTags.Remove(name);
@@ -517,6 +559,13 @@ namespace LocalWatch
             var frame=IntelFrame.Build(reports,now,config.BubbleSeconds,config.TrackReports,config.RiskSeconds,config.WatchSeconds,Chart.Marked,Chart.PilotTags,extra);
             ApplyChecks(frame);
             RememberConfirmed(frame.Watches);
+            ReviewHulls(now);
+            var removed=frame.Watches.Where(w=>OrdinaryPilot(w.Name)).ToList();
+            foreach(var w in removed)frame.Watches.Remove(w);
+            foreach(var w in removed){
+                int id=w.Latest.At.Id;
+                if(!frame.ActiveReports.ContainsKey(id) && !frame.EssAlerts.ContainsKey(id) && !frame.Watches.Any(v=>v.Latest.At.Id==id))frame.Risk.Remove(id);
+            }
             frame.Watches=frame.Watches.OrderByDescending(w=>w.Confirmed).ThenByDescending(w=>w.Latest.Time).ToList();
             foreach(var s in frame.Bubbles)StampJump(s);
             foreach(var s in frame.ActiveReports.Values)StampJump(s);

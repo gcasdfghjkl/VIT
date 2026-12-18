@@ -39,6 +39,11 @@ namespace LocalWatch
 
     public enum PilotTag { None = 0, Dropper = 1, Solo = 2, Gang = 3, Harmless = 4 }
 
+    public sealed class HullReview
+    {
+        public long LastTicks;
+        public int Ordinary;
+    }
     public class Settings
     {
         public bool FirstRunSeen;
@@ -55,6 +60,7 @@ namespace LocalWatch
         public bool TrackReports=true;
         public bool DScanEnabled;
         public List<string> MarkedDroppers=new List<string>();
+        public Dictionary<string,HullReview> HullReviews=new Dictionary<string,HullReview>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string,string> PilotTags=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         public string Theme="carbon";
         public bool CuteFont;
@@ -121,6 +127,11 @@ namespace LocalWatch
             s.MarkedDroppers=(s.MarkedDroppers??new List<string>()).Where(n=>!String.IsNullOrWhiteSpace(n)&&n.Length<=37)
                 .Select(n=>n.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var normalizedTags=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            var reviews=new Dictionary<string,HullReview>(StringComparer.OrdinalIgnoreCase);
+            if(s.HullReviews!=null)foreach(var kv in s.HullReviews)
+                if(!String.IsNullOrWhiteSpace(kv.Key) && kv.Key.Length<=37 && kv.Value!=null && kv.Value.Ordinary>=0 && kv.Value.Ordinary<=2)
+                    reviews[kv.Key]=kv.Value;
+            s.HullReviews=reviews;
             if(s.PilotTags!=null){
                 foreach(var kv in s.PilotTags){
                     PilotTag parsed;
