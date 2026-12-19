@@ -13,6 +13,7 @@
     Welcome = @{ Sources = 'Manual.cs','LocalRisk.cs','RiskNotice.cs'; Resources = 'Welcome.xaml','Changes.xaml','About.xaml','HELP.md','.agents\collab\risk-notice.md,risk-notice.md'; Tests = 'tests\WelcomeTests.cs' }
     Threat = @{ Sources = 'Lookup.cs','PilotLinks.cs','Threat.cs','Notable.cs','BattleReport.cs'; Tests = 'tests\ThreatTests.cs' }
     Integration = @{ Sources = 'App.cs','Tactical.cs'; Tests = 'tests\IntegrationTests.cs' }
+    Covert = @{ Sources = 'CovertLedger.cs','CovertStats.cs','CovertKills.cs'; Tests = 'CovertTests.cs','tests\KillTests.cs','tests\StatsTests.cs','tests\CovertSoundTests.cs','tests\LedgerTests.cs' }
     Update = @{ Sources = 'UpdateDownload.cs','UpdateInstall.cs'; Tests = 'tests\DownloadTests.cs','tests\UpdateTests.cs' }
     Favorites = @{ Sources = 'WatchEditor.cs'; Tests = 'tests\WatchEditorTests.cs','tests\FavoriteTests.cs' }
 }

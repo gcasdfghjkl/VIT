@@ -91,18 +91,18 @@ namespace LocalWatch
         void RenderUpdate()
         {
             var badge=Main.Get<Button>("UpdateBadge");
-            string status="当前版本 "+Updater.CurrentVersion,action="检查更新",title="";
+            string status="当前版本 "+Updater.CurrentVersion,action="检查更新",title="检查更新";
             bool busyUpdate=updatePhase==UpdatePhase.Checking || updatePhase==UpdatePhase.Downloading;
             switch(updatePhase){
-                case UpdatePhase.Checking:status="正在检查 GitHub…";action="检查中";break;
-                case UpdatePhase.Current:status="已是最新版本 "+Updater.CurrentVersion;break;
+                case UpdatePhase.Checking:status="正在检查 GitHub…";title=action="检查中";break;
+                case UpdatePhase.Current:status="已是最新版本 "+Updater.CurrentVersion;title="已是最新";break;
                 case UpdatePhase.Downloading:title=status="正在下载 "+latestRelease.Tag;action="下载中";break;
                 case UpdatePhase.Ready:status=latestRelease.Tag+" 已校验";title="重启更新 "+latestRelease.Tag;action="重启更新";break;
-                case UpdatePhase.Failed:status=updateError;title="更新失败 · 群 1134050509";action="重试";break;
+                case UpdatePhase.Failed:status=updateError;title="更新失败 · 重试";action="重试";break;
             }
-            string hint=updatePhase==UpdatePhase.Failed?status+"。"+GroupHelp+"\n"+SourceWarning:status;
-            badge.Visibility=title==""?Visibility.Collapsed:Visibility.Visible;
-            badge.IsEnabled=!busyUpdate;badge.Content=title;badge.ToolTip=hint;
+            string hint=updatePhase==UpdatePhase.Failed?status+"。"+GroupHelp+"\n"+SourceWarning:status+(busyUpdate?"":" · 点击"+action);
+            badge.Visibility=Visibility.Visible;
+            badge.IsEnabled=!busyUpdate;badge.Content="反馈群 1134050509 · "+title;badge.ToolTip=hint;
             if(updateAbout==null)return;
             var label=updateAbout.Get<TextBlock>("AboutUpdate");
             label.Text=status;label.ToolTip=hint;
@@ -118,9 +118,13 @@ namespace LocalWatch
         {
             updateStop.Cancel();UpdateInstall.Discard(candidatePath);
         }
-        async void CheckForUpdatesAsync()
+        async void CheckForUpdatesAsync(Window owner=null)
         {
-            await PrepareUpdate(()=>Updater.CheckAsync(),Updater.DownloadAsync);
+            await PrepareUpdate(()=>Updater.CheckWithCancellationAsync(updateStop.Token),Updater.DownloadAsync);
+            if(exiting || owner==null)return;
+            if(updatePhase==UpdatePhase.Current)Log("已是最新版本 "+Updater.CurrentVersion,false);
+            if(updatePhase==UpdatePhase.Failed && owner.IsVisible)
+                MessageBox.Show(owner,updateError+"。\n"+GroupHelp+"\n\n"+SourceWarning,"VIT 更新",MessageBoxButton.OK,MessageBoxImage.Warning);
         }
         internal async Task PrepareUpdate(Func<Task<Updater.ReleaseInfo>> check,
             Func<Updater.ReleaseInfo,string,CancellationToken,Task<string>> download)
@@ -139,26 +143,26 @@ namespace LocalWatch
                 updatePhase=UpdatePhase.Ready;RenderUpdate();
                 Log(release.Tag+" 已下载并校验。点击顶栏「重启更新」安装。",false);
             }catch(Exception ex){
-                if(!exiting)UpdateFailed(updatePhase==UpdatePhase.Checking?"无法检查 GitHub":
-                    ex is InvalidDataException?"更新包校验失败":ex is UnauthorizedAccessException?"更新目录不可写":"下载更新失败");
+                if(!exiting){
+                    string stage=updatePhase==UpdatePhase.Checking?"检查更新失败":
+                        ex is InvalidDataException?"更新包校验失败":ex is UnauthorizedAccessException?"更新目录不可写":"下载更新失败";
+                    UpdateFailed(stage+"："+ex.Message.TrimEnd('。'));
+                }
             }
         }
         void UpdateClicked(Window owner)
         {
             if(exiting || !interactive || !config.FirstRunSeen)return;
-            if(updatePhase==UpdatePhase.Failed && owner==Main){
-                if(MessageBox.Show(owner,updateError+"。"+GroupHelp+"\n\n"+SourceWarning+"\n\n现在重试吗？","VIT 更新",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
-            }
-            if(updatePhase!=UpdatePhase.Ready){CheckForUpdatesAsync();return;}
+            if(updatePhase!=UpdatePhase.Ready){CheckForUpdatesAsync(owner);return;}
             if(MessageBox.Show(owner,"已校验 GitHub 正式版 "+latestRelease.Tag+"。现在安装并重启 VIT 吗？\n\n监控会短暂中断。保留旧版备份、设置和个人跳桥。\n\n"+SourceWarning,
                 "VIT 更新",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
             try{
                 config.Save();
                 UpdateInstall.Replace(Assembly.GetExecutingAssembly().Location,candidatePath,latestRelease.Version,candidateHash,UpdateInstall.Restart);
-            }catch(Exception){
+            }catch(Exception ex){
                 UpdateInstall.Discard(candidatePath);candidatePath=null;
-                UpdateFailed("无法安装更新");
-                MessageBox.Show(owner,"请检查目录写入权限，或从 GitHub Release 手动更新。"+GroupHelp+"\n\n"+SourceWarning,"VIT 更新",MessageBoxButton.OK,MessageBoxImage.Warning);
+                UpdateFailed("无法安装更新："+ex.Message.TrimEnd('。'));
+                MessageBox.Show(owner,updateError+"。请检查目录写入权限，或从 GitHub Release 手动更新。"+GroupHelp+"\n\n"+SourceWarning,"VIT 更新",MessageBoxButton.OK,MessageBoxImage.Warning);
                 return;
             }
             candidatePath=null;Main.Close();

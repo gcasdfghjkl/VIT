@@ -60,7 +60,8 @@ namespace LocalWatch
         Dictionary<string,SoundSite> eventSites=new Dictionary<string,SoundSite>();
         internal void RecordSiteEvents(List<SoundSite> sites)
         {
-            foreach(var site in sites){
+            var announced=SoundSite.KnownGroups(eventSites.Values);
+            foreach(var site in sites.OrderBy(s=>s.Hops).ThenBy(s=>s.Place)){
                 SoundSite old;eventSites.TryGetValue(site.Place,out old);
                 if(site.LocalCount>(old==null?0:old.LocalCount))
                     RecordSound(3,0,true,"本地进人",site,site.Place+"    本地预警目标 "+site.LocalCount+" 人");
@@ -69,11 +70,12 @@ namespace LocalWatch
                 if(report==null || report.SpecialWatch || report.Wormhole || report.KillReport)continue;
                 var previous=old==null?null:old.Report??old.EssAlert;
                 bool first=previous==null;
-                bool confirmed=site.Confirmed.Count>0 && (first || !site.Confirmed.IsSubsetOf(old.Confirmed));
-                bool suspect=site.Suspects.Count>0 && (first || !site.Suspects.IsSubsetOf(old.Suspects));
+                int change=site.ChangeSince(old,announced);
+                announced.UnionWith(site.Groups);
                 bool increase=!first && !site.Local && !old.Local && site.Count>old.Count;
-                if(!confirmed && !suspect && !increase && !first && previous.BubbleKey==report.BubbleKey && site.Facts.IsSubsetOf(old.Facts))continue;
-                string cause=confirmed?PilotWatch.HistoryLabel:suspect?"疑似隐投":report.EssTheft?"ESS 预警":first?"首次":increase?"人数增加":"补充详情";
+                if(change==0 && (site.GroupEcho(old) || site.Restored(old) ||
+                    (!increase && !first && previous.BubbleKey==report.BubbleKey && site.Facts.IsSubsetOf(old.Facts))))continue;
+                string cause=change!=0?site.Reason(change):report.EssTheft?"ESS 预警":first?"首次":increase?"人数增加":"补充详情";
                 RecordSound(config.RangeTone(site.Hops),site.Hops,false,cause,site);
             }
             eventSites=sites.ToDictionary(s=>s.Place);
@@ -108,6 +110,8 @@ namespace LocalWatch
             add("舰型",ships);
             add("补充",site.Facts.Where(x=>x.StartsWith("tag/") || x.StartsWith("scan/")).Select(x=>x.Substring(x.IndexOf('/')+1)));
             add("判定依据",evidence);
+            // Do not put marker provenance into the list tooltip or floating alerts.
+            lines.AddRange(site.Details.Distinct(StringComparer.OrdinalIgnoreCase));
             return String.Join("\n",lines);
         }
         internal void RecordSound(int tone,int hops,bool local,string cause,SoundSite site=null,string note=null,string source=null,bool hasSystem=true,string primary=null,string backup=null)
@@ -121,7 +125,7 @@ namespace LocalWatch
                 detail+="\n"+cause+"  "+String.Join(" ",site.Facts.Select(x=>x.Substring(x.IndexOf('/')+1)));
                 var report=site.Report??site.EssAlert;
                 if(report!=null && !String.IsNullOrEmpty(report.Quantity))detail+="  数量 "+report.Quantity;
-                if(site.Evidence.Count>0)detail+="\n确认依据："+String.Join("、",site.Evidence);
+                if(site.Evidence.Count>0)detail+="\n现场预警："+String.Join("、",site.Evidence);
             }else if(local){
                 var active=Areas.Where(a=>a.Zone.Enabled && a.Delay.Audible>0).ToList();
                 place=String.Join(" / ",active.Select(GroupKey).Distinct());

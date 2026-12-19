@@ -170,7 +170,7 @@ namespace LocalWatch
             var multiDu=IntelFrame.Build(new[]{one,otherPilot,duView},now,75,true);
             Check(multiDu.Risk.Contains(one.At.Id) && !multiDu.Missing.Contains(one.At.Id),"DU preserves unrelated threats across channels");
             Check(stray.At==null && stray.Kind!="安全","partial pilot never clears a system");
-            var scout272=parseReport("4-HWWF Vex Marlow Hound",8);
+            var scout272=parseReport("4-HWWF Vex Marlow Helios",8);
             Check(parseReport("4-HWWF ALT",1).Targets.Length==0 && parseReport("4-HWWF Vex Marlow alt Hound",1).Targets.SequenceEqual(new[]{"Vex Marlow"}),"standalone alt is not a pilot");
             Check(parseReport("4-HWWF BaltickMan Hound",1).Targets.Single()=="BaltickMan","alt substring stays intact");
             Check(parseReport("alt DU",1).DuPilot==null,"alt DU cannot clear a pilot");
@@ -178,40 +178,29 @@ namespace LocalWatch
             ChannelIntel.Analyze(atlas,altRow,false,null,new string[0],"4-HWWF | alt",new[]{"Vex Marlow","Alt"},true);
             Check(altRow.Targets.SequenceEqual(new[]{"Vex Marlow"}),"alt excluded even if OCR marks it as linked");
             var distances272=atlas.Distances(scout272.At);
-            Func<int,int,Signal> tackle272=(d,age)=>parseReport(atlas.Stars[distances272.First(k=>k.Value==d).Key].Name+" Sabre",age);
+            Func<int,int,Signal> tackle272=(d,age)=>parseReport(atlas.Stars[distances272.First(k=>k.Value==d).Key].Name+" PilotTwo Sabre",age);
             Func<Signal[],IntelFrame> joint272=rows=>IntelFrame.Build(rows,now,75,true);
             foreach(int d in new[]{0,1,2,3,4}){
                 var jointFrame=joint272(new[]{scout272,tackle272(d,3)});
-                Check(jointFrame.Watches.Any(w=>w.Confirmed && w.Name=="Vex Marlow")== (d<=3),"covert pair gate distance "+d+" "+String.Join(";",jointFrame.Watches.Select(w=>w.Detail)));
+                Check(jointFrame.Watches.Any(w=>w.Confirmed && w.Name=="Vex Marlow")== (d<=2),"covert pair gate distance "+d+" "+String.Join(";",jointFrame.Watches.Select(w=>w.Detail)));
             }
-            foreach(var invalid in new[]{tackle272(1,150),tackle272(2,-1),parseReport("4-HWWF no Sabre",1),parseReport("4-HWWF Onyx",2)})
+            foreach(var invalid in new[]{tackle272(1,158),tackle272(2,-1),parseReport("4-HWWF no Sabre",1),parseReport("4-HWWF PilotTwo Onyx",2)})
                 Check(!joint272(new[]{scout272,invalid}).Watches.Any(w=>w.Confirmed),"no invalid pair "+invalid.Text);
             var dictor272=tackle272(2,5);
             Check(!joint272(new[]{scout272,dictor272,parseReport(dictor272.At.Name+" clr",1)}).Watches.Any(w=>w.Confirmed),"clr ends pairing");
-            var anonymous272=joint272(new[]{parseReport("4-HWWF Hound Sabre",2)}).Watches.Single(w=>w.Confirmed);
-            Check(anonymous272.Name=="","mixed anonymous pairing");
-            var site272=new SoundSite("4-HWWF",1);site272.AddWatch(anonymous272);
-            Check(site272.Confirmed.Count==1 && site272.Evidence.Single().Contains("联判"),"joint evidence in notification");
-            var prefs272=new Settings();var panel272=new Dashboard(prefs272,false,atlas).Tactical;
+            Check(!joint272(new[]{parseReport("4-HWWF Hound Sabre",2)}).Watches.Any(),"no mixed anonymous pairing");
             var joined272=joint272(new[]{scout272,dictor272}).Watches;
-            panel272.RememberConfirmed(new[]{anonymous272});Check(prefs272.MarkedDroppers.Count==0,"no guessed pilot");
-            panel272.RememberConfirmed(joined272);panel272.RememberConfirmed(joined272);
-            Check(Settings.Parse(codec.Serialize(prefs272)).MarkedDroppers.Single()=="Vex Marlow","confirmed pilot saved once");
-            panel272.SetPilotTag("Vex Marlow",PilotTag.Dropper);panel272.RememberConfirmed(joined272);
-            Check(prefs272.MarkedDroppers.Count==0,"cancelled mark not replayed");
-            var prefReview=new Settings();var reviewPanel=new Dashboard(prefReview,false,atlas).Tactical;
+            Check(joined272.Count==2 && joined272.All(w=>w.Rank==5 && w.Basis.Contains("联判")) && joined272.Single(w=>w.IsTackle).Name=="PilotTwo","joint watch keeps distinct roles");
+            var identity272=new System.Collections.Generic.Dictionary<string,CovertRecord>{{"Vex Marlow",new CovertRecord{Rank=3}}};
             var normalA=parseReport("4-HWWF Vex Marlow Hurricane",4);
             var normalB=parseReport("4-HWWF Vex Marlow Drake",2);
             var reviewBatch=new System.Collections.Generic.List<Signal>{scout272,dictor272,normalA,normalA.Clone()};
-            reviewPanel.ShowLog(reviewBatch.Take(2).ToList(),"Test");reviewPanel.UpdateOverlay(now);
-            reviewPanel.ShowLog(reviewBatch,"Test");reviewPanel.UpdateOverlay(now);
-            Check(prefReview.HullReviews["Vex Marlow"].Ordinary==1 && prefReview.MarkedDroppers.Contains("Vex Marlow") && !reviewPanel.Chart.Intel.Watches.Any(w=>w.Name=="Vex Marlow") && reviewPanel.Chart.Risk.Contains(normalA.At.Id),"one ordinary hull stops this watch without erasing history");
-            reviewBatch.Add(normalB);reviewPanel.ShowLog(reviewBatch,"Test");reviewPanel.UpdateOverlay(now);
-            Check(reviewPanel.OrdinaryPilot("vex marlow") && prefReview.MarkedDroppers.Count==0 && reviewPanel.Chart.Intel.Watches.Count==0 && reviewPanel.Chart.Risk.Contains(normalA.At.Id),"two ordinary sightings restore ordinary danger");
-            var restoredPanel=new Dashboard(Settings.Parse(codec.Serialize(prefReview)),false,atlas).Tactical;
-            restoredPanel.ShowLog(reviewBatch,"Test");Check(restoredPanel.OrdinaryPilot("VEX MARLOW") && !restoredPanel.Chart.Intel.Watches.Any(),"downgrade persists across restart and replay");
-            reviewBatch.Add(parseReport("4-HWWF Vex Marlow Hound",1));restoredPanel.ShowLog(reviewBatch,"Test");
-            Check(!restoredPanel.OrdinaryPilot("Vex Marlow") && restoredPanel.Chart.Intel.Watches.Any(w=>w.Confirmed),"new covert hull reopens pairing");
+            Check(IntelFrame.Build(reviewBatch,now,75,true,records:identity272).Watches.Any(w=>w.Name=="Vex Marlow"),"duplicate ordinary report counts once");
+            reviewBatch.Add(normalB);
+            var reviewed272=IntelFrame.Build(reviewBatch,now,75,true,records:identity272);
+            Check(reviewed272.Watches.Count==0 && reviewed272.Risk.Contains(normalA.At.Id) && identity272["Vex Marlow"].Rank==3,"two independent reports restore ordinary risk without touching identity");
+            reviewBatch.Add(parseReport("4-HWWF Vex Marlow Helios",1));
+            Check(IntelFrame.Build(reviewBatch,now,75,true,records:identity272).Watches.Any(w=>w.Rank==5),"new covert hull reopens pairing");
             string hullPilot;
             foreach(string type in new[]{"Hound","Sabre","Onyx","Falcon","Rook","Crow"})
                 Check(CovertRules.HullEvidence(parseReport("4-HWWF Vex Marlow "+type,1),out hullPilot)!=1,"protected hull "+type);
@@ -224,12 +213,11 @@ namespace LocalWatch
             var wentReport=parseReport("Bink Wang hound, went FH-",2);
             ChannelIntel.Context(wentReport,new[]{originReport}.ToList(),atlas);
             Check(wentReport.At==h5 && wentReport.Inferred && wentReport.Summary.Contains("前往 FH-TTC") && wentReport.Hull=="猎犬级" && wentReport.Targets.SequenceEqual(new[]{"Bink Wang"}),"went FH- is a direction, not an arrival or pilot");
-            var pilotWatch=IntelFrame.Build(new[]{originReport,wentReport},now,75,true).Watches.Single();
-            Check(pilotWatch.Name=="Bink Wang" && pilotWatch.Latest.At==h5,"single named Hound watch reaches verification");
+            Check(IntelFrame.Build(new[]{originReport,wentReport},now,75,true).Watches.Count==0,"unmarked Hound remains ordinary pending verification");
             const string binkStats=@"{""type"":""characterID"",""id"":2114061886,""info"":{""name"":""Bink Wang""},""activityTags"":{""blops"":7},""cyno"":{""count"":2,""standard"":2,""covert"":0,""industrial"":0}}";
-            pilotWatch.Tags=Threat.ParseTags(binkStats,2114061886,pilotWatch.Name);
-            Check(pilotWatch.HasCovertHistory && pilotWatch.Level=="有隐投记录" && pilotWatch.Help.Contains("BLOPS+CYNO") && pilotWatch.Tags.Blops==7 && pilotWatch.Tags.Cyno==2,"Bink Wang independent zKB counters");
-            reject(()=>Threat.ParseTags(binkStats.Replace("count", "missing"),2114061886,"Bink Wang"));
+            var binkTags=Threat.ParseTags(binkStats,2114061886,"Bink Wang");
+            Check(binkTags.Blops==7 && binkTags.Cyno==2 && binkTags.Rank==1,"Bink Wang independent zKB counters, firepower alone");
+            Check(Threat.ParseTags(binkStats.Replace("count", "missing"),2114061886,"Bink Wang").White==2,"standard count is independent of aggregate including industrial");
             reject(()=>Threat.ParseTags(binkStats,2114061886,"went FH"));
             var hurricanes=parseReport("3A1P-N BaltickMan +16 hurricanes",1);
             Check(hurricanes.At==atlas.Find("3A1P-N") && hurricanes.Hull=="暴风级" && hurricanes.Targets.SequenceEqual(new[]{"BaltickMan"}) && hurricanes.Quantity=="+16" && hurricanes.Crowd,"plural hurricanes is a hull, not a second hostile pilot");
@@ -279,7 +267,7 @@ namespace LocalWatch
             foreach(var keyword in new[]{"dropper","投子","隐投","掘金","prospect","Prospect作战探针","combat scanner probes","战斗探针","blops"}){
                 var suspect=parseReport("T-ZWA1*  Vex Marlow  "+keyword,0);
                 var watched=IntelFrame.Build(new[]{suspect},now,75,true).Watches;
-                Check(suspect.WatchReason!="" && watched.Count==1 && watched[0].Name=="Vex Marlow","watch exact target "+keyword);
+                Check(suspect.WatchReason!="" && (suspect.Hull=="掘金者级"?watched.Count==1 && watched[0].Name=="Vex Marlow":watched.Count==0),"distinguish explicit hull from unsupported claim "+keyword);
             }
             foreach(string keyword in new[]{"秃鹰","秃鹰级","太阳神","太阳神级","咒逐","猎豹","猎犬","纳美西斯","净化","蝎尾怪","安抚者","克雷默斯","凯帝斯","收藏家","九头蛇","侧进蛇","Buzzard","Helios","Anathema","Cheetah","Nemesis","Manticore","Hound","Purifier","Chremoas","Caedes","Pacifier","Virtuoso","Hydra","Sidewinder","隐轰","隐形特勤舰","covert ops","covops","stealth bomber","bombers"}){
                 var intel=parseReport("T-ZWA1*  Vex Marlow  "+keyword,0);
@@ -299,8 +287,8 @@ namespace LocalWatch
             Check(linkedName.At==one.At && linkedName.Targets.Single()=="Kira Vale","linked system resolves pilot surname");
             var note=parseReport("Vex Marlow dropper",20);
             Check(IntelFrame.Build(new[]{note},now,75,true).Watches.Count==0 &&
-                IntelFrame.Build(new[]{note,parseReport("T-ZWA1* Vex Marlow",0)},now,75,true).Watches.Single().Latest.At==one.At,
-                "unlocated warning waits for a sighting");
+                IntelFrame.Build(new[]{note,parseReport("T-ZWA1* Vex Marlow",0)},now,75,true).Watches.Count==0,
+                "unlocated claim alone does not establish identity");
             var suspectReport=parseReport("T-ZWA1* Vex Marlow Prospect作战探针",100);
             var again=parseReport("C-FP70* Vex Marlow nv",8);
             var latestWatch=IntelFrame.Build(new[]{suspectReport,again},now,45,true);
@@ -309,10 +297,10 @@ namespace LocalWatch
             Check(IntelFrame.Build(new[]{suspectReport,again},now.AddSeconds(500),45,true).Watches.Count==0,"unconfirmed sightings do not renew suspicion");
             Check(IntelFrame.Build(new[]{suspectReport,again,parseReport("C-FP70 clr",0)},now,45,true).Watches.Count==0,"clr releases watch");
             var probeReport=parseReport("4-HWWF combat probes",0);
-            Check(probeReport.Targets.Length==0 && probeReport.Hull=="" && IntelFrame.Build(new[]{probeReport},now,45,true).Watches.Single().Name=="","probe report not a Probe ship or author");
+            Check(probeReport.Targets.Length==0 && probeReport.Hull=="" && IntelFrame.Build(new[]{probeReport},now,45,true).Watches.Count==0,"probe report not a Probe ship or author");
             Check(IntelFrame.Build(new[]{probeReport},now.AddSeconds(150),45,true).Watches.Count==0,"anonymous watch expires as ordinary alert");
             Check(parseReport("4-HWWF Vex Marlow not a dropper",0).WatchReason=="" && parseReport("4-HWWF 不是隐投",0).WatchReason=="","negation");
-            Check(IntelFrame.Build(new[]{parseReport("4-HWWF 2 Alpha, Bravo dropper",0)},now,45,true).Watches.Single().Name=="","no blanket attribution");
+            Check(IntelFrame.Build(new[]{parseReport("4-HWWF 2 Alpha, Bravo dropper",0)},now,45,true).Watches.Count==0,"no blanket attribution");
             Check(IntelFrame.Build(new[]{parseReport("4-HWWF Prospect?",0),parseReport("4-HWWF kill: Prospect",0)},now,45,true).Watches.Count==0,"questions and kill links are not watches");
             var followup=parseReport("投子",40);ChannelIntel.Context(followup,new[]{one}.ToList());
             Check(followup.At==one.At && followup.Targets.SequenceEqual(one.Targets) && followup.Inferred,"related follow-up");
@@ -572,7 +560,8 @@ namespace LocalWatch
             tactical.ShowLog(new[]{parseReport("Tama* Vex Marlow Helios",3)}.ToList(),"Test");
             Check(ring(8000).Cue==Cue.Suspected,"parsed scout triggers distinct cue");
             chart.Intel.Watches.Single().Tags=cyno;
-            Check(ring(9000).Cue==Cue.Confirmed && ring(10000)==null,"CYNO alone rings once");
+            chart.Intel.Watches.Single().Rank=cyno.Rank;
+            Check(cyno.Black==12 && cyno.Rank==3 && ring(9000).Cue==Cue.Confirmed && ring(10000)==null,"covert-only confirmation rings once");
             var clrTama=parseReport("Tama* clr",1);
             tactical.ShowLog(new[]{clrTama}.ToList(),"Test");
             Check(!board.ActiveSounds().Any() && chart.Intel.Missing.Contains(tama.Id),"clear stops danger cues immediately");
@@ -796,7 +785,7 @@ namespace LocalWatch
             foreach(int beaconId in new[]{60244,92183})tactical.Add(new Battle{Id=beaconId,SystemId=h5.Id,ShipId=beaconId,Time=DateTime.UtcNow});
             tactical.PaintFeed(true);
             Check(!chart.Hits.ContainsKey(h5.Id) && !chart.Losses.Any(k=>k.At==h5) && !chart.Newest.Contains(h5.Id),"both analysis beacons feed only");
-            tactical.ShowLog(new[]{parseReport("NFM-0V* Vex Marlow  Prospect",1),parseReport("H-5GUI* +10 Paladin nv",3)}.ToList(),"Test");
+            tactical.ShowLog(new[]{parseReport("NFM-0V* Vex Marlow  Helios",1),parseReport("H-5GUI* +10 Paladin nv",3)}.ToList(),"Test");
             Render(board.Main,"links");
             var watchHelp=chart.Intel.Watches.First(w=>w.Name=="Vex Marlow");
             var savedTags=watchHelp.Tags;
@@ -830,7 +819,7 @@ namespace LocalWatch
             tactical.PaintFeed(true);
             Check(!Object.ReferenceEquals(renderedRows,battleList.ItemsSource),"forced feed refresh rebuilds rows");
             Check(!chart.CloseButtons.Any(c=>c.Item2==focused.BubbleKey||c.Item2=="kb/9001") && chart.PilotLinks.Count==0 && chart.Intel.Watches.Count==1 && chart.Risk.Contains(nfm.Id)&&tactical.NearestJumps==beforeClose&&chart.Hits[nfm.Id]==1,"hide across feed refresh without clearing risk, range, watch or kill");
-            var newer=parseReport("NFM-0V* Vex Marlow  Prospect",0);
+            var newer=parseReport("NFM-0V* Vex Marlow  Helios",0);
             tactical.ShowLog(new[]{newer}.ToList(),"Test");Render(board.Main,"fresh-bubble");
             Check(chart.CloseButtons.Any(c=>c.Item2==newer.BubbleKey)&&chart.PilotLinks.Any(c=>c.Item2=="Vex Marlow"),"new observation restores bubble");
             chart.ToggleDropper("Vex Marlow");
@@ -1000,7 +989,7 @@ namespace LocalWatch
             var aboutUp=board.CreateAboutDialog();
             Check(aboutUp.Get<TextBlock>("AboutUpdate").Text.Contains("v2.5.0"),"About dialog shows newer GitHub release notice");
             board.ApplyUpdateInfo(null);
-            Check(board.Main.Get<Button>("UpdateBadge").Visibility==Visibility.Collapsed,"clearing update info hides badge");
+            Check(board.Main.Get<Button>("UpdateBadge").Visibility==Visibility.Visible && ((string)board.Main.Get<Button>("UpdateBadge").Content).Contains("反馈群 1134050509"),"clearing update info restores feedback group");
             // Mass-entry spike detection (>10 normal, >20 excluded) & excluded systems list (default 4-HWWF skips scanned whites).
             Check(settings.SpikeAlert && settings.SpikeThreshold==10 && settings.ExcludedSpikeThreshold==20 && settings.ExcludedSystems.Contains("4-HWWF"),"spike alert and 4-HWWF default exclusion");
             var oldJson=Settings.Parse("{\"Version\":3}");

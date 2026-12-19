@@ -21,7 +21,7 @@ namespace LocalWatch
         const string tagBody="{\"type\":\"characterID\",\"id\":123,\"activityTags\":{\"blops\":12},\"info\":{\"id\":123,\"name\":\"Pilot One\"}}";
         static Threat.ActivityTags ExampleCyno()
         {
-            return Threat.ParseTags(tagBody.Replace("blops","CYNO"),123,"Pilot One");
+            return Threat.ParseTags(tagBody.Replace("\"activityTags\":{\"blops\"","\"cyno\":{\"covert\""),123,"Pilot One");
         }
         static void ThreatChecks(bool live)
         {
@@ -46,9 +46,9 @@ namespace LocalWatch
             reject(()=>Threat.Stats("{\"error\":\"Invalid type or id\"}",123));
             Check(Threat.ParseTags(tagBody,123,"Pilot One").Blops==12 && Threat.ParseTags(tagBody.Replace("blops","capital"),123,"Pilot One").Label=="","unrelated tags do not confirm");
             var cyno=ExampleCyno();
-            Check(cyno.Cyno==12 && cyno.Blops==0 && new PilotWatch{Tags=cyno}.Level=="有隐投记录","CYNO alone is sufficient history");
-            var dual=Threat.ParseTags(tagBody.Replace(":12}",":12,\"cyno\":3}"),123,"Pilot One");
-            Check(dual.Label=="BLOPS+CYNO" && dual.Status.Contains("CYNO ×3") && dual.Status.Contains("BLOPS ×12"),"independent historical counters");
+            Check(cyno.Cyno==12 && !cyno.BlopsKnown && cyno.Rank==3,"covert count independently confirms");
+            var dual=Threat.ParseTags(tagBody.Replace(":12}",":12},\"cyno\":{\"standard\":3}"),123,"Pilot One");
+            Check(dual.Label=="BLOPS+CYNO" && dual.Status.Contains("白：3") && dual.Status.Contains("BLOPS ×12"),"independent historical counters");
             reject(()=>Threat.ParseTags(tagBody.Replace("blops","cyno").Replace(":12}",":-1}"),123,"Pilot One"));
             reject(()=>Threat.ParseTags(tagBody,124,"Pilot One"));
             reject(()=>Threat.ParseTags(tagBody,123,"Other Name"));

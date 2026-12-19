@@ -164,7 +164,7 @@ namespace LocalWatch
 
     class Battle
     {
-        public long Id,Seq,ShipId,AllianceId;
+        public long Id,Seq,ShipId,AllianceId,VictimId;
         public string Alliance {get;set;}
         public DateTime Time;
         public int SystemId,Attackers;
@@ -176,19 +176,37 @@ namespace LocalWatch
             return Value>=1e9?(Value/1e9).ToString("0.00")+" B":Value>=1e6?(Value/1e6).ToString("0.0")+" M":
                 Value>=1000?(Value/1000).ToString("0")+" K":Value.ToString("0");
         }}
+        internal static long PositiveId(Dictionary<string,object> data,string key)
+        {
+            object value;
+            if(!data.TryGetValue(key,out value) || !(value is int || value is long))return 0;
+            return Math.Max(0L,Convert.ToInt64(value));
+        }
+        // Only the victim in the ESI payload is evidence. A missing character
+        // is normal for a structure and must not discard an otherwise displayable KM.
+        internal static Battle FromEsi(Dictionary<string,object> esi,long id)
+        {
+            DateTime time;
+            if(id<=0 || (esi.ContainsKey("killmail_id") && PositiveId(esi,"killmail_id")!=id) ||
+                !DateTime.TryParseExact(esi["killmail_time"] as string,new[]{"yyyy-MM-dd'T'HH:mm:ss'Z'","yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'"},
+                    CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out time))throw new InvalidDataException();
+            var victim=(Dictionary<string,object>)esi["victim"];
+            int system=checked((int)PositiveId(esi,"solar_system_id"));
+            long ship=PositiveId(victim,"ship_type_id");
+            if(system==0 || ship==0)throw new InvalidDataException();
+            return new Battle{Id=id,Time=time,SystemId=system,ShipId=ship,VictimId=PositiveId(victim,"character_id"),AllianceId=PositiveId(victim,"alliance_id")};
+        }
         internal static Battle Parse(string json)
         {
             var raw=Feed.Json(json);
             var esi=(Dictionary<string,object>)raw["esi"];
             var zkb=(Dictionary<string,object>)raw["zkb"];
-            var victim=(Dictionary<string,object>)esi["victim"];
-            var k=new Battle{Id=Convert.ToInt64(raw["killmail_id"]),Seq=Convert.ToInt64(raw["sequence_id"]),
-                SystemId=Convert.ToInt32(esi["solar_system_id"]),ShipId=Convert.ToInt64(victim["ship_type_id"]),AllianceId=victim.ContainsKey("alliance_id")?Convert.ToInt64(victim["alliance_id"]):0,
-                Time=DateTime.Parse((string)esi["killmail_time"],CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal),
-                Value=zkb.ContainsKey("totalValue")?Convert.ToDouble(zkb["totalValue"]):0,
-                Attackers=zkb.ContainsKey("attackerCount")?Convert.ToInt32(zkb["attackerCount"]):0,
-                Npc=zkb.ContainsKey("npc") && Convert.ToBoolean(zkb["npc"])};
-            if(k.Id<=0 || k.SystemId<=0)throw new InvalidDataException();
+            var k=FromEsi(esi,PositiveId(raw,"killmail_id"));
+            k.Seq=Convert.ToInt64(raw["sequence_id"]);
+            k.Value=zkb.ContainsKey("totalValue")?Convert.ToDouble(zkb["totalValue"]):0;
+            k.Attackers=zkb.ContainsKey("attackerCount")?Convert.ToInt32(zkb["attackerCount"]):0;
+            k.Npc=zkb.ContainsKey("npc") && Convert.ToBoolean(zkb["npc"]);
+            Threat.ObserveLoss(k.Id,k.Time,(Dictionary<string,object>)esi["victim"]);
             return k;
         }
     }
@@ -225,6 +243,28 @@ namespace LocalWatch
         internal static Dictionary<string,object> Json(string json)
         {
             return new JavaScriptSerializer{MaxJsonLength=16777216}.Deserialize<Dictionary<string,object>>(json);
+        }
+        internal static async Task<Battle> Killmail(long id,string hash,CancellationToken token)
+        {
+            if(id<=0)throw new InvalidDataException();
+            if(String.IsNullOrEmpty(hash)){
+                var json=await Threat.ZkbGet("https://zkillboard.com/api/killID/"+id+"/",token).ConfigureAwait(false);
+                var rows=new JavaScriptSerializer{MaxJsonLength=16777216}.Deserialize<Dictionary<string,object>[]>(json);
+                if(rows==null || rows.Length!=1 || Battle.PositiveId(rows[0],"killmail_id")!=id)throw new InvalidDataException();
+                var row=rows[0];
+                if(row.ContainsKey("victim"))return Battle.FromEsi(row,id);
+                hash=(string)((Dictionary<string,object>)row["zkb"])["hash"];
+            }
+            if(hash==null || hash.Length!=40 || !hash.All(Uri.IsHexDigit))throw new InvalidDataException();
+            using(var req=new HttpRequestMessage(HttpMethod.Get,"https://esi.evetech.net/killmails/"+id+"/"+hash+"/")){
+                req.Headers.Add("X-Compatibility-Date","2025-09-30");
+                using(var response=await client.SendAsync(req,token).ConfigureAwait(false)){
+                    response.EnsureSuccessStatusCode();
+                    var data=Json(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+                    if(!data.ContainsKey("killmail_id"))throw new InvalidDataException();
+                    return Battle.FromEsi(data,id);
+                }
+            }
         }
         public static async Task<Dictionary<long,string>> ShipNames(long[] ids,CancellationToken cancel)
         {

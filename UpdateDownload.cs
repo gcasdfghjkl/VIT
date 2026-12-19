@@ -64,10 +64,60 @@ namespace LocalWatch
                 ArchiveDigest=AssetDigest((object[])files,name),ChecksumDigest=AssetDigest((object[])files,name+".sha256")};
         }
 
-        public static async Task<ReleaseInfo> CheckAsync(string currentVersion=null)
+        const string LatestPage=ReleasesPage+"/latest";
+        const string ManifestUrl="https://raw.githubusercontent.com/gcasdfghjkl/VIT/main/latest.json";
+
+        static ReleaseInfo StableTag(string location,string currentVersion)
         {
-            var bytes=await FetchAsync(RepoApi,MaxMetadata,TimeSpan.FromSeconds(12),CancellationToken.None).ConfigureAwait(false);
-            return ParseStable(Encoding.UTF8.GetString(bytes),currentVersion??CurrentVersion);
+            // Validate the original header, not a normalized URI (dot segments, escapes, etc.).
+            const string prefix=ReleasesPage+"/tag/";
+            if(!location.StartsWith(prefix,StringComparison.Ordinal))throw new InvalidDataException("正式版跳转地址无效。");
+            string tag=location.Substring(prefix.Length),version=tag.Length>0?tag.Substring(1):"";
+            ArchiveName(version,tag);
+            return CompareVersions(version,currentVersion)<=0?null:
+                new ReleaseInfo{Version=version,Tag=tag,Url=location,IsNewer=true};
+        }
+
+        internal static ReleaseInfo ParseManifest(string json,string currentVersion)
+        {
+            var row=new JavaScriptSerializer{RecursionLimit=5,MaxJsonLength=16384}.DeserializeObject(json) as Dictionary<string,object>;
+            object version,tag,file,digest;
+            if(row==null || !row.TryGetValue("version",out version) || !row.TryGetValue("tag",out tag) ||
+                !row.TryGetValue("file",out file) || !row.TryGetValue("sha256",out digest) ||
+                !ArchiveName(version as string,tag as string).Equals(file) || !Regex.IsMatch(digest as string??"",@"\A[a-fA-F0-9]{64}\z"))
+                throw new InvalidDataException("更新清单的文件名或 SHA-256 无效。");
+            return CompareVersions((string)version,currentVersion)<=0?null:
+                new ReleaseInfo{Version=(string)version,Tag=(string)tag,Url=ReleasesPage+"/tag/"+tag,IsNewer=true,ArchiveDigest=(string)digest};
+        }
+
+        public static Task<ReleaseInfo> CheckAsync(string currentVersion=null)
+        {
+            return CheckSourcesAsync(http,currentVersion??CurrentVersion,CancellationToken.None);
+        }
+
+        internal static Task<ReleaseInfo> CheckWithCancellationAsync(CancellationToken token)
+        {
+            return CheckSourcesAsync(http,CurrentVersion,token);
+        }
+
+        internal static async Task<ReleaseInfo> CheckSourcesAsync(HttpClient client,string currentVersion,CancellationToken token)
+        {
+            var errors=new List<string>();
+            foreach(string url in new[]{LatestPage,ManifestUrl,RepoApi}){
+                token.ThrowIfCancellationRequested();
+                try{
+                    var bytes=await FetchAsync(url,url==RepoApi?MaxMetadata:16384,TimeSpan.FromSeconds(8),token,client).ConfigureAwait(false);
+                    string text=Encoding.UTF8.GetString(bytes);
+                    if(url==LatestPage)return StableTag(text,currentVersion);
+                    if(url==ManifestUrl)return ParseManifest(text.TrimStart('\uFEFF'),currentVersion);
+                    return ParseStable(text,currentVersion);
+                }catch(Exception ex){
+                    token.ThrowIfCancellationRequested();
+                    string detail=ex is ArgumentException || ex is InvalidOperationException?"元数据格式无效":ex.Message;
+                    errors.Add((url==LatestPage?"发布页":url==ManifestUrl?"更新清单":"GitHub API")+"："+detail.TrimEnd('。'));
+                }
+            }
+            throw new HttpRequestException(String.Join("；",errors));
         }
 
         internal static bool IsAssetRedirect(Uri uri)
@@ -77,22 +127,34 @@ namespace LocalWatch
                 (uri.Host=="release-assets.githubusercontent.com" || uri.Host=="objects.githubusercontent.com");
         }
 
-        // Only GitHub's fixed repository URLs enter here. The API may not redirect;
+        // Only GitHub's fixed repository URLs enter here. Never follow metadata redirects;
         // an asset may redirect once to a signed GitHub content URL.
-        static async Task<byte[]> FetchAsync(string url,int maxBytes,TimeSpan timeout,CancellationToken token)
+        static async Task<byte[]> FetchAsync(string url,int maxBytes,TimeSpan timeout,CancellationToken token,HttpClient client=null)
         {
             using(var deadline=CancellationTokenSource.CreateLinkedTokenSource(token)){
                 deadline.CancelAfter(timeout);
                 var ct=deadline.Token;
-                bool metadata=url==RepoApi;
+                bool metadata=url==RepoApi || url==ManifestUrl || url==LatestPage;
                 var uri=new Uri(url);
                 try{
                     for(int hop=0;;hop++){
                         using(var request=new HttpRequestMessage(HttpMethod.Get,uri)){
                             request.Headers.UserAgent.ParseAdd(Brand.Agent);
-                            if(metadata)request.Headers.Add("Accept","application/vnd.github+json");
-                            using(var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,ct).ConfigureAwait(false)){
+                            if(url==RepoApi)request.Headers.Add("Accept","application/vnd.github+json");
+                            using(var response=await (client??http).SendAsync(request,HttpCompletionOption.ResponseHeadersRead,ct).ConfigureAwait(false)){
                                 int status=(int)response.StatusCode;
+                                if(url==RepoApi && (status==403 || status==429)){
+                                    IEnumerable<string> remaining;
+                                    bool limited=status==429 || response.Headers.RetryAfter!=null ||
+                                        (response.Headers.TryGetValues("X-RateLimit-Remaining",out remaining) && String.Join(",",remaining)=="0");
+                                    throw new HttpRequestException("HTTP "+status+(limited?"，匿名请求已限流，请稍后重试":"，访问被拒绝，可能触发匿名请求限流"));
+                                }
+                                if(url==LatestPage){
+                                    var target=response.Headers.Location;
+                                    if(status!=302 || target==null || target.OriginalString.Length>256)
+                                        throw new InvalidDataException("未收到有效的正式版跳转（HTTP "+status+"）。");
+                                    return Encoding.UTF8.GetBytes(target.OriginalString);
+                                }
                                 if(status==301 || status==302 || status==303 || status==307 || status==308){
                                     uri=response.Headers.Location;
                                     if(metadata || hop!=0 || !IsAssetRedirect(uri))throw new InvalidDataException("更新地址重定向无效。");

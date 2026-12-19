@@ -23,6 +23,7 @@ namespace LocalWatch
         public readonly bool Urgent,Flash;
         public readonly string Link,BackupLink;
         public readonly bool IsBattle;
+        public readonly string[] Pilots;
         static string BattleLink(string value)
         {
             Uri uri;
@@ -30,8 +31,9 @@ namespace LocalWatch
                 !uri.IsDefaultPort || uri.UserInfo.Length!=0 || (uri.Host!="br.evetools.org" && uri.Host!="warbeacon.net"))return null;
             return uri.AbsoluteUri;
         }
-        public EdgeItem(long now,Cue cue,int level,string title,string detail,long killId=0,Settings settings=null,string primary=null,string backup=null,string distance=null)
+        public EdgeItem(long now,Cue cue,int level,string title,string detail,long killId=0,Settings settings=null,string primary=null,string backup=null,string distance=null,string label=null,string[] pilots=null)
         {
+            Pilots=pilots;
             Distance=distance;
             Title=title;Detail=(detail??"").Replace('\r',' ').Replace('\n',' ');
             Flash=cue==Cue.Local || cue==Cue.MassEntry;
@@ -59,6 +61,7 @@ namespace LocalWatch
                 default:Label=cue==Cue.Details?"情报补充":level==3?"近距预警":level==2?"中距预警":"远距预警";
                     Color=level==3?"#FF8493":level==2?"#FFB962":"#76C8FF";break;
             }
+            if(!String.IsNullOrEmpty(label))Label=label;
         }
     }
     sealed class EdgeQueue
@@ -74,7 +77,10 @@ namespace LocalWatch
         }
         public void Add(EdgeItem item,long now)
         {
-            Expire(now);Items.Add(item);
+            Expire(now);
+            if(item.Pilots!=null && item.Pilots.Length>0)
+                Items.RemoveAll(e=>e.Pilots!=null && e.Pilots.Length>0 && e.Pilots.All(n=>item.Pilots.Contains(n,StringComparer.OrdinalIgnoreCase)));
+            Items.Add(item);
             if(Items.Count<=Capacity)return;
             int index=Items.FindIndex(e=>!e.Urgent);
             Items.RemoveAt(index<0?0:index);Folded++;
@@ -230,7 +236,7 @@ namespace LocalWatch
         {
             return Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==device)??Screen.FromHandle(main);
         }
-        public void Push(Window main,Settings settings,Cue cue,int level,string title,string detail,long killId,string primary=null,string backup=null,string distance=null)
+        public void Push(Window main,Settings settings,Cue cue,int level,string title,string detail,long killId,string primary=null,string backup=null,string distance=null,string label=null,string[] pilots=null)
         {
             if(!IsVisible){
                 var work=Destination(settings.EdgeScreen,new WindowInteropHelper(main).Handle).WorkingArea;
@@ -247,12 +253,12 @@ namespace LocalWatch
                 Show();
                 if(!SetWindowPos(new WindowInteropHelper(this).Handle,new IntPtr(-1),target.X,target.Y,w,h,0x0010)){Hide();return;}
             }
-            Enqueue(cue,level,title,detail,killId,settings,primary,backup,distance);
+            Enqueue(cue,level,title,detail,killId,settings,primary,backup,distance,label,pilots);
         }
-        internal void Enqueue(Cue cue,int level,string title,string detail,long killId=0,Settings settings=null,string primary=null,string backup=null,string distance=null)
+        internal void Enqueue(Cue cue,int level,string title,string detail,long killId=0,Settings settings=null,string primary=null,string backup=null,string distance=null,string label=null,string[] pilots=null)
         {
             long now=clock.ElapsedMilliseconds;
-            queue.Add(new EdgeItem(now,cue,level,title,detail,killId,settings,primary,backup,distance),now);LayoutCards();timer.Start();
+            queue.Add(new EdgeItem(now,cue,level,title,detail,killId,settings,primary,backup,distance,label,pilots),now);LayoutCards();timer.Start();
         }
     }
 
@@ -331,7 +337,7 @@ namespace LocalWatch
         {
             ShowEdge(Cue.BattleReport,1,title,detail,primary:primary,backup:backup);
         }
-        void ShowEdge(Cue cue,int tone,string title,string detail,string key=null,long killId=0,string primary=null,string backup=null,string distance=null)
+        void ShowEdge(Cue cue,int tone,string title,string detail,string key=null,long killId=0,string primary=null,string backup=null,string distance=null,string label=null,string[] pilots=null)
         {
             if(!interactive || !startupHandled || !config.EdgeAlerts || exiting || editing)return;
             if(key!=null){
@@ -342,24 +348,28 @@ namespace LocalWatch
             }
             try{
                 if(edge==null)edge=new EdgeWindow(config.EdgeLeft);
-                edge.Push(Main,config,cue,tone,title,detail,killId,primary,backup,distance);
+                edge.Push(Main,config,cue,tone,title,detail,killId,primary,backup,distance,label,pilots);
             }catch(Exception e){CloseEdges();Log("桌面滑条显示失败："+e.Message,true);}
         }
         void ShowReports(List<SoundSite> sites)
         {
             if(!config.EdgeAlerts)return;
-            foreach(var site in sites){
+            var announced=SoundSite.KnownGroups(previousSites.Values);
+            foreach(var site in sites.OrderBy(s=>s.Hops).ThenBy(s=>s.Place)){
                 SoundSite old;previousSites.TryGetValue(site.Place,out old);
                 if(site.LocalCount>(old==null?0:old.LocalCount))
                     ShowEdge(Cue.Local,3,site.Place,"本地名单  ·  预警目标 "+site.LocalCount+" 人");
                 var report=site.Report;
                 if(report==null || report.SpecialWatch)continue;
-                bool confirmed=site.Confirmed.Count>0 && (old==null || !site.Confirmed.IsSubsetOf(old.Confirmed));
-                bool suspect=site.Suspects.Count>0 && (old==null || !site.Suspects.IsSubsetOf(old.Suspects));
-                if(!confirmed && !suspect && old!=null && old.Report!=null && old.Report.BubbleKey==report.BubbleKey && site.Facts.IsSubsetOf(old.Facts))continue;
-                Cue cue=confirmed?Cue.Confirmed:suspect?Cue.Suspected:old!=null && old.Report!=null?Cue.Details:Cue.Initial;
-                string message=confirmed?String.Join("、",site.Evidence):suspect?String.Join("、",site.Suspects):report.Brief;
-                ShowEdge(cue,config.RangeTone(site.Hops),report.Place,message,distance:Tactical.AlertDistance(site.Place,site.Hops));
+                int change=site.ChangeSince(old,announced);
+                announced.UnionWith(site.Groups);
+                if(change==0 && (site.GroupEcho(old) || site.Restored(old) ||
+                    (old!=null && old.Report!=null && old.Report.BubbleKey==report.BubbleKey && site.Facts.IsSubsetOf(old.Facts))))continue;
+                Cue cue=change>=3?Cue.Confirmed:change>0?Cue.Suspected:change<0?Cue.Initial:old!=null && old.Report!=null?Cue.Details:Cue.Initial;
+                string message=change>0?String.Join("、",site.Evidence):report.Brief;
+                var pilots=site.Groups.Concat(site.Ranks.Keys).Concat(report.Targets).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                ShowEdge(cue,config.RangeTone(site.Hops),report.Place,message,distance:Tactical.AlertDistance(site.Place,site.Hops),
+                    label:change==0?null:site.Reason(change),pilots:pilots);
             }
             previousSites=sites.ToDictionary(s=>s.Place);
         }

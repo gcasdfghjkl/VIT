@@ -1,5 +1,7 @@
 # VIT UI ↔ Code-Behind Interface Contracts
 
+2.10.1: Main.xaml retains UpdateBadge as single visible caption button (group + update). String Content set by RenderUpdate and includes 1134050509. No new XAML IDs. PilotWatch.Level, Whaler, Firepower, Tags and Confirmed drive IntelOverlay.cs and PilotRows.cs. Lead registers all additional sources and tests.
+
 2.9.2: RISK-001, Welcome.xaml StackPanel RiskNoticeBody filled by RiskNotice.Populate(StackPanel). About.xaml and Changes.xaml Button OpenRiskNotice opens RiskNotice.Show(Window). Existing IDs, confirmation flow and keys remain. Source: embedded risk-notice.md from .agents/collab/risk-notice.md, no duplicate copy.
 
 2.9.1: lead adds Main.xaml TextBlock BattleProgress in the zKB footer, controlled by Tactical, independent from connection and tab updates.

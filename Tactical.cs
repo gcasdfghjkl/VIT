@@ -324,8 +324,8 @@ namespace LocalWatch
             var poll=timing("日志检查（毫秒）",config.PollMs);
             var seconds=timing("气泡（秒）",config.BubbleSeconds);
             var riskTime=timing("普通警报（秒）",config.RiskSeconds);
-            var watchTime=timing("隐投关注（秒）",config.WatchSeconds);
-            panel.Children.Add(new TextBlock{Text="日志 250–3000 毫秒    气泡 10–600 秒    警报 15–900 秒    关注 30–3600 秒",
+            timing("隐投（固定秒）",180).IsEnabled=false;
+            panel.Children.Add(new TextBlock{Text="日志 250–3000 毫秒    气泡 10–600 秒    警报 15–900 秒    隐投 180 / 300 秒",
                 FontSize=12,Foreground=UI.Ink("#A1B6C6")});
             panel.Children.Add(new TextBlock{Text="按报点时间过期，clr 立即解除。单独的探针线索仅标记星系。",
                 FontSize=12,Margin=new Thickness(0,5,0,15),Foreground=UI.Ink("#F6C980")});
@@ -339,14 +339,13 @@ namespace LocalWatch
             var warning=new TextBlock{Foreground=UI.Ink("#FF9D79")};row.Children.Add(warning);
             panel.Children.Add(row);prompt.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
             save.Click+=delegate{
-                int length,period,hold,watch;
+                int length,period,hold;
                 if(!int.TryParse(poll.Text,out period)||period<250||period>3000||
                     !int.TryParse(seconds.Text,out length)||length<10||length>600||
-                    !int.TryParse(riskTime.Text,out hold)||hold<15||hold>900||
-                    !int.TryParse(watchTime.Text,out watch)||watch<30||watch>3600){
+                    !int.TryParse(riskTime.Text,out hold)||hold<15||hold>900){
                     warning.Text="请检查时间范围";return;
                 }
-                config.PollMs=period;config.RiskSeconds=hold;config.WatchSeconds=watch;
+                config.PollMs=period;config.RiskSeconds=hold;config.WatchSeconds=600;
                 logTimer.Interval=TimeSpan.FromMilliseconds(period);
                 config.ChannelKeys=channels.Text.Trim();config.IntelWords=words.Text.Trim();
                 config.BubbleSeconds=length;config.TrackReports=motion.IsChecked==true;prompt.DialogResult=true;
@@ -468,62 +467,6 @@ namespace LocalWatch
             empty.Visibility=rows.Length==0?Visibility.Visible:Visibility.Collapsed;
             empty.Text=filter?"等待预警 请点击「预警规则」选择频道":"等待频道日志 请选择 Chatlogs 文件夹";
         }
-        // Suppress replay after the user removes or reclassifies a pilot. Only a new
-        // report can trigger another automatic entry, never a refresh of the same frame.
-        readonly Dictionary<string,DateTime> dismissedPilots=new Dictionary<string,DateTime>(StringComparer.OrdinalIgnoreCase);
-        internal bool OrdinaryPilot(string name)
-        {
-            HullReview review;
-            return !String.IsNullOrEmpty(name) && config.HullReviews.TryGetValue(name,out review) && review.Ordinary>=2;
-        }
-        internal void RememberConfirmed(IEnumerable<PilotWatch> watches)
-        {
-            bool changed=false;
-            foreach(var w in watches){
-                if(!w.Confirmed || String.IsNullOrWhiteSpace(w.Name) || w.Name.Length>37 || OrdinaryPilot(w.Name))continue;
-                DateTime ignored;
-                if(dismissedPilots.TryGetValue(w.Name,out ignored) && w.Latest.Time<=ignored)continue;
-                if(!config.HullReviews.ContainsKey(w.Name)){
-                    config.HullReviews[w.Name]=new HullReview{LastTicks=(w.Interdictor!=null?w.PairTime:w.Latest.Time).Ticks};
-                    changed=true;
-                }
-                if(Chart.GetTag(w.Name)==PilotTag.Dropper)continue;
-                Chart.Marked.Add(w.Name);Chart.PilotTags[w.Name]=PilotTag.Dropper;
-                config.PilotTags[w.Name]=PilotTag.Dropper.ToString();changed=true;
-            }
-            if(!changed)return;
-            config.MarkedDroppers=Chart.Marked.OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToList();
-            board.Save();
-        }
-        // A time watermark survives both log rescans and restarts. Same-second duplicates
-        // count once; conflicting special hull evidence wins over an ordinary sighting.
-        void ReviewHulls(DateTime now)
-        {
-            if(config.HullReviews.Count==0 && Chart.Marked.Count==0)return;
-            bool changed=false;
-            foreach(var e in reports.Where(r=>r.Time<=now && r.Time>now.AddSeconds(-Math.Max(2700,config.WatchSeconds)) &&
-                r.Targets.Length==1 && (config.HullReviews.ContainsKey(r.Targets[0]) || Chart.Marked.Contains(r.Targets[0]))).OrderBy(r=>r.Time)){
-                string name;
-                int kind=CovertRules.HullEvidence(e,out name);
-                if(kind==0)continue;
-                HullReview review;
-                if(!config.HullReviews.TryGetValue(name,out review)){
-                    if(!Chart.Marked.Contains(name))continue;
-                    review=config.HullReviews[name]=new HullReview();
-                }
-                if(e.Time.Ticks<review.LastTicks || (e.Time.Ticks==review.LastTicks && (kind>0 || review.Ordinary==0)))continue;
-                if(kind>0 && review.Ordinary==2)continue;
-                review.LastTicks=e.Time.Ticks;
-                review.Ordinary=kind<0?0:review.Ordinary+1;
-                changed=true;
-                if(review.Ordinary==2 && Chart.GetTag(name)==PilotTag.Dropper){
-                    Chart.Marked.Remove(name);Chart.PilotTags.Remove(name);config.PilotTags.Remove(name);
-                }
-            }
-            if(!changed)return;
-            config.MarkedDroppers=Chart.Marked.OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToList();
-            board.Save();
-        }
         void ToggleDropper(string name)
         {
             SetPilotTag(name,PilotTag.Dropper);
@@ -533,9 +476,7 @@ namespace LocalWatch
             if(String.IsNullOrWhiteSpace(name))return;
             var current=Chart.GetTag(name);
             var next=current==tag?PilotTag.None:tag;
-            config.HullReviews.Remove(name);
-            if(next==PilotTag.Dropper)config.HullReviews[name]=new HullReview{LastTicks=DateTime.UtcNow.Ticks};
-            if(next!=PilotTag.Dropper)dismissedPilots[name]=DateTime.UtcNow;
+            SetIdentity(name,next==PilotTag.Dropper?2:0);
             if(next==PilotTag.None){
                 Chart.PilotTags.Remove(name);
                 Chart.Marked.Remove(name);
@@ -554,10 +495,11 @@ namespace LocalWatch
         {
             var menu=new ContextMenu{PlacementTarget=Get<Button>("Watchlist")};
             foreach(var w in Chart.Intel.Watches){
-                var item=new MenuItem{Header=(w.Confirmed?w.Detail.Insert(w.Level.Length,"  ?"):w.Detail)+"    剩余 "+Math.Max(0,(int)(w.Until-DateTime.UtcNow).TotalSeconds)+" 秒",
-                    ToolTip=(w.Confirmed?w.Help+"\n\n":"")+w.Evidence.Explanation,Padding=new Thickness(8,5,8,5)};
+                var item=new MenuItem{Header=w.Detail+"    剩余 "+Math.Max(0,(int)(w.Until-DateTime.UtcNow).TotalSeconds)+" 秒",
+                    ToolTip=w.Tags.RecordText+"\n"+w.Evidence.Explanation,Padding=new Thickness(8,5,8,5)};
                 item.Click+=delegate{Select(w.Latest.At,true);};menu.Items.Add(item);
             }
+            AddLedgerMenus(menu);
             if(Chart.PilotTags.Count>0){
                 if(menu.Items.Count>0)menu.Items.Add(new Separator());
                 var list=new MenuItem{Header="管理角色标记 ("+Chart.PilotTags.Count+")"};
@@ -578,17 +520,11 @@ namespace LocalWatch
             var previous=Chart.Risk;
             IEnumerable<Signal> extra=clearOverflow;
             if(areaWarnings.Count>0)extra=extra.Concat(areaWarnings);
-            var frame=IntelFrame.Build(reports,now,config.BubbleSeconds,config.TrackReports,config.RiskSeconds,config.WatchSeconds,Chart.Marked,Chart.PilotTags,extra);
-            ApplyChecks(frame);
-            RememberConfirmed(frame.Watches);
-            ReviewHulls(now);
-            var removed=frame.Watches.Where(w=>OrdinaryPilot(w.Name)).ToList();
-            foreach(var w in removed)frame.Watches.Remove(w);
-            foreach(var w in removed){
-                int id=w.Latest.At.Id;
-                if(!frame.ActiveReports.ContainsKey(id) && !frame.EssAlerts.ContainsKey(id) && !frame.Watches.Any(v=>v.Latest.At.Id==id))frame.Risk.Remove(id);
-            }
-            frame.Watches=frame.Watches.OrderByDescending(w=>w.Confirmed).ThenByDescending(w=>w.Latest.Time).ToList();
+            bool changed=ObservePilots(reports,now);
+            var filtered=FilterCovertKills(reports,now);
+            if(filtered.Count!=reports.Count)extra=extra.Concat(reports.Except(filtered).Where(e=>e.Kind=="危险"));
+            var frame=IntelFrame.Build(filtered,now,config.BubbleSeconds,config.TrackReports,config.RiskSeconds,config.WatchSeconds,Chart.Marked,Chart.PilotTags,extra,config.Covert);
+            if(UpdateLedger(frame,filtered,now) || changed)board.Save();
             foreach(var s in frame.Bubbles)StampJump(s);
             foreach(var s in frame.ActiveReports.Values)StampJump(s);
             foreach(var s in frame.EssAlerts.Values)StampJump(s);
@@ -633,11 +569,11 @@ namespace LocalWatch
                 if(banner.Tag as string==null || !(banner.Tag as string).StartsWith("kb/"))banner.Visibility=Visibility.Collapsed;
             }
             if(announcedHork.Count>200)announcedHork.Clear();
-            board.NotifyChannelReports(reports,now,soundNowMs);
+            board.NotifyChannelReports(filtered,now,soundNowMs);
             var tracked=Chart.Intel.Watches;
-            var b=Get<Button>("Watchlist");b.Visibility=tracked.Count==0&&Chart.PilotTags.Count==0?Visibility.Collapsed:Visibility.Visible;
-            b.Content="隐投关注 "+tracked.Count+" 有记录 "+tracked.Count(w=>w.Confirmed)+(Chart.PilotTags.Count>0?" 标记 "+Chart.PilotTags.Count:"")+"  ▴";
-            b.ToolTip="历史标签或三跳联判可能误报。点击管理角色标记。\n"+String.Join("\n",tracked.Take(8).Select(w=>w.Detail));
+            var b=Get<Button>("Watchlist");b.Visibility=tracked.Count==0&&Chart.PilotTags.Count==0&&config.Covert.Count==0?Visibility.Collapsed:Visibility.Visible;
+            b.Content="隐投关注 "+tracked.Count+" 高危 "+tracked.Count(w=>w.Confirmed)+(Chart.PilotTags.Count>0?" 标记 "+Chart.PilotTags.Count:"")+"  ▴";
+            b.ToolTip="历史记录或两跳联判可能误报。点击查看最后目击、管理角色标记。\n"+String.Join("\n",tracked.Take(8).Select(w=>w.Detail));
             if(verifyWatches && !checking && Candidates().Any(NeedsCheck))VerifyNext();
             if(!previous.SetEquals(Chart.Risk)){UpdateNearest();ShowRoute(pointer);}
         }
@@ -780,6 +716,7 @@ namespace LocalWatch
         }
         internal void Add(Battle battle)
         {
+            CaptureCovertKill(battle);
             if(!seen.Add(battle.Id))return;
             battle.Ship=battle.ShipId==60244?"统合部流氓分析信标":battle.ShipId==92183?"统合部旗舰流氓分析信标":Ships.Name(battle.ShipId)??Ships.Translate(battle.Ship);
             battles.Insert(0,battle);

@@ -222,7 +222,8 @@ namespace LocalWatch
             }
             foreach(var item in shown){
                 bool ess=item.EssTheft && essItems.Contains(item);
-                var watch=ess?null:watches.FirstOrDefault(w=>w.Latest==item);
+                var itemWatches=ess?new List<PilotWatch>():watches.Where(w=>w.Latest==item).OrderByDescending(w=>w.Rank).ToList();
+                var watch=itemWatches.FirstOrDefault();
                 bool focus=watch!=null,loss=item.Kind=="击毁",clear=item.Kind=="安全",missing=item.PendingClear;
                 double age=Math.Max(0,(now-item.Time).TotalSeconds);
                 double clearAge=clear?Math.Max(0,(now-(item.SafeAt>DateTime.MinValue?item.SafeAt:item.Time)).TotalSeconds):age;
@@ -238,7 +239,7 @@ namespace LocalWatch
                 string accent=ess?"#FCD34D":special?"#F5D0FE":crowd?"#FFE2E7":valuable?"#FFDE62":soloFocus?"#FFB4EC":loss?"#FFB8A0":clear?"#6AE6C5":missing?"#EAB308":lowPri?"#A1A1AA":track!=null?"#FFD16F":"#FF9486";
                 string border=ess?"#F59E0B":special?"#C026D3":crowd?"#E33652":valuable?"#E9B532":soloFocus?"#E475CA":loss?"#C06651":clear?"#3CA58F":missing?"#854D0E":lowPri?"#52525B":track!=null?"#CD9341":"#CF6859";
                 string jumpTag=item.JumpBadge==""?"":" "+item.JumpBadge;
-                string statusTitle=ess?item.EssTitle:special?(String.IsNullOrEmpty(item.SpecialTag)?"霍尔吉森特别活动":item.SpecialTag):crowd?"大量敌对 "+item.Quantity:soloFocus?watch.Level:valuable?"高价值舰型":loss?"zKB 损失":clear?"星系安全":missing?item.Kind:
+                string statusTitle=ess?item.EssTitle:special?(String.IsNullOrEmpty(item.SpecialTag)?"霍尔吉森特别活动":item.SpecialTag):crowd?"大量敌对 "+item.Quantity:focus?watch.Level:valuable?"高价值舰型":loss?"zKB 损失":clear?"星系安全":missing?item.Kind:
                     lowPri?(item.IsShuttle?"穿梭机 低优":"无威胁 低优"):track!=null?"连续报点":"危险报告";
                 string title=item.Place+jumpTag+"  "+(Intel.SquadRows.Contains(item.BubbleKey)?"小队 · ":"")+statusTitle;
                 string hull=item.Hull;
@@ -253,16 +254,17 @@ namespace LocalWatch
                 bool scan=item.Scan!=null && !clear && !missing && !loss;
                 if(focus && !soloFocus){
                     var pair=Intel.Watches.FirstOrDefault(w=>w.Latest==item && w.Interdictor!=null);
-                    detail=(pair!=null?"区域联判 · 轻拦 "+pair.Interdictor.Place:
-                        pilots.Any(name=>RowHistory(item,name)!=null)?"紫色：有隐投记录":"隐投关注")+"  "+(int)Math.Ceiling(left)+"s";
+                    detail=(pair!=null?"轻拦联判 · "+String.Join("、",pair.Partners):
+                        pilots.Any(name=>RowHistory(item,name)!=null)?"紫色：历史身份":"投子现场预警")+"  "+(int)Math.Ceiling(left)+"s";
                 }
                 if(scan && !ess && !focus)row=item.Summary;
                 if(focus && item.SpecialTag.StartsWith("前往 ",StringComparison.Ordinal))row+=" · "+item.SpecialTag;
                 var bridge=item.BridgeHint(BridgeEndpoints);
                 if(bridge!="")row=bridge+" · "+row;
-                double width=Math.Min(ActualWidth-15,scan?360:clear?224:ess?268:missing?248:pilots.Length>0?306:crowd?272:focus||track!=null?264:lowPri?242:loss?250:254);
+                double width=Math.Min(ActualWidth-15,scan?360:clear?224:ess?268:missing?248:pilots.Length>0?344:crowd?272:focus||track!=null?264:lowPri?242:loss?250:254);
                 if(jumpTag!="")width=Math.Min(ActualWidth-15,width+(item.ShowOutbound?105:28));
-                double height=clear?32:33+20*(pilots.Length+(row!=""?1:0)+(detail!=""?1:0)+(scan?1:0));
+                double pilotHeight=pilots.Sum(name=>PilotRowHeight(item,name));
+                double height=clear?32:33+pilotHeight+20*((row!=""?1:0)+(detail!=""?1:0)+(scan?1:0));
                 Rect box=ChooseBox(p,width,height,taken,points);
                 if(box.IsEmpty)continue;
                 taken.Add(box);
@@ -290,7 +292,7 @@ namespace LocalWatch
                 d.DrawLine(cross,new Point(close.X+16,close.Y+9),new Point(close.X+8,close.Y+17));
                 if(!clear){
                     double top=box.Y+27;
-                    foreach(string name in pilots){DrawPilot(d,item,name,new Point(box.X+10,top),width-20);top+=20;}
+                    foreach(string name in pilots)top+=DrawPilot(d,item,name,new Point(box.X+10,top),width-20);
                     if(scan){d.DrawText(Note("DScan  "+item.Scan.Summary,"#67E8F9",12,width-20),new Point(box.X+10,top));top+=20;}
                     if(row!=""){d.DrawText(Note(row,ess?"#FDE68A":valuable?"#FFDF6A":lowPri?"#A1A1AA":missing?"#FDE68A":"#F6F2E9",13,width-20),new Point(box.X+10,top));top+=20;}
                     if(detail!="")d.DrawText(Note(detail,accent,11.5,width-20),new Point(box.X+10,top));

@@ -27,17 +27,17 @@ namespace LocalWatch
             var plain=frame(new[]{normal});
             Check(normal.Hull=="鱼鹰级海军型" && normal.Targets.Single()=="Grey Veil" && plain.Watches.Count==0 &&
                 plain.Bubbles.Single().Kind=="危险" && plain.Risk.Contains(normal.At.Id) && marked.Contains("Grey Veil"),"ordinary current hull beats saved mark without deleting it");
-            var scout=parse(65,"4-HWWF Grey Veil Hound");var dictor=parse(60,"4-HWWF Sabre");
+            var scout=parse(65,"4-HWWF Grey Veil Helios");var dictor=parse(60,"4-HWWF PilotTwo Sabre");
             var corrected=frame(new[]{normal,dictor,scout});
             Check(corrected.Watches.Count==0 && corrected.ActiveReports.ContainsKey(normal.At.Id),"correction blocks stale cross-system covert pairing");
             Check(IntelFrame.Build(new[]{scout,dictor,normal},now,75,true).Watches.Count==0,"old pairing cannot recreate unmarked pilot");
-            Check(frame(new[]{scout,dictor,normal,parse(1,"4-HWWF Grey Veil Hound")}).Watches.Single().Confirmed,"new scout evidence reopens pairing");
+            Check(frame(new[]{scout,dictor,normal,parse(1,"4-HWWF Grey Veil Helios")}).Watches.Single(w=>w.Name=="Grey Veil").Confirmed,"new scout evidence reopens pairing");
             var prior=parse(55,"O-0ERG Grey Veil Hound");
             var same=frame(new[]{prior,normal});
             Check(same.Watches.Count==0 && same.Bubbles.Single().WatchReason=="" && !same.Bubbles.Single().Summary.Contains("疑隐投") && prior.WatchReason!="","inherited suspicion removed from ordinary bubble only");
             var nv=parse(1,"T-ZWA1 Grey Veil nv");
             Check(frame(new[]{normal,nv}).Watches.Count==0,"fresh raw sighting covers a move");
-            var old=parse(150,normal.Text);
+            var old=parse(151,normal.Text);
             Check(frame(new[]{old,nv}).Watches.Single().Manual,"expired original and remembered hull cannot suppress a new watch");
             var memory=nv.Clone();ChannelIntel.ReconcileWithHistory(memory,new[]{normal}.ToList());
             Check(memory.HullMemoryAt==normal.Time && frame(new[]{memory}).Watches.Single().Manual,"memory alone cannot stand down");
@@ -45,7 +45,7 @@ namespace LocalWatch
                 var follow=parse(3,text);follow.Pilot=prior.Pilot;
                 ChannelIntel.Context(follow,new[]{prior}.ToList(),atlas);
                 string name;
-                Check(follow.Inferred && frame(new[]{prior,follow}).Watches.Count==0 && CovertRules.HullEvidence(follow,out name)==0,"anchored follow-up changes current alert only: "+text);
+                Check(follow.Inferred && frame(new[]{prior,follow}).Watches.Single().Manual && CovertRules.HullEvidence(follow,out name)==0,"inferred follow-up is not independent counterevidence: "+text);
             }
             var uncertain=normal.Clone();uncertain.Likely=true;
             Check(frame(new[]{uncertain}).Watches.Single().Manual,"uncertain hull keeps watch");

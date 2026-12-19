@@ -60,6 +60,7 @@ namespace LocalWatch
         public int BubbleSeconds=75,RiskSeconds=150,WatchSeconds=600,PollMs=500;
         public bool TrackReports=true;
         public bool DScanEnabled;
+        public Dictionary<string,CovertRecord> Covert=new Dictionary<string,CovertRecord>(StringComparer.OrdinalIgnoreCase);
         public List<string> MarkedDroppers=new List<string>();
         public Dictionary<string,HullReview> HullReviews=new Dictionary<string,HullReview>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string,string> PilotTags=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
@@ -157,6 +158,7 @@ namespace LocalWatch
             }
             foreach(var d in s.MarkedDroppers)if(!normalizedTags.ContainsKey(d))normalizedTags[d]=PilotTag.Dropper.ToString();
             s.PilotTags=normalizedTags;
+            CovertRecord.Normalize(s,DateTime.UtcNow);
             var favorites=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
             if(s.Favorites!=null)foreach(var kv in s.Favorites){
                 string name=FavoriteName(kv.Key);

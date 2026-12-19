@@ -1,0 +1,135 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows.Controls;
+
+namespace LocalWatch
+{
+    // No raw signals or chat bodies are serialized. A kill has its own clock and location.
+    public sealed class CovertRecord
+    {
+        public long PilotId,SeenTicks,DeathTicks,KillId,UntilTicks,DismissedTicks,HullTicks,PairSeenTicks;
+        public int BeforePair;
+        public int Rank,SystemId,DeathSystem;
+        public bool Firepower,Manual;
+        public string State="暂无记录",Hull="",Source="";
+        public List<int> Trail=new List<int>();
+        public int? White,Black,Blops;
+        internal bool Priority;
+        internal Threat.ActivityTags Tags;
+        internal void Merge(Threat.ActivityTags t)
+        {
+            Tags=t;
+            if(t.WhiteKnown)White=t.White;
+            if(t.BlackKnown)Black=t.Black;
+            if(t.BlopsKnown){Blops=t.Blops;Firepower=t.Blops>=5;}
+            if(!Manual && SeenTicks>DismissedTicks && (t.Rank>Rank || (Rank==1 && t.BlopsKnown))){
+                Rank=t.Rank;Source=Rank==0?"":"zKillboard 历史核验";
+            }
+        }
+        internal static void Normalize(Settings s,DateTime now)
+        {
+            var records=new Dictionary<string,CovertRecord>(StringComparer.OrdinalIgnoreCase);
+            if(s.Covert!=null)foreach(var p in s.Covert){
+                var r=p.Value;
+                if(r==null || String.IsNullOrWhiteSpace(p.Key) || p.Key.Length>37 || r.Rank<0 || r.Rank>3 || r.SeenTicks<0 || r.SeenTicks>now.Ticks || r.DeathTicks<0 || r.DeathTicks>now.Ticks)continue;
+                if(r.Rank<2 && r.SeenTicks<now.AddDays(-1).Ticks)continue;
+                r.Trail=(r.Trail??new List<int>()).Take(5).ToList();
+                r.Tags=new Threat.ActivityTags{White=r.White??0,Black=r.Black??0,WhiteKnown=r.White.HasValue,BlackKnown=r.Black.HasValue,Blops=r.Blops??0,BlopsKnown=r.Blops.HasValue,Cyno=(int)Math.Min(int.MaxValue,(long)(r.White??0)+(r.Black??0))};
+                if(r.UntilTicks<=now.Ticks && (r.State=="预警中" || r.State=="移动中"))r.State="已失联";
+                records[p.Key]=r;
+            }
+            foreach(var p in s.PilotTags)if(p.Value=="Dropper" && !records.ContainsKey(p.Key))records[p.Key]=new CovertRecord{Rank=2,Manual=true,Source="旧版标记"};
+            s.Covert=records;
+        }
+    }
+
+    partial class Tactical
+    {
+        void SetIdentity(string name,int rank)
+        {
+            CovertRecord r;
+            if(!config.Covert.TryGetValue(name,out r))r=config.Covert[name]=new CovertRecord();
+            r.Rank=rank;r.Manual=rank>0;r.Source=rank==3?"手动确认":rank==2?"手动疑似":"";
+            r.DismissedTicks=rank==0?DateTime.UtcNow.Ticks:0;
+        }
+        internal bool ObservePilots(IEnumerable<Signal> rows,DateTime now)
+        {
+            bool dirty=false;
+            foreach(var key in config.Covert.Where(p=>p.Value.Rank<2 && Math.Max(p.Value.SeenTicks,p.Value.DismissedTicks)<now.AddDays(-1).Ticks).Select(p=>p.Key).ToArray()){
+                config.Covert.Remove(key);dirty=true;
+            }
+            foreach(var e in rows.Where(e=>e.At!=null && e.Kind=="危险" && !e.Local && !e.SpecialWatch && !e.KillReport && !e.Wormhole && e.ScanId==null && e.Scan==null && e.Time<=now && e.Time>now.AddSeconds(-Math.Max(600,config.RiskSeconds))).OrderBy(e=>e.Time)){
+                foreach(var name in e.Targets){
+                    if(String.IsNullOrWhiteSpace(name) || name.Length>37 || (e.Observation!=null && !e.Observation.Names.Contains(name,StringComparer.OrdinalIgnoreCase) && !String.Equals(name,e.HullFollowupPilot,StringComparison.OrdinalIgnoreCase)))continue;
+                    CovertRecord r;
+                    if(!config.Covert.TryGetValue(name,out r))r=config.Covert[name]=new CovertRecord();
+                    if(e.Time.Ticks<=Math.Max(r.SeenTicks,r.DeathTicks))continue;
+                    dirty=true;
+                    bool moving=r.SystemId!=0 && r.SystemId!=e.At.Id && r.UntilTicks>e.Time.Ticks;
+                    if(r.SystemId!=e.At.Id){r.Trail.Insert(0,e.At.Id);if(r.Trail.Count>5)r.Trail.RemoveAt(5);}
+                    r.SystemId=e.At.Id;r.SeenTicks=e.Time.Ticks;
+                    r.State=moving?"移动中":"预警中";
+                    string hull=CovertRules.PilotHull(e,name);
+                    if(hull!=""){r.Hull=hull;r.HullTicks=r.SeenTicks;}
+                    if(hull==Ships.Name(33697) && !r.Manual && r.SeenTicks>r.DismissedTicks){r.Rank=3;r.Source="现场掘金者";}
+                    r.Priority=r.Rank>=2 || CovertRules.HasDirectClue(e);
+                    r.UntilTicks=e.Time.AddSeconds(r.Rank>=3?300:r.Priority?180:config.RiskSeconds).Ticks;
+                }
+            }
+            return dirty;
+        }
+        internal bool UpdateLedger(IntelFrame frame,List<Signal> rows,DateTime now)
+        {
+            bool dirty=false;
+            var watches=frame.Watches.Where(w=>!String.IsNullOrEmpty(w.Name)).ToLookup(w=>w.Name,StringComparer.OrdinalIgnoreCase);
+            var clear=rows.Where(e=>e.At!=null && e.Kind=="安全" && e.Time<=now).GroupBy(e=>e.At.Id).ToDictionary(g=>g.Key,g=>g.Max(e=>e.Time.Ticks));
+            foreach(var pair in config.Covert){
+                var r=pair.Value;
+                if(r.SeenTicks<=r.DeathTicks)continue;
+                var w=watches[pair.Key].FirstOrDefault();long end;
+                long until=r.UntilTicks;string state=r.State;
+                if(w!=null && w.Latest.Time.Ticks==r.SeenTicks){
+                    until=w.Until.Ticks;r.Priority=true;
+                    if(state!="移动中")state="预警中";
+                    if(w.Rank==5 && !w.IsTackle && !r.Manual && r.Rank<3 && r.SeenTicks>r.DismissedTicks){r.BeforePair=r.Rank;r.PairSeenTicks=r.SeenTicks;r.Rank=3;r.Source="轻拦联判";dirty=true;}
+                }else if(clear.TryGetValue(r.SystemId,out end) && end>=r.SeenTicks){state="已离开";until=Math.Min(until,end);}
+                else if(frame.StandDown.Contains(pair.Key)){state="已回退";until=r.SeenTicks+TimeSpan.FromSeconds(config.RiskSeconds).Ticks;}
+                else if(state!="已离开"){
+                    until=Math.Min(until,r.SeenTicks+TimeSpan.FromSeconds(config.RiskSeconds).Ticks);
+                    if(until<=now.Ticks)state="已失联";
+                }
+                if(state!=r.State || until!=r.UntilTicks){r.State=state;r.UntilTicks=until;dirty=true;}
+            }
+            return dirty;
+        }
+        void AddLedgerMenus(ContextMenu menu)
+        {
+            var now=DateTime.UtcNow;
+            var sorted=config.Covert.OrderByDescending(p=>p.Value.UntilTicks>now.Ticks).ThenByDescending(p=>Math.Max(p.Value.DeathTicks,p.Value.SeenTicks)).ToArray();
+            Action<string,Func<CovertRecord,bool>> group=(title,match)=>{
+                var list=new MenuItem{Header=title};
+                foreach(var p in sorted.Where(x=>match(x.Value))){
+                    var name=p.Key;var r=p.Value;Star star;
+                    string loc=Map.Stars.TryGetValue(r.SystemId,out star)?star.Region+" / "+star.DisplayName:"";
+                    string seen=r.SeenTicks==0?"":new DateTime(r.SeenTicks,DateTimeKind.Utc).ToLocalTime().ToString("MM-dd HH:mm:ss");
+                    string hull=r.Hull+(r.HullTicks>0 && r.HullTicks<r.SeenTicks?"（记忆）":"");
+                    var item=new MenuItem{Header=name+"   "+r.State+"   "+loc+"   "+seen+"   "+hull};
+                    if(star!=null){var go=new MenuItem{Header="定位最后目击 · "+loc};go.Click+=delegate{Select(star,true);};item.Items.Add(go);}
+                    if(r.KillId>0){Star death;var km=new MenuItem{Header="击毁 · "+(Map.Stars.TryGetValue(r.DeathSystem,out death)?death.DisplayName:"")+"  "+DisplayTime.Clock(new DateTime(r.DeathTicks,DateTimeKind.Utc))+" ↗"};km.Click+=delegate{Open(new Battle{Id=r.KillId}.Link);};item.Items.Add(km);}
+                    foreach(int rank in new[]{3,2,0}){
+                        var mark=new MenuItem{Header=rank==3?"手动确认":rank==2?"手动疑似":"取消标记",IsChecked=rank!=0 && r.Rank==rank};
+                        mark.Click+=delegate{
+                            if((Chart.GetTag(name)==PilotTag.Dropper)!=(rank>0))SetPilotTag(name,PilotTag.Dropper);
+                            SetIdentity(name,rank);board.Save();UpdateOverlay();
+                        };item.Items.Add(mark);
+                    }
+                    list.Items.Add(item);
+                }
+                list.Header=title+" ("+list.Items.Count+")";list.IsEnabled=list.Items.Count>0;menu.Items.Add(list);
+            };
+            group("预警中",r=>r.UntilTicks>now.Ticks && (r.State=="预警中" || r.State=="移动中"));
+            group("确认投子",r=>r.Rank==3);group("疑似投子",r=>r.Rank==2);group("近期目击",r=>r.SeenTicks>=now.AddDays(-1).Ticks);
+        }
+    }
+}

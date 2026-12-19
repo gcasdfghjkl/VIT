@@ -12,7 +12,7 @@ using System.Windows.Controls;
 
 namespace LocalWatch
 {
-    static class Threat
+    static partial class Threat
     {
         static readonly Regex keyShape=new Regex(@"\A[A-Za-z0-9_-]{4,96}\z",RegexOptions.Compiled);
         const string Reports="https://api.localthreat.xyz/v1/reports";
@@ -61,12 +61,18 @@ namespace LocalWatch
             if(kills=="—" && losses=="—")throw new FormatException();
             return "击杀 "+kills+"    损失 "+losses+"    危险 "+Metric(data,"dangerRatio",true)+"    团队 "+Metric(data,"gangRatio",true);
         }
-        static async Task<string> Request(string url,string body,CancellationToken token)
+        static async Task<string> Request(string url,string body,CancellationToken token,HttpClient transport=null)
         {
             using(var req=new HttpRequestMessage(body==null?HttpMethod.Get:HttpMethod.Post,url)){
                 req.Headers.TryAddWithoutValidation("User-Agent",Brand.Agent);
                 if(body!=null)req.Content=new StringContent(body,Encoding.UTF8,"text/plain");
-                using(var response=await client.SendAsync(req,token).ConfigureAwait(false)){
+                using(var response=await (transport??client).SendAsync(req,token).ConfigureAwait(false)){
+                    if(transport!=null && ((int)response.StatusCode==429 || (int)response.StatusCode==403)){
+                        var retry=response.Headers.RetryAfter;
+                        var now=DateTimeOffset.UtcNow;
+                        blockedUntil=retry==null?now.AddMinutes(5):retry.Date??now.Add(retry.Delta??TimeSpan.FromMinutes(5));
+                        if(blockedUntil<now.AddMinutes(2))blockedUntil=now.AddMinutes(2);
+                    }
                     response.EnsureSuccessStatusCode();
                     var type=response.Content.Headers.ContentType;
                     if(type==null||type.MediaType!="application/json")throw new FormatException("返回格式异常");
@@ -81,14 +87,23 @@ namespace LocalWatch
         }
         internal struct ActivityTags
         {
-            public int Blops,Cyno;
+            public int Blops,Cyno,White,Black,Rank,Losses;
+            public bool Known,RecentCovert,WhiteKnown,BlackKnown,BlopsKnown,LossesKnown;
+            public string RecordText {get{
+                if(!WhiteKnown && !BlackKnown && White<=0 && Black<=0)return "";
+                return "诱导记录：白："+(WhiteKnown||White>0?White.ToString():"—")+" 黑："+(BlackKnown||Black>0?Black.ToString():"—");
+            }}
             public string Label {get{return Blops>0?(Cyno>0?"BLOPS+CYNO":"BLOPS"):Cyno>0?"CYNO":"";}}
             public string Status {get{
-                if(Blops==0 && Cyno==0)return "无 BLOPS / CYNO 标签";
-                return "zKB "+(Blops>0?"BLOPS ×"+Blops:"")+(Blops>0 && Cyno>0?"  ":"")+(Cyno>0?"CYNO ×"+Cyno:"");
+                var parts=new List<string>();
+                if(RecordText!="")parts.Add(RecordText);
+                if(BlopsKnown || Blops>0)parts.Add("BLOPS ×"+Blops);
+                if(Losses>0)parts.Add("近90天相关舰损 ≥"+Losses);
+                if(RecentCovert)parts.Add("近90天隐秘诱导装配损失");
+                return parts.Count==0?(Known?"暂无可用标签":"未能核验"):"zKB "+String.Join("  ",parts);
             }}
         }
-        static int TagCount(Dictionary<string,object> tags,string key)
+        static int? TagCount(Dictionary<string,object> tags,string key)
         {
             string found=null;
             foreach(string field in tags.Keys){
@@ -96,7 +111,7 @@ namespace LocalWatch
                 if(found!=null)throw new FormatException("zKB 标签重复");
                 found=field;
             }
-            return found==null?0:(int)Number(tags,found,int.MaxValue);
+            return found==null || tags[found]==null?(int?)null:(int)Number(tags,found,int.MaxValue);
         }
         internal static ActivityTags ParseTags(string json,long id,string name)
         {
@@ -111,29 +126,33 @@ namespace LocalWatch
                     throw new FormatException("zKB 角色名不匹配");
             }
             var result=new ActivityTags();
-            if(data.TryGetValue("activityTags",out value)){
+            if(data.TryGetValue("activityTags",out value) && value!=null){
                 var tags=value as Dictionary<string,object>;
                 if(tags==null)throw new FormatException();
-                result.Blops=TagCount(tags,"blops");
-                result.Cyno=TagCount(tags,"cyno");
+                var b=TagCount(tags,"blops");
+                result.BlopsKnown=b.HasValue;
+                result.Blops=b.GetValueOrDefault();
+                result.Cyno=TagCount(tags,"cyno").GetValueOrDefault(); // legacy label only, never evidence
             }
-            // zKB publishes fitted cynos separately from combat activity. The total
-            // already includes standard, covert and industrial; never add them again.
-            if(data.TryGetValue("cyno",out value)){
+            // Never infer a missing component from count (includes industrial).
+            if(data.TryGetValue("cyno",out value) && value!=null){
                 var cyno=value as Dictionary<string,object>;
                 if(cyno==null)throw new FormatException();
-                result.Cyno=Math.Max(result.Cyno,(int)Number(cyno,"count",int.MaxValue));
+                var w=TagCount(cyno,"standard");var k=TagCount(cyno,"covert");
+                result.WhiteKnown=w.HasValue;result.BlackKnown=k.HasValue;
+                result.White=w.GetValueOrDefault();result.Black=k.GetValueOrDefault();
+                result.Cyno=(int)Math.Min(int.MaxValue,(long)result.White+result.Black);
             }
-            return result;
+            ReadRecentShips(data,ref result);
+            return Classify(result);
         }
         internal static async Task<ActivityTags> CheckCovertHistory(Pilot p,CancellationToken token)
         {
-            return ParseTags(await Request("https://zkillboard.com/api/stats/characterID/"+p.Id+"/kills/",null,token)
-                .ConfigureAwait(false),p.Id,p.Name);
+            return await History(p.Id,p.Name,token).ConfigureAwait(false);
         }
         public static async Task<string> Load(long id,CancellationToken token)
         {
-            return Stats(await Request("https://zkillboard.com/api/stats/characterID/"+id+"/kills/",null,token).ConfigureAwait(false),id);
+            return Stats(await ZkbGet("https://zkillboard.com/api/stats/characterID/"+id+"/kills/",token).ConfigureAwait(false),id);
         }
     }
 

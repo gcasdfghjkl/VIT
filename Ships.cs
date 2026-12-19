@@ -30,6 +30,7 @@ namespace LocalWatch
         static readonly HashSet<string> valuable=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> shuttles=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> interdictors=new HashSet<string>();
+        static readonly Dictionary<string,string> hullGroups=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> groups=new HashSet<string>{"Black Ops","Marauder","Carrier","Command Carrier","Supercarrier",
             "Dreadnought","Lancer Dreadnought","Titan","Jump Freighter","Capital Industrial Ship","Force Auxiliary"};
         static readonly Regex pattern,negatedHull;
@@ -48,6 +49,7 @@ namespace LocalWatch
                 while((line=reader.ReadLine())!=null){
                     var f=line.Split('\t');table[long.Parse(f[0])]=f;
                     string canonical=String.IsNullOrEmpty(f[2])?f[1]:f[2];
+                    hullGroups[canonical]=f[3];
                     if(f[3]=="Interdictor")interdictors.Add(canonical);
                     toChinese[f[1]]=canonical;
                     englishNames[f[1]]=f[1];
@@ -80,7 +82,10 @@ namespace LocalWatch
                 "毒蜥=Gila","奥苏斯=Orthrus","巴盖斯特=Barghest","响尾蛇=Rattlesnake","勒沙克=Leshak","基基摩拉=Kikimora",
                 "德雷卡瓦=Drekavac","救世主=Redeemer","黑豹=Panther","寡妇=Widow","元帅=Marshal","帕拉丁=Paladin","魔像=Golem",
                 "洛基=Loki","飞龙=Tengu","海神=Proteus","赫卡忒=Hecate","寒鸦=Jackdaw","截击=截击舰","重拦=重型拦截舰",
-                "轻拦=拦截舰","Dictor=拦截舰","Hictor=重型拦截舰","Ceptor=截击舰","掠夺=掠夺舰","无畏=无畏舰",
+                "轻拦=拦截舰","轻型拦截舰=拦截舰","拦截舰=拦截舰","Dictor=拦截舰","Interdictor=拦截舰","Interdictors=拦截舰","Dictors=拦截舰",
+                "Heavy Interdictor=重型拦截舰","Heavy Interdiction Cruiser=重型拦截舰","Heavy Dictor=重型拦截舰","重型拦截舰=重型拦截舰",
+                "冲锋=Venture","力场侦察舰=力场侦察舰","力场侦察=力场侦察舰","Force Recon=力场侦察舰","Force Recon Ship=力场侦察舰",
+                "偷运舰=偷运舰","Blockade Runner=偷运舰","T3C=T3C","战略巡洋舰=T3C","Hictor=重型拦截舰","Ceptor=截击舰","掠夺=掠夺舰","无畏=无畏舰",
                 "航母=航母","大航=超级航母","超级航母=超级航母","泰坦=泰坦","战辅=战力辅助舰","战力辅助舰=战力辅助舰"}){
                 var pair=item.Split('=');
                 string mapped;
@@ -91,6 +96,9 @@ namespace LocalWatch
                 Scout(term,"隐形特勤舰","隐形特勤舰");
             foreach(string term in new[]{"隐轰","隐形轰炸舰","隐形轰炸机","隐形轰炸","stealth bomber","stealth bombers","bomber","bombers"})
                 Scout(term,"隐轰","隐轰");
+            hullGroups["隐轰"]="Stealth Bomber";hullGroups["隐形特勤舰"]="Covert Ops";
+            hullGroups["力场侦察舰"]="Force Recon Ship";hullGroups["偷运舰"]="Blockade Runner";
+            hullGroups["拦截舰"]="Interdictor";hullGroups["T3C"]="Strategic Cruiser";
             foreach(string name in englishNames.Keys){
                 foreach(string plural in PluralForms(name)){
                     if(aliases.ContainsKey(plural))continue; // Exact names and explicit aliases win.
@@ -107,6 +115,7 @@ namespace LocalWatch
             pattern=new Regex(@"(?<![a-z0-9'._-])(?:"+english+@")\*?(?![a-z0-9'._-])|(?:"+chinese+@")\*?",Flags);
         }
         internal static bool IsHull(string phrase){return aliases.ContainsKey(phrase);}
+        internal static string Group(string hull){string group;return hull!=null && hullGroups.TryGetValue(Translate(hull),out group)?group:"";}
         internal static bool HasInterdictor(string hull){return !String.IsNullOrEmpty(hull) && interdictors.Any(hull.Contains);}
         internal static bool TryEnglishName(string phrase,out string name){return englishNames.TryGetValue(phrase,out name);}
         internal static bool IsShuttleHull(string phrase){return shuttles.Contains(phrase);}

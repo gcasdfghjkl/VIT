@@ -73,5 +73,43 @@ namespace LocalWatch
             var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(preview));
             using(var file=File.Create("check/shuttle-rows.png"))encoder.Save(file);
         }
+
+        static void CovertRenderChecks(Universe atlas)
+        {
+            var chart=new StarChart(atlas);
+            var at=atlas.Find("4-HWWF");
+            chart.FitRegion(at);
+            var size=new Size(1100,680);
+            chart.Measure(size);chart.Arrange(new Rect(size));
+            var now=DateTime.UtcNow;
+            var report=new Signal{Time=now,At=at,Kind="危险",Text="4-HWWF",Targets=new[]{"Vex Marlow","Vex Marlow II","Atlas Scout"}};
+            var frame=new IntelFrame();frame.Bubbles.Add(report);
+            Func<string,int,bool,bool,string[],PilotWatch> add=(name,rank,whaler,fire,partners)=>{
+                var w=new PilotWatch{Name=name,Latest=report,Evidence=report,Until=now.AddMinutes(2),
+                    Rank=rank,Whaler=whaler,Firepower=fire,Partners=partners??new string[0]};
+                if(partners!=null && partners.Length>0){w.PartnerName=partners[0];w.GroupKey=String.Join("|",partners);}
+                frame.Watches.Add(w);return w;
+            };
+            var whale=add("Vex Marlow",5,true,true,new[]{"Vex Marlow II","Atlas Scout"});
+            whale.Tags=new Threat.ActivityTags{White=3,Black=12,WhiteKnown=true,BlackKnown=true};
+            var violet=add("Vex Marlow II",0,false,false,null);
+            violet.Tags=new Threat.ActivityTags{Blops=2};
+            add("Atlas Scout",2,false,false,null);
+            frame.Records["Atlas Scout"]=new CovertRecord{Rank=3,Tags=new Threat.ActivityTags{White=1,Black=2,WhiteKnown=true,BlackKnown=true}};
+            chart.SetIntel(frame,75);
+            chart.InvalidateVisual();chart.UpdateLayout();
+            var image=new RenderTargetBitmap(1100,680,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+            image.Render(chart);
+            Check(chart.PilotLinks.Count==3 && chart.HistoryMarks.Count>=1,"three pilot rows render, history marks present");
+            Func<string,byte[]> sample=name=>{
+                var r=chart.PilotLinks.First(k=>k.Item2==name).Item1;var pixel=new byte[4];
+                image.CopyPixels(new Int32Rect((int)r.X-1,(int)r.Y+6,1,1),pixel,4,0);return pixel;
+            };
+            var identity=chart.HistoryMarks.First(m=>m.Item2.StartsWith("Atlas Scout")).Item2;
+            Check(identity.Contains("本机历史身份") && identity.Contains("诱导记录"),"record mark cites local identity and bait record");
+            var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(image));
+            if(!System.IO.Directory.Exists("check"))System.IO.Directory.CreateDirectory("check");
+            using(var file=System.IO.File.Create("check/covert210.png"))png.Save(file);
+        }
     }
 }

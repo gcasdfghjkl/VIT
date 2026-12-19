@@ -18,6 +18,12 @@ namespace LocalWatch
         public readonly HashSet<string> Facts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public readonly HashSet<string> Suspects=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public readonly HashSet<string> Confirmed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public readonly Dictionary<string,int> Ranks=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+        public readonly HashSet<string> Groups=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public readonly HashSet<string> Fallbacks=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        public readonly List<string> Details=new List<string>();
+        readonly Dictionary<int,string> levels=new Dictionary<int,string>();
+        public const string FallbackLabel="回退普通预警";
         public SoundSite(string place,int hops){Place=place;Hops=hops;}
         public void AddLocal(int n)
         {
@@ -39,7 +45,75 @@ namespace LocalWatch
             AddReport(w.Latest);
             LowPriority=false;
             Suspects.Add(w.Label);
-            if(w.Confirmed && Confirmed.Add(w.Label))Evidence.Add(w.Basis+" · "+w.Label);
+            Ranks[w.Label]=w.Rank;levels[w.Rank]=w.Level;
+            if(w.Rank>=3)Confirmed.Add(w.Label);
+            string text=w.Label+" · "+w.Level;
+            if(w.Rank==5){
+                var partners=w.Partners;
+                if(partners==null || partners.Length==0)partners=new[]{w.PartnerName};
+                // Every endpoint carries the full connected component. A smaller group
+                // after a death only removes members; it must not sound like a new one.
+                if(!String.IsNullOrEmpty(w.GroupKey))Groups.UnionWith(w.GroupKey.Split('|'));
+                else{Groups.Add(w.Label);Groups.UnionWith(partners.Where(n=>!String.IsNullOrEmpty(n)));}
+                text+=" · 轻拦联判："+String.Join("、",partners);
+            }
+            if(w.Whaler)text+=" · 捕鲸者（可能威胁超旗 / 泰坦）";
+            if(w.Firepower)text+=" · 活跃隐投火力";
+            Evidence.Add(text);
+            if(!String.IsNullOrWhiteSpace(w.Tags.RecordText))Details.Add(w.Label+" · "+w.Tags.RecordText);
+        }
+        public void AddRecords(IDictionary<string,CovertRecord> records,HashSet<string> standDown=null)
+        {
+            foreach(string name in Facts.Where(f=>f.StartsWith("pilot/")).Select(f=>f.Substring(6)).Union(Ranks.Keys,StringComparer.OrdinalIgnoreCase)){
+                CovertRecord r=null;
+                if(records!=null)records.TryGetValue(name,out r);
+                if(r!=null){
+                    if(!String.IsNullOrWhiteSpace(r.Source))Details.Add(name+" · 标记来源："+r.Source);
+                    if(!String.IsNullOrWhiteSpace(r.Tags.RecordText))Details.Add(name+" · "+r.Tags.RecordText);
+                    if(!Ranks.ContainsKey(name) && r.Firepower)Details.Add(name+" · 活跃隐投火力");
+                }
+                if(Ranks.ContainsKey(name) || Report==null || !Report.Targets.Contains(name,StringComparer.OrdinalIgnoreCase))continue;
+                if(r!=null && r.DeathTicks>0 && r.DeathTicks>=Report.Time.Ticks)continue;
+                bool reverted=standDown!=null && standDown.Contains(name);
+                if(!reverted && (r==null || r.State!="已回退" || r.SeenTicks!=Report.Time.Ticks))continue;
+                int rank=r==null?0:r.Rank;
+                Fallbacks.Add(name);Details.Add(name+" · 本次已回退"+(rank>=3?" · 确认投子":rank==2?" · 疑似投子":""));
+            }
+        }
+        // Compare the actual pilot levels, not just the two shared audio motifs.
+        // An association disappearing (including a KM) is not ordinary-hull evidence.
+        public int ChangeSince(SoundSite old,HashSet<string> announced)
+        {
+            if(!Groups.IsSubsetOf(announced))return 5;
+            int change=0;
+            foreach(var p in Ranks){
+                if(p.Value==5 && Groups.Count>0)continue;
+                int prior=0;
+                if(old!=null)old.Ranks.TryGetValue(p.Key,out prior);
+                if(p.Value>prior)change=Math.Max(change,p.Value);
+            }
+            if(change>0)return change;
+            if(old!=null && Fallbacks.Any(n=>old.Ranks.ContainsKey(n)))return -1;
+            return 0;
+        }
+        public string Reason(int change)
+        {
+            string level;
+            return change<0?FallbackLabel:levels.TryGetValue(change,out level)?level:change>=3?PilotWatch.HistoryLabel:"疑似隐投";
+        }
+        public bool Restored(SoundSite old)
+        {
+            return old!=null && old.Report!=null && Report!=null && Report.Time<=old.Report.Time &&
+                old.Ranks.Any(p=>!Ranks.ContainsKey(p.Key) || Ranks[p.Key]<p.Value);
+        }
+        public bool GroupEcho(SoundSite old)
+        {
+            return Groups.Count>0 && Ranks.Values.All(r=>r==5) && (old==null || !Groups.IsSubsetOf(old.Groups)) &&
+                (Report==null || Report.Targets.All(Ranks.ContainsKey));
+        }
+        public static HashSet<string> KnownGroups(IEnumerable<SoundSite> sites)
+        {
+            return new HashSet<string>(sites.SelectMany(s=>s.Groups),StringComparer.OrdinalIgnoreCase);
         }
     }
     sealed class Notice
@@ -48,6 +122,7 @@ namespace LocalWatch
         public int Tone,Priority;
         public Cue Cue;
         public string Cause;
+        public Dictionary<SoundSite,int> Linked;
     }
     sealed class SoundPolicy
     {
@@ -64,9 +139,17 @@ namespace LocalWatch
             // cannot re-arm the same live report.
             public int Peak,Level,Plays,LocalCount;
             public bool Active;
+            public SoundSite Previous;
+            public void Observe(SoundSite site,int tone)
+            {
+                Active=true;Previous=site;Level=tone;
+                Peak=Math.Max(Peak,site.Count);Facts.UnionWith(site.Facts);
+                Suspects.UnionWith(site.Suspects);Confirmed.UnionWith(site.Confirmed);
+            }
         }
         readonly Dictionary<string,State> states=new Dictionary<string,State>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<Cue,long> lastCue=new Dictionary<Cue,long>();
+        readonly HashSet<string> announced=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         long available;
         public bool CanPlayCue(Cue cue,long now)
         {
@@ -84,10 +167,11 @@ namespace LocalWatch
         {
             if(now<available)return null;
             var sites=input.Where(p=>settings.RangeTone(p.Hops)>0).OrderBy(p=>p.Hops).ThenBy(p=>p.Place).ToList();
+            announced.IntersectWith(sites.SelectMany(s=>s.Groups));
             var active=new HashSet<string>(sites.Select(p=>p.Place),StringComparer.OrdinalIgnoreCase);
             foreach(var key in states.Keys.ToArray()){
                 if(active.Contains(key))continue;
-                states[key].Active=false;states[key].LocalCount=0;
+                states[key].Active=false;states[key].LocalCount=0;states[key].Previous=null;
                 if(now-states[key].Seen>=60000)states.Remove(key);
             }
             Notice best=null;
@@ -98,8 +182,10 @@ namespace LocalWatch
                 int tone=settings.RangeTone(site.Hops);
                 bool first=state.Level==0;
                 if(!state.Active && now-state.Seen>=5000)state.Plays=0;
-                bool confirmed=!site.Confirmed.IsSubsetOf(state.Confirmed);
-                bool suspected=!site.Suspects.IsSubsetOf(state.Suspects);
+                int change=site.ChangeSince(state.Previous,announced);
+                bool confirmed=change>=3 || site.Confirmed.Any(n=>!site.Ranks.ContainsKey(n) && !state.Confirmed.Contains(n));
+                bool suspected=change>0 || site.Suspects.Any(n=>!site.Ranks.ContainsKey(n) && !state.Suspects.Contains(n));
+                bool fallback=change<0;
                 bool more=!first && site.Count>state.Peak;
                 bool arrival=site.LocalCount>state.LocalCount;
                 if(!site.Local)state.LocalCount=0;
@@ -107,26 +193,36 @@ namespace LocalWatch
                 bool due=site==sites[0] && settings.Repeat>0 && now-state.Last>=settings.Repeat*1000L;
                 bool entered=!state.Active;
                 state.Seen=now;
-                if(!confirmed&&!suspected&&!more&&!detail&&!arrival){
+                if(change==0 && !arrival && (site.Restored(state.Previous) || site.GroupEcho(state.Previous))){
+                    state.Observe(site,tone);state.Plays=2;continue;
+                }
+                if(!confirmed&&!suspected&&!fallback&&!more&&!detail&&!arrival){
+                    if(site.Groups.Count>0)continue;
                     if(state.Plays>=2 || state.Played.Count>=2 || !(first||entered||tone!=state.Level||due))continue;
                 }
-                var cue=confirmed?Cue.Confirmed:suspected?Cue.Suspected:arrival?Cue.Local:more||detail?Cue.Details:site.Local?Cue.Local:Cue.Initial;
+                var cue=confirmed?Cue.Confirmed:suspected?Cue.Suspected:fallback?Cue.Initial:arrival?Cue.Local:more||detail?Cue.Details:site.Local?Cue.Local:Cue.Initial;
                 if(!CanPlayCue(cue,now))continue;
                 int priority=(due&&!first&&!entered&&!arrival&&tone==state.Level&&(cue==Cue.Initial||cue==Cue.Local)?0:100)+
                     (site.Local?45:0)+(site.LowPriority?-30:0)+tone*10+(confirmed?35:suspected?30:more?10:detail?5:0);
                 if(best==null||priority>best.Priority)best=new Notice{Site=site,Tone=tone,Cue=cue,Priority=priority,
-                    Cause=confirmed?PilotWatch.HistoryLabel:suspected?"疑似隐投":arrival?"本地进人":more?"人数增加":detail?"补充详情":
+                    Cause=change!=0?site.Reason(change):confirmed?PilotWatch.HistoryLabel:suspected?"疑似隐投":arrival?"本地进人":more?"人数增加":detail?"补充详情":
                         first?"首次":entered?"再现":tone!=state.Level?"换档":"重复"};
             }
+            // Commit the partner snapshot with playback, not on the next tick:
+            // a KM can break the association while the audio player is busy.
+            if(best!=null && best.Site.Groups.Count!=0)
+                best.Linked=sites.Where(s=>s!=best.Site && !s.Local && s.Groups.IsSubsetOf(best.Site.Groups) &&
+                    s.GroupEcho(states[s.Place].Previous)).ToDictionary(s=>s,s=>settings.RangeTone(s.Hops));
             return best;
         }
         public void Played(Notice notice,long now)
         {
             var site=notice.Site;var state=states[site.Place];
-            state.Active=true;state.Last=now;state.Level=notice.Tone;
+            state.Observe(site,notice.Tone);state.Last=now;announced.UnionWith(site.Groups);
+            if(notice.Linked!=null)foreach(var partner in notice.Linked){
+                var linked=states[partner.Key.Place];linked.Observe(partner.Key,partner.Value);linked.Plays=2;
+            }
             state.LocalCount=Math.Max(state.LocalCount,site.LocalCount);
-            state.Peak=Math.Max(state.Peak,site.Count);
-            state.Facts.UnionWith(site.Facts);state.Suspects.UnionWith(site.Suspects);state.Confirmed.UnionWith(site.Confirmed);
             state.Plays++;state.Played.Enqueue(now);
             while(state.Played.Count>2)state.Played.Dequeue();
             RecordCue(notice.Cue,notice.Tone,now);
@@ -147,6 +243,7 @@ namespace LocalWatch
                 // ESS may outlive the ordinary report. Keep it out of audio facts.
                 frame.EssAlerts.TryGetValue(id,out site.EssAlert);
                 foreach(var w in frame.Watches.Where(w=>w.Latest.At.Id==id))site.AddWatch(w);
+                site.AddRecords(frame.Records,frame.StandDown);
                 yield return site;
             }
         }

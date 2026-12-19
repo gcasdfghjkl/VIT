@@ -75,8 +75,8 @@ namespace LocalWatch
             var earlierReport=new Signal{Text="H-5GUI* Other Pilot +3 Sabre",Time=frame.At.AddSeconds(-12),Pilot=directionLog.Pilot,Channel=directionLog.Channel};
             ChannelIntel.Analyze(atlas,earlierReport,false,null,new string[0]);
             ChannelIntel.Context(amberReport,new[]{earlierReport}.ToList(),atlas);
-            var named=IntelFrame.Build(new[]{earlierReport,amberReport},frame.At,75,true).Watches.Single();
-            Check(named.Name=="Bink Wang" && named.Latest.SpecialTag=="前往 FH-TTC" && named.Latest.At==atlas.Find("H-5GUI"),"amber departure does not inherit the previous fleet");
+            var named=IntelFrame.Build(new[]{earlierReport,amberReport},frame.At,75,true);
+            Check(named.Watches.Count==0 && amberReport.Targets.Single()=="Bink Wang" && amberReport.SpecialTag=="前往 FH-TTC" && amberReport.At==atlas.Find("H-5GUI"),"amber bomber departure stays ordinary and does not inherit the previous fleet");
             var data=new Signal{Text="wc.Vale+Tribute T-ZWA1* Vex Marlow Kira Vale Vexor Navy Issue +2 nv",Time=frame.At,Channel="wc.Vale",Pilot="Scout"};
             frame.Rows.Add(new[]{gold("Scout"),new ScreenWord("wc.Vale+Tribute",LinkInk.Channel),gold("T-ZWA1"),gold("Vex"),gold("Marlow"),
                 new ScreenWord("Kira",LinkInk.Entity,true),gold("Vale"),gold("Vexor"),gold("Navy"),gold("Issue"),new ScreenWord("+2 nv",LinkInk.Plain)});

@@ -22,33 +22,11 @@ namespace LocalWatch
             CheckResult r;
             return !String.IsNullOrWhiteSpace(name) && (!checks.TryGetValue(name,out r)||r.Until<=DateTime.UtcNow);
         }
-        static IEnumerable<Signal> NamedReports(IntelFrame frame)
-        {
-            return frame.ActiveReports.Values.Where(e=>e.Targets.Length==1 && !e.Crowd &&
-                (e.Quantity=="" || e.Quantity=="1" || e.Quantity=="+1") && !e.SpecialWatch && !e.KillReport && !e.Wormhole &&
-                (e.Observation==null || e.Observation.Names.Contains(e.Targets[0],StringComparer.OrdinalIgnoreCase)));
-        }
         IEnumerable<string> Candidates()
         {
-            var frame=Chart.Intel;
-            return frame.Watches.Select(w=>w.Name).Concat(NamedReports(frame).OrderByDescending(e=>e.Time).Select(e=>e.Targets[0])).Where(n=>!OrdinaryPilot(n));
-        }
-        void ApplyChecks(IntelFrame frame)
-        {
             var now=DateTime.UtcNow;
-            foreach(var e in NamedReports(frame).OrderByDescending(e=>e.Time)){
-                string name=e.Targets[0];CheckResult r;
-                if(!checks.TryGetValue(name,out r) || r.Until<=now || (r.Tags.Blops==0 && r.Tags.Cyno==0) ||
-                    frame.Watches.Any(w=>String.Equals(w.Name,name,StringComparison.OrdinalIgnoreCase)))continue;
-                frame.Watches.Add(new PilotWatch{Name=name,Evidence=e,Latest=e,Until=e.Time.AddSeconds(config.RiskSeconds)});
-                frame.LowPriority.Remove(e.At.Id);
-            }
-            foreach(var w in frame.Watches){
-                CheckResult r;
-                if(!String.IsNullOrWhiteSpace(w.Name) && checks.TryGetValue(w.Name,out r) && r.Until>DateTime.UtcNow){
-                    w.Tags=r.Tags;w.Verification=r.Status;
-                }
-            }
+            return config.Covert.Where(p=>p.Value.UntilTicks>now.Ticks && p.Value.SeenTicks>p.Value.DeathTicks)
+                .OrderByDescending(p=>p.Value.PilotId==0).ThenByDescending(p=>p.Value.Priority).ThenByDescending(p=>p.Value.SeenTicks).Select(p=>p.Key);
         }
         async void VerifyNext()
         {
@@ -63,7 +41,17 @@ namespace LocalWatch
                         if(closed)return;
                         if(!Candidates().Contains(name,StringComparer.OrdinalIgnoreCase))continue;
                         if(p.Found && String.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase)){
+                            CovertRecord record;
+                            if(!config.Covert.TryGetValue(name,out record) || (record.PilotId!=0 && record.PilotId!=p.Id)){
+                                checks[name]=result;continue;
+                            }
+                            if(record.PilotId==0){record.PilotId=p.Id;board.Save();UpdateOverlay();}
                             result.Tags=await Threat.CheckCovertHistory(p,lifetime.Token);
+                            if(closed)return;
+                            CovertRecord current;
+                            if(config.Covert.TryGetValue(name,out current) && current==record && result.Tags.Known && current.UntilTicks>DateTime.UtcNow.Ticks){
+                                record.Merge(result.Tags);board.Save();
+                            }
                             result.Status=result.Tags.Status;
                             result.Until=DateTime.UtcNow.AddMinutes(10);
                         }else if(!p.Found)result.Status="ESI 未匹配";

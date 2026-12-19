@@ -3,10 +3,13 @@
 > Updated by DSH Coordinator / `fast-worker`. Shared-file locks (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) must be recorded here before editing.
 
 ## Active Locks
-- None.
+- None. 2.10.1: Covert 101 + Update 57 passed (scoped by request); staged package verified.
 
 ## Pending Handoffs
-- None.
+- **COVERT-V6 — 已授权 2.10.1**：见 [隐投标定、预警及本地目击记录](covert-v6.md)。同步开发更新三级容错、合并按钮。仅测试 Covert 和 Update。
+
+## Diagnostics (v2.9.2)
+- **UPDATE-DIAG — 已定位，未修复**：2026-12-19 11:32 UTC+8 本机 CheckAsync 实测 GitHub API HTTP 403，匿名 core 额度 60/60；官方 releases/latest 网页 302 指向 v2.9.2。Gemini 4 Neon 只读复核：手动重试仍请求同一接口，失败原因被统一显示。Update 41 项通过，真实元数据隔离回放 2.9.1 → 2.9.2、2.9.2 无更新均正确。
 
 ## Task Queue (v2.9.2 stable)
 - **RISK-001 — Done**: risk292 (GPT 6.3 Astra) integrated the approved `.agents/collab/risk-notice.md` verbatim, including the English-only Author’s Ramblings and bold sign-off. Lead wired first-run, About, update guide and package verification; docs292 synchronized docs. Keep this file as the single source, without translation or softening.

@@ -1,10 +1,13 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace LocalWatch
 {
@@ -36,12 +39,56 @@ namespace LocalWatch
             }
         }
 
+        sealed class ReleaseReplay:HttpMessageHandler
+        {
+            internal int Calls;
+            internal bool Valid=true;
+            internal string Location=Updater.ReleasesPage+"/tag/v3.0.0.1",Manifest,Api;
+            internal HttpStatusCode Redirect=HttpStatusCode.Found;
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken token)
+            {
+                string[] expected={Updater.ReleasesPage+"/latest","https://raw.githubusercontent.com/gcasdfghjkl/VIT/main/latest.json",Updater.RepoApi};
+                int index=Calls++;
+                Valid&=index<expected.Length && request.RequestUri.AbsoluteUri==expected[index] && request.Headers.Authorization==null;
+                var reply=new HttpResponseMessage(HttpStatusCode.OK);
+                if(index==0){reply.StatusCode=Redirect;reply.Headers.Location=new Uri(Location,UriKind.RelativeOrAbsolute);}
+                else if(index==1)reply.Content=new StringContent(Manifest??"{}");
+                else if(Api!=null)reply.Content=new StringContent(Api);
+                else{reply.StatusCode=HttpStatusCode.Forbidden;reply.Headers.Add("X-RateLimit-Remaining","0");}
+                return Task.FromResult(reply);
+            }
+            internal Updater.ReleaseInfo Run(string version="3.0.0")
+            {
+                using(var client=new HttpClient(this))return Updater.CheckSourcesAsync(client,version,CancellationToken.None).GetAwaiter().GetResult();
+            }
+        }
+
         static void DownloadTests()
         {
             const string name="VIT-3.0.0.1-win-x64.zip";
             const string json="{\"tag_name\":\"v3.0.0.1\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://example.com/\",\"assets\":["+
                 "{\"name\":\""+name+"\",\"digest\":null},{\"name\":\""+name+".sha256\"}]}";
             Check(Updater.RepoApi=="https://api.github.com/repos/gcasdfghjkl/VIT/releases/latest","stable update endpoint");
+            string pin=new string('a',64);
+            string manifest="{\"version\":\"3.0.0.1\",\"tag\":\"v3.0.0.1\",\"file\":\""+name+"\",\"sha256\":\""+pin+"\"}";
+            var replay=new ReleaseReplay();
+            Check(replay.Run().Tag=="v3.0.0.1" && replay.Valid && replay.Calls==1,"read latest 302 directly without API");
+            replay=new ReleaseReplay();
+            Check(replay.Run("3.0.0.1")==null && replay.Calls==1,"current tag stops fallback");
+            foreach(string location in new[]{"https://github.com/other/VIT/releases/tag/v3.0.0.1","/tag/v3.0.0.1",Updater.ReleasesPage+"/tag/v3.0.0.1-beta.1",
+                Updater.ReleasesPage+"/tag/v3.0.0.1?x",Updater.ReleasesPage+"/tag/v3.0.0.1#x",Updater.ReleasesPage+"/tag/x/../v3.0.0.1"}){
+                replay=new ReleaseReplay{Location=location,Manifest=manifest};
+                Check(replay.Run().ArchiveDigest==pin && replay.Valid && replay.Calls==2,"reject redirect and pin raw manifest "+location);
+            }
+            replay=new ReleaseReplay{Redirect=HttpStatusCode.MovedPermanently,Manifest=manifest};
+            Check(replay.Run("4.0.0")==null && replay.Calls==2,"only 302 accepted; valid older manifest stops fallback");
+            foreach(string invalid in new[]{manifest.Replace(pin,"bad"),manifest.Replace(name,"other.zip"),manifest.Replace("v3.0.0.1","v3.0.1"),"{}"})
+                RejectUpdate<InvalidDataException>(()=>Updater.ParseManifest(invalid,"4.0.0"),"validate manifest before comparing versions");
+            replay=new ReleaseReplay{Redirect=HttpStatusCode.NotFound,Manifest="{",Api=json};
+            Check(replay.Run().Tag=="v3.0.0.1" && replay.Valid && replay.Calls==3,"API last after bad release page and malformed manifest");
+            replay=new ReleaseReplay{Redirect=HttpStatusCode.NotFound};
+            try{replay.Run();Check(false,"rate limit must not report current version");}
+            catch(HttpRequestException ex){Check(ex.Message.Contains("404") && ex.Message.Contains("403") && ex.Message.Contains("匿名请求已限流") && replay.Valid,"preserve failure details and anonymous rate limit");}
             var info=Updater.ParseStable(json,"3.0.0");
             Check(info.IsNewer && info.Version=="3.0.0.1" && info.Tag=="v3.0.0.1" && info.Url==Updater.ReleasesPage+"/tag/v3.0.0.1","ignore untrusted release link");
             Check(Updater.ParseStable(json,"3.0.0.1")==null && Updater.ParseStable(json,"3.1.0")==null,"no upgrade for same or older version");
