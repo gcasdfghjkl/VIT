@@ -76,9 +76,7 @@ namespace LocalWatch
             Render(board.Main,"feedback-main");
             var min=board.Main.Get<Button>("WinMin");
             var title=(StackPanel)min.Parent;
-            var badge=(Border)title.Children[title.Children.IndexOf(min)-1];
-            var label=new System.Text.StringBuilder();CollectText(badge,label);
-            Check(badge.ActualHeight>15 && label.ToString().Contains("1134050509") && !badge.IsHitTestVisible,"feedback beside minimize preserves caption dragging");
+            var badge=board.Main.Get<Button>("UpdateBadge");Check(title.Children[title.Children.IndexOf(min)-1]==badge && badge.ActualHeight>15 && badge.Content.ToString().Contains("1134050509") && badge.IsHitTestVisible,"combined feedback and update button");
             var image=new RenderTargetBitmap((int)title.ActualWidth,(int)title.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);
             image.Render(title);
             var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(image));
@@ -89,7 +87,7 @@ namespace LocalWatch
             Check(!settings.FirstRunSeen,"welcome cannot be bypassed by early activation");
             var book=new ManualWindow(board.Main);
             Check(board.Main.Get<Button>("OpenManual")!=null && book.Contents.Items.Count>=20,"embedded offline module index");
-            book.Search.Text="CYNO";Check(book.Contents.Items.Count>0 && book.Contents.Items.Count<20,"search manual");
+            book.Search.Text="概率隐投";Check(book.Contents.Items.Count>0 && book.Contents.Items.Count<20,"search manual");
             book.Search.Clear();Render(book,"manual");book.Close();
             Check(guide.Get<Image>("WelcomeLogo").Source!=null && guide.Get<TextBlock>("WelcomeVersion").Text==ExpectedVersion && Updater.CurrentVersion==ExpectedVersion,"welcome branding and release version");
             Check(guide.Get<TextBlock>("WelcomeAuthor").Text=="冬玥喵" && guide.Get<TextBlock>("WelcomeGameId").Text=="black meow cat","welcome author and game ID");
@@ -119,7 +117,7 @@ namespace LocalWatch
                 Check(panel.Children.OfType<ScrollViewer>().Single().ScrollableHeight<1,"all changes, contact and risk fit at default size");
                 var body=new System.Text.StringBuilder();CollectText((DependencyObject)win.Content,body);
                 Check((string)win.Tag==Updater.CurrentVersion && body.ToString().Contains(Updater.CurrentVersion),"release guide must match this build");
-                foreach(string phrase in new[]{ExpectedSupport,Dashboard.SourceWarning,"轻拦联判","风险须知","账号风险","反馈群 1134050509","使用感受","反馈 BUG"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
+                foreach(string phrase in new[]{ExpectedSupport,Dashboard.SourceWarning,"更新了隐投识别规则。","风险须知","账号风险","反馈群 1134050509","使用感受","反馈 BUG"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
                 Check(win.Get<Button>("OpenRiskNotice")!=null,"release notes link to full risk notice");
                 win.Get<Button>("CloseChanges").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             };
