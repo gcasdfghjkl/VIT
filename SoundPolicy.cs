@@ -163,6 +163,14 @@ namespace LocalWatch
             // A risk alert may interrupt an entertainment chime, never the reverse.
             if(cue!=Cue.BigLoss)available=now+Chime.Duration(tone,cue)+80;
         }
+        internal void Correct(SoundSite site,HashSet<string> keys)
+        {
+            State state;
+            if(states.TryGetValue(site.Place,out state) && state.Previous!=null && state.Previous.Report!=null &&
+                keys.Contains(state.Previous.Report.BubbleKey) && site.Report!=null && keys.Contains(site.Report.BubbleKey)){
+                state.Previous=site;state.Facts.UnionWith(site.Facts);
+            }
+        }
         public Notice Next(Settings settings,IEnumerable<SoundSite> input,long now)
         {
             if(now<available)return null;
@@ -263,6 +271,22 @@ namespace LocalWatch
         {
             return (e.At==null?"":e.Place+"  /  ")+e.Pilot+(e.KillReport && !String.IsNullOrEmpty(e.Pilot)?"：":"");
         }
+        internal void CorrectReports(List<Signal> removed,List<Signal> reports)
+        {
+            var keys=new HashSet<string>(removed.Select(e=>e.BubbleKey));
+            foreach(var row in removed)foreach(var name in row.Targets)keys.Add(row.BubbleKey+"/"+name.ToUpperInvariant());
+            if(edge!=null)edge.Retract(keys);
+            foreach(var site in Tactical.ChannelSites()){
+                soundPolicy.Correct(site,keys);
+                SoundSite old;
+                if(previousSites.TryGetValue(site.Place,out old) && old.Report!=null && keys.Contains(old.Report.BubbleKey) &&
+                    site.Report!=null && keys.Contains(site.Report.BubbleKey))previousSites[site.Place]=site;
+            }
+            foreach(var name in removed.SelectMany(e=>e.Targets).Distinct(StringComparer.OrdinalIgnoreCase)){
+                if(reports.Any(e=>e.Targets.Contains(name,StringComparer.OrdinalIgnoreCase)))continue;
+                channelSeen.Remove("favorite/"+name.ToUpperInvariant());channelSeen.Remove("notable/"+name.ToUpperInvariant());
+            }
+        }
         internal void NotifyChannelReports(IEnumerable<Signal> reports,DateTime now,long? nowMs=null)
         {
             if(exiting || editing || confirmingLocalRisk || (interactive && !startupHandled))return;
@@ -278,7 +302,7 @@ namespace LocalWatch
                     string key=(favorite?"favorite/":"notable/")+name.ToUpperInvariant();if(channelSeen.ContainsKey(key))continue;
                     channelSeen[key]=now.AddMinutes(3);
                     Tactical.StampJump(e);
-                    ShowEdge(favorite?Cue.FavoritePilot:Cue.NotablePilot,1,name+" · "+e.Place,note,distance:e.JumpBadge);
+                    ShowEdge(favorite?Cue.FavoritePilot:Cue.NotablePilot,1,name+" · "+e.Place,note,distance:e.JumpBadge,reportKey:e.BubbleKey+"/"+name.ToUpperInvariant());
                     RecordSound(1,e.Jumps,false,favorite?"特别关注":"知名角色",new SoundSite(e.Place,e.Jumps){Report=e},name+" · "+note,"频道");
                 }
             }

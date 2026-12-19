@@ -117,7 +117,7 @@ namespace LocalWatch
                 Check(panel.Children.OfType<ScrollViewer>().Single().ScrollableHeight<1,"all changes, contact and risk fit at default size");
                 var body=new System.Text.StringBuilder();CollectText((DependencyObject)win.Content,body);
                 Check((string)win.Tag==Updater.CurrentVersion && body.ToString().Contains(Updater.CurrentVersion),"release guide must match this build");
-                foreach(string phrase in new[]{ExpectedSupport,Dashboard.SourceWarning,"更新了隐投识别规则。","风险须知","账号风险","反馈群 1134050509","使用感受","反馈 BUG"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
+                foreach(string phrase in new[]{ExpectedSupport,Dashboard.SourceWarning,"增强频道识别：纠正白字误报。请禁用游戏频道的「浅色背景」。","风险须知","账号风险","反馈群 1134050509","使用感受","反馈 BUG"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
                 Check(win.Get<Button>("OpenRiskNotice")!=null,"release notes link to full risk notice");
                 win.Get<Button>("CloseChanges").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             };

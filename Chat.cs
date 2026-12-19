@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using ReportKey=System.Tuple<string,System.DateTime,string,string>;
 
 namespace LocalWatch
 {
@@ -69,7 +70,7 @@ namespace LocalWatch
         public string[] PlainWords=new string[0];
         // Original, position-based screen evidence. Targets is a display list,
         // not a source of links when a log is reanalysed.
-        internal string ColorMask;
+        internal string ColorMask,WhiteMask;
         internal string[] AmberPilots;
         internal string DuPilot;
         internal bool PartialDeparture {get{return DuPilot!=null && Kind=="去向不明";}}
@@ -156,6 +157,7 @@ namespace LocalWatch
         readonly Dictionary<string,Session> sessions=new Dictionary<string,Session>(StringComparer.OrdinalIgnoreCase);
         public List<Signal> Events=new List<Signal>();
         public List<Signal> Intel=new List<Signal>();
+        internal readonly List<Signal> Retracted=new List<Signal>();
         internal List<Signal> ClearOverflow=new List<Signal>();
         internal List<Signal> ScanRows=new List<Signal>();
         public List<Signal> Positions=new List<Signal>();
@@ -241,6 +243,8 @@ namespace LocalWatch
                     var entry=Parse(line,s.Actor,s.Position==null?null:s.Position.At,local,false,knownPilots);
                     if(entry==null)continue;
                     entry.Channel=channel;
+                    Evidence saved;
+                    if(!local && evidence.TryGetValue(Key(entry),out saved))entry=Reparse(saved.Row,knownPilots);
                     if(!local && ChannelIntel.Accepts(entry,keywords)){
                         ChannelIntel.Context(entry,s.Entries,map);
                         ChannelIntel.ReconcileLocal(entry,s.Entries);
@@ -257,14 +261,89 @@ namespace LocalWatch
             try{return new FileInfo(path).Length==offset;}catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
         }
         internal int MatchedRows;
+        // A capture is a vote on a log message, never on each client's copy.
+        // Store only the raw colour interpretation; context is session-specific.
+        sealed class Evidence
+        {
+            internal Signal Row;
+            internal long LastSample,PendingSample;
+            internal string[] Pending;
+        }
+        readonly Dictionary<ReportKey,Evidence> evidence=new Dictionary<ReportKey,Evidence>();
+        long newestSample,previousSample;
+        static ReportKey Key(Signal e){return Tuple.Create(e.Channel.ToUpperInvariant(),e.Time,e.Pilot,e.Text);}
+        static bool TurnedWhite(Signal before,Signal after,string name)
+        {
+            if(before.ColorMask==null || after.WhiteMask==null)return false;
+            for(int i=ChannelIntel.TokenIndex(before.Text,name,0);i>=0;i=ChannelIntel.TokenIndex(before.Text,name,i+name.Length)){
+                if(before.ColorMask.Substring(i,name.Length).Trim('|').Length==0 &&
+                    String.CompareOrdinal(after.WhiteMask,i,name,0,name.Length)==0)return true;
+            }
+            return false;
+        }
+        bool Observe(Signal match,long sample)
+        {
+            var key=Key(match);
+            Evidence saved;
+            if(!evidence.TryGetValue(key,out saved)){
+                evidence.Add(key,new Evidence{Row=match,LastSample=sample});return true;
+            }
+            if(sample<=saved.LastSample)return false;
+            saved.LastSample=sample;
+            var prior=saved.Row;
+            var lost=prior.AmberPilots.Except(match.AmberPilots,StringComparer.OrdinalIgnoreCase).ToArray();
+            if(lost.Length>0){
+                // A missing classification or a channel link isn't a white vote.
+                if(!lost.All(name=>TurnedWhite(prior,match,name))){saved.Pending=null;return false;}
+                if(saved.Pending==null || saved.PendingSample!=previousSample || lost.Except(saved.Pending,StringComparer.OrdinalIgnoreCase).Any()){
+                    saved.Pending=lost;saved.PendingSample=sample;return false;
+                }
+            }
+            saved.Pending=null;
+            if(prior.ColorMask==match.ColorMask && prior.WhiteMask==match.WhiteMask && prior.AmberPilots.SequenceEqual(match.AmberPilots))return false;
+            saved.Row=match;return true;
+        }
+        Signal Reparse(Signal source,HashSet<string> known)
+        {
+            var next=new Signal{Time=source.Time,Channel=source.Channel,Pilot=source.Pilot,Text=source.Text,
+                Colored=source.Colored,ColorMask=source.ColorMask,WhiteMask=source.WhiteMask,
+                AmberPilots=source.AmberPilots,PlainWords=source.PlainWords};
+            ChannelIntel.Analyze(map,next,false,null,keywords,null,null,false,null,known);
+            return next;
+        }
+        void Replay(Session session,HashSet<string> known)
+        {
+            var history=new List<Signal>(session.Entries.Count);
+            foreach(var old in session.Entries){
+                Evidence saved;
+                var next=Reparse(evidence.TryGetValue(Key(old),out saved)?saved.Row:old,known);
+                if(ChannelIntel.Accepts(next,keywords)){
+                    ChannelIntel.Context(next,history,map);
+                    ChannelIntel.ReconcileLocal(next,history);
+                }
+                if(next.Observation!=null)known.UnionWith(next.Observation.Names);
+                history.Add(next);
+            }
+            // Reconciliation can also rewrite an earlier row; diff only after the full pass.
+            for(int i=0;i<history.Count;i++){
+                var old=session.Entries[i];
+                var removed=old.Targets.Except(history[i].Targets,StringComparer.OrdinalIgnoreCase).ToArray();
+                if(removed.Length==0)continue;
+                var copy=old.Clone();copy.Targets=removed;Retracted.Add(copy);
+            }
+            session.Entries=history;
+        }
         ScreenFrame lastFrame;
         bool lastColorMode;
         public void Update(string path,string extra,string words="",ScreenFrame frame=null,string[] marked=null,bool colorMode=false)
         {
+            Retracted.Clear();
             bool effectiveColor=colorMode || frame!=null;
             bool changed=lastFrame!=frame || lastColorMode!=effectiveColor;
             // A paused, cleared or toggled enhancement mode must reprocess logs cleanly.
-            if(lastColorMode!=effectiveColor)sessions.Clear();
+            if(lastColorMode!=effectiveColor || !String.Equals(cachedPath,path,StringComparison.OrdinalIgnoreCase)){
+                sessions.Clear();evidence.Clear();newestSample=previousSample=0;
+            }
             lastFrame=frame;lastColorMode=effectiveColor;
             if(cachedWords!=words || !String.Equals(cachedPath,path,StringComparison.OrdinalIgnoreCase) || cachedChannels!=extra){
                 changed=true;sessions.Clear();keywords=ChannelIntel.Terms(words);cachedWords=words;cachedPath=path;cachedChannels=extra;
@@ -297,36 +376,40 @@ namespace LocalWatch
             }
             foreach(string key in sessions.Keys.Where(k=>!current.Contains(k)).ToList())sessions.Remove(key);
             MatchedRows=0;
-            if(frame!=null && keys.Length>0){
+            var now=DateTime.UtcNow;
+            foreach(var expired in evidence.Keys.Where(k=>k.Item2<=now.AddSeconds(-IntelFrame.ClearHistorySeconds)).ToList())evidence.Remove(expired);
+            if(frame!=null && keys.Length>0 && frame.SampleId>=newestSample){
+                if(frame.SampleId>newestSample){previousSample=newestSample;newestSample=frame.SampleId;}
                 var recent=sessions.Values.SelectMany(s=>s.Entries).Where(e=>!e.Local && e.Time>=frame.At.AddSeconds(-150) &&
-                    e.Time<=frame.At.AddSeconds(5) && ChannelIntel.MatchAny(e.Channel,keys)).OrderByDescending(e=>e.Time).Take(120).ToArray();
+                    e.Time<=frame.At.AddSeconds(5) && ChannelIntel.MatchAny(e.Channel,keys)).GroupBy(Key).Select(g=>g.First()).OrderByDescending(e=>e.Time).Take(120).ToArray();
                 var replacements=frame.Match(map,recent,keywords,knownPilots.ToArray());
-                MatchedRows=replacements.Keys.Select(e=>new{e.Channel,e.Time,e.Pilot,e.Text}).Distinct().Count();
-                foreach(var session in sessions.Values){
-                    if(!session.Entries.Any(e=>replacements.ContainsKey(e) && (!e.Colored || (e.Targets.Length==0 && replacements[e].Targets.Length>0))))continue;
-                    // A provisional text parse can also have corrected an EARLIER
-                    // empty/partial ID. Replay the bounded session in both cases,
-                    // rather than retaining a contaminated prefix or inferred row.
-                    var history=new List<Signal>(session.Entries.Count);
-                    foreach(var old in session.Entries){
-                        Signal next;
-                        if(!replacements.TryGetValue(old,out next) || (old.Colored && old.Targets.Length>0)){
-                            next=new Signal{Time=old.Time,Channel=old.Channel,Pilot=old.Pilot,Text=old.Text,
-                                Colored=old.Colored,ColorMask=old.ColorMask,AmberPilots=old.AmberPilots,PlainWords=old.PlainWords};
-                            ChannelIntel.Analyze(map,next,false,null,keywords,null,null,false,null,knownPilots);
-                        }
-                        if(ChannelIntel.Accepts(next,keywords)){
-                            ChannelIntel.Context(next,history,map);
-                            ChannelIntel.ReconcileLocal(next,history);
-                        }
-                        history.Add(next);
+                MatchedRows=replacements.Count;
+                var updates=new HashSet<ReportKey>(replacements.Values.Where(m=>Observe(m,frame.SampleId)).Select(Key));
+                if(updates.Count>0){
+                    // Do not feed the provisional display roster (including names
+                    // backfilled by context) back into the text splitter on replay.
+                    knownPilots.Clear();
+                    if(marked!=null)foreach(var name in marked)if(!String.IsNullOrWhiteSpace(name))knownPilots.Add(name);
+                    foreach(var item in sessions.Values.SelectMany(s=>s.Entries)){
+                        if(!String.IsNullOrWhiteSpace(item.Pilot))knownPilots.Add(item.Pilot);
+                        Evidence saved;
+                        if(!item.Local && evidence.TryGetValue(Key(item),out saved))knownPilots.UnionWith(saved.Row.Targets);
+                        else if(item.Observation!=null)knownPilots.UnionWith(item.Observation.Names);
                     }
-                    session.Entries=history;
+                    foreach(var session in sessions.Values){
+                        if(session.Entries.Any(e=>!e.Local && updates.Contains(Key(e))))Replay(session,knownPilots);
+                        // A duplicate can already be beyond another client's 400-row boundary.
+                        session.RecentHulls.RemoveAll(e=>!e.Local && updates.Contains(Key(e)));
+                        session.RecentIntel.RemoveAll(e=>!e.Local && updates.Contains(Key(e)));
+                    }
+                    var unique=Retracted.GroupBy(r=>new{Message=Key(r),r.At,r.Kind}).Select(g=>{
+                        var copy=g.First();copy.Targets=g.SelectMany(r=>r.Targets).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();return copy;
+                    }).ToArray();
+                    Retracted.Clear();Retracted.AddRange(unique);
                 }
             }
             Positions=sessions.Values.Where(s=>s.Position!=null).Select(s=>s.Position).OrderByDescending(e=>e.Time)
                 .GroupBy(e=>e.Pilot).Select(g=>g.First()).Take(12).ToList();
-            var now=DateTime.UtcNow;
             foreach(var session in sessions.Values)session.RecentHulls.RemoveAll(e=>!HullMemory.Live(e.Time,now));
             var events=sessions.Values.SelectMany(s=>s.Entries).OrderByDescending(e=>e.Time)
                 .GroupBy(e=>e.Channel+"|"+e.Time.Ticks+"|"+e.Pilot+"|"+e.Text+"|"+e.Place).Select(g=>g.FirstOrDefault(e=>e.Colored)??g.First()).ToList();

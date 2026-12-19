@@ -17,6 +17,12 @@ namespace LocalWatch
         public int? White,Black,Blops;
         internal bool Priority;
         internal Threat.ActivityTags Tags;
+        internal CovertRecord Snapshot()
+        {
+            var copy=(CovertRecord)MemberwiseClone();
+            copy.Trail=new List<int>(Trail);
+            return copy;
+        }
         internal void Merge(Threat.ActivityTags t)
         {
             Tags=t;
@@ -53,9 +59,37 @@ namespace LocalWatch
             r.Rank=rank;r.Manual=rank>0;r.Source=rank==3?"手动确认":rank==2?"手动疑似":"";
             r.DismissedTicks=rank==0?DateTime.UtcNow.Ticks:0;
         }
+        // Before-images live only in RAM, long enough for delayed screen evidence.
+        readonly Dictionary<string,SortedDictionary<long,CovertRecord>> beforeSightings=
+            new Dictionary<string,SortedDictionary<long,CovertRecord>>(StringComparer.OrdinalIgnoreCase);
+        internal bool RetractPilots(IEnumerable<Signal> removed)
+        {
+            bool changed=false;
+            foreach(var e in removed.OrderBy(x=>x.Time))foreach(var name in e.Targets){
+                SortedDictionary<long,CovertRecord> history;CovertRecord prior,current;
+                if(!beforeSightings.TryGetValue(name,out history) || !history.TryGetValue(e.Time.Ticks,out prior) ||
+                    !config.Covert.TryGetValue(name,out current) || current.DeathTicks>=e.Time.Ticks)continue;
+                // Roll back from the earliest affected observation. ObservePilots
+                // then reapplies surviving reports, including same-second sightings.
+                foreach(long time in history.Keys.Where(k=>k>=e.Time.Ticks).ToArray())history.Remove(time);
+                checks.Remove(name);changed=true;
+                if(current.Manual || current.DismissedTicks>=e.Time.Ticks){
+                    if(prior==null)prior=new CovertRecord();
+                    prior.Manual=current.Manual;prior.Rank=current.Rank;prior.Source=current.Source;
+                    prior.DismissedTicks=current.DismissedTicks;
+                }
+                if(prior==null)config.Covert.Remove(name);else config.Covert[name]=prior;
+            }
+            return changed;
+        }
         internal bool ObservePilots(IEnumerable<Signal> rows,DateTime now)
         {
             bool dirty=false;
+            long cutoff=now.AddSeconds(-Math.Max(600,config.RiskSeconds)).Ticks;
+            foreach(var pair in beforeSightings.ToArray()){
+                while(pair.Value.Count>0 && pair.Value.First().Key<cutoff)pair.Value.Remove(pair.Value.First().Key);
+                if(pair.Value.Count==0)beforeSightings.Remove(pair.Key);
+            }
             foreach(var key in config.Covert.Where(p=>p.Value.Rank<2 && Math.Max(p.Value.SeenTicks,p.Value.DismissedTicks)<now.AddDays(-1).Ticks).Select(p=>p.Key).ToArray()){
                 config.Covert.Remove(key);dirty=true;
             }
@@ -63,8 +97,12 @@ namespace LocalWatch
                 foreach(var name in e.Targets){
                     if(String.IsNullOrWhiteSpace(name) || name.Length>37 || (e.Observation!=null && !e.Observation.Names.Contains(name,StringComparer.OrdinalIgnoreCase) && !String.Equals(name,e.HullFollowupPilot,StringComparison.OrdinalIgnoreCase)))continue;
                     CovertRecord r;
-                    if(!config.Covert.TryGetValue(name,out r))r=config.Covert[name]=new CovertRecord();
+                    bool existed=config.Covert.TryGetValue(name,out r);
+                    if(!existed)r=config.Covert[name]=new CovertRecord();
                     if(e.Time.Ticks<=Math.Max(r.SeenTicks,r.DeathTicks))continue;
+                    SortedDictionary<long,CovertRecord> history;
+                    if(!beforeSightings.TryGetValue(name,out history))beforeSightings[name]=history=new SortedDictionary<long,CovertRecord>();
+                    history[e.Time.Ticks]=existed?r.Snapshot():null;
                     dirty=true;
                     bool moving=r.SystemId!=0 && r.SystemId!=e.At.Id && r.UntilTicks>e.Time.Ticks;
                     if(r.SystemId!=e.At.Id){r.Trail.Insert(0,e.At.Id);if(r.Trail.Count>5)r.Trail.RemoveAt(5);}

@@ -24,6 +24,7 @@ namespace LocalWatch
         public readonly string Link,BackupLink;
         public readonly bool IsBattle;
         public readonly string[] Pilots;
+        internal string ReportKey;
         static string BattleLink(string value)
         {
             Uri uri;
@@ -236,7 +237,12 @@ namespace LocalWatch
         {
             return Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==device)??Screen.FromHandle(main);
         }
-        public void Push(Window main,Settings settings,Cue cue,int level,string title,string detail,long killId,string primary=null,string backup=null,string distance=null,string label=null,string[] pilots=null)
+        internal void Retract(HashSet<string> keys)
+        {
+            if(queue.Items.RemoveAll(i=>i.ReportKey!=null && keys.Contains(i.ReportKey))==0)return;
+            LayoutCards();if(queue.Items.Count==0){timer.Stop();Hide();}
+        }
+        public void Push(Window main,Settings settings,Cue cue,int level,string title,string detail,long killId,string primary=null,string backup=null,string distance=null,string label=null,string[] pilots=null,string reportKey=null)
         {
             if(!IsVisible){
                 var work=Destination(settings.EdgeScreen,new WindowInteropHelper(main).Handle).WorkingArea;
@@ -253,12 +259,12 @@ namespace LocalWatch
                 Show();
                 if(!SetWindowPos(new WindowInteropHelper(this).Handle,new IntPtr(-1),target.X,target.Y,w,h,0x0010)){Hide();return;}
             }
-            Enqueue(cue,level,title,detail,killId,settings,primary,backup,distance,label,pilots);
+            Enqueue(cue,level,title,detail,killId,settings,primary,backup,distance,label,pilots,reportKey);
         }
-        internal void Enqueue(Cue cue,int level,string title,string detail,long killId=0,Settings settings=null,string primary=null,string backup=null,string distance=null,string label=null,string[] pilots=null)
+        internal void Enqueue(Cue cue,int level,string title,string detail,long killId=0,Settings settings=null,string primary=null,string backup=null,string distance=null,string label=null,string[] pilots=null,string reportKey=null)
         {
             long now=clock.ElapsedMilliseconds;
-            queue.Add(new EdgeItem(now,cue,level,title,detail,killId,settings,primary,backup,distance,label,pilots),now);LayoutCards();timer.Start();
+            queue.Add(new EdgeItem(now,cue,level,title,detail,killId,settings,primary,backup,distance,label,pilots){ReportKey=reportKey},now);LayoutCards();timer.Start();
         }
     }
 
@@ -337,7 +343,7 @@ namespace LocalWatch
         {
             ShowEdge(Cue.BattleReport,1,title,detail,primary:primary,backup:backup);
         }
-        void ShowEdge(Cue cue,int tone,string title,string detail,string key=null,long killId=0,string primary=null,string backup=null,string distance=null,string label=null,string[] pilots=null)
+        void ShowEdge(Cue cue,int tone,string title,string detail,string key=null,long killId=0,string primary=null,string backup=null,string distance=null,string label=null,string[] pilots=null,string reportKey=null)
         {
             if(!interactive || !startupHandled || !config.EdgeAlerts || exiting || editing)return;
             if(key!=null){
@@ -348,7 +354,7 @@ namespace LocalWatch
             }
             try{
                 if(edge==null)edge=new EdgeWindow(config.EdgeLeft);
-                edge.Push(Main,config,cue,tone,title,detail,killId,primary,backup,distance,label,pilots);
+                edge.Push(Main,config,cue,tone,title,detail,killId,primary,backup,distance,label,pilots,reportKey);
             }catch(Exception e){CloseEdges();Log("桌面滑条显示失败："+e.Message,true);}
         }
         void ShowReports(List<SoundSite> sites)
@@ -369,7 +375,7 @@ namespace LocalWatch
                 string message=change>0?String.Join("、",site.Evidence):report.Brief;
                 var pilots=site.Groups.Concat(site.Ranks.Keys).Concat(report.Targets).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 ShowEdge(cue,config.RangeTone(site.Hops),report.Place,message,distance:Tactical.AlertDistance(site.Place,site.Hops),
-                    label:change==0?null:site.Reason(change),pilots:pilots);
+                    label:change==0?null:site.Reason(change),pilots:pilots,reportKey:report.BubbleKey);
             }
             previousSites=sites.ToDictionary(s=>s.Place);
         }

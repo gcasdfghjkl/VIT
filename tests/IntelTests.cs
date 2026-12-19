@@ -147,8 +147,70 @@ namespace LocalWatch
             var book=new LogBook(atlas);book.Update(folder,"Fleet\r\nScout");
             Check(book.Intel.Count==2 && book.Intel.Single(e=>e.Channel=="Fleet").Hull==source.Hull && book.Intel.Single(e=>e.Channel=="Scout").Hull=="","multiple channel logs retain separate facts past the 400-line display limit");
         }
+        static void CheckWhiteCorrections(Universe atlas)
+        {
+            var now=DateTime.UtcNow;
+            Func<int,string,string> line=(age,text)=>"[ "+now.AddSeconds(-age).ToString("yyyy.MM.dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)+" ] Scout > "+text;
+            string dir=Directory.CreateDirectory("check/white-corrections").FullName;
+            string file=Path.Combine(dir,"Fleet_20261218_010000_111.txt");
+            string duplicate=Path.Combine(dir,"Fleet_20261218_010000_222.txt");
+            const string body="T-ZWA1 Grey Veil";
+            string[] rows={line(30,body),line(25,"Drake")};
+            File.WriteAllLines(file,rows);File.WriteAllLines(duplicate,rows);
+            var book=new LogBook(atlas);
+            Action<ScreenFrame> update=f=>book.Update(dir,"Fleet","",f,null,true);
+            Func<LinkInk,ScreenFrame> shot=ink=>{
+                var f=new ScreenFrame();
+                f.Rows.Add(new[]{new ScreenWord("T-ZWA1",LinkInk.Plain),new ScreenWord("Grey Veil",ink)});return f;
+            };
+            update(null);
+            Check(book.Intel.Count==2 && book.Intel.All(e=>e.Targets.Contains("Grey Veil")),"text pilot and ship follow-up are provisional");
+            update(shot(LinkInk.Unknown));
+            Check(book.Intel.Count==2 && book.Retracted.Count==0,"unknown ink cannot veto a text pilot");
+            update(shot(LinkInk.Plain));
+            Check(book.Intel.Count==0 && book.Retracted.Count==2 && book.Retracted.All(e=>e.Targets.Single()=="Grey Veil") &&
+                book.Events.Single(e=>e.Text==body).Colored,"white invalidates text-only danger and inferred ship, once per logical row");
+            var gold=shot(LinkInk.Entity);update(gold);
+            Check(book.Intel.Count==2 && book.Retracted.Count==0,"new amber link restores context");
+            var white=shot(LinkInk.Plain);update(white);update(null);update(white);
+            var copy=shot(LinkInk.Plain);copy.SampleId=white.SampleId;update(copy);
+            Check(book.Intel.Count==2 && book.Retracted.Count==0,"duplicate clients, cached frame and copy are one vote");
+            update(shot(LinkInk.Unknown));update(shot(LinkInk.Plain));
+            Check(book.Intel.Count==2,"unknown sample breaks consecutive white votes");
+            update(shot(LinkInk.Entity));update(shot(LinkInk.Plain));
+            Check(book.Intel.Count==2,"amber resets pending white");
+            update(null);update(shot(LinkInk.Plain));
+            Check(book.Intel.Count==0 && book.Retracted.Count==2,"two independent white captures remove a confirmed link");
+            update(gold);
+            Check(book.Intel.Count==0 && book.Retracted.Count==0,"replaying an old amber frame cannot restore a corrected pilot");
+            File.WriteAllLines(duplicate,rows.Take(1));update(null);
+            Check(book.Intel.Count==0 && book.Events.All(e=>e.Targets.Length==0),"truncated client reread inherits correction without a frame");
+            update(shot(LinkInk.Entity));
+            Check(book.Intel.Any(e=>e.Targets.Contains("Grey Veil")),"fresh amber can restore a twice-corrected pilot");
+
+            const string fact="4-HWWF Grey Veil Drake";
+            File.WriteAllLines(file,new[]{line(20,fact),line(10,"O-0ERG Grey Veil nv")});
+            File.WriteAllText(duplicate,"");book=new LogBook(atlas);update(null);
+            Check(book.Intel.First().HullMemoryAt!=DateTime.MinValue,"provisional pilot seeds hull memory");
+            var correction=new ScreenFrame();correction.Rows.Add(new[]{new ScreenWord(fact,LinkInk.Plain)});update(correction);
+            Check(book.Intel.Count==2 && book.Intel.Last().Targets.Length==0 && book.Intel.Last().Hull!="" &&
+                book.Intel.First().Hull=="" && book.Intel.First().Targets.Single()=="Grey Veil" && book.Retracted.Single().Text==fact,
+                "independent hull danger remains, but corrected pilot cannot seed memory or veto another report");
+
+            File.WriteAllLines(file,new[]{line(8,"T-ZWA1 Grey Veil, Vex Marlow nv")});book=new LogBook(atlas);
+            Func<LinkInk,ScreenFrame> pair=ink=>{
+                var f=new ScreenFrame();f.Rows.Add(new[]{new ScreenWord("T-ZWA1",LinkInk.Entity),new ScreenWord("Grey Veil",ink,true),
+                    new ScreenWord("Vex Marlow",LinkInk.Entity,true),new ScreenWord("nv",LinkInk.Plain)});return f;
+            };
+            update(pair(LinkInk.Entity));update(pair(LinkInk.Plain));
+            Check(book.Intel.Single().Targets.Length==2,"one white sample cannot remove one member of a confirmed roster");
+            update(pair(LinkInk.Plain));
+            Check(book.Intel.Single().Targets.Single()=="Vex Marlow" && book.Retracted.Single().Targets.Single()=="Grey Veil",
+                "mixed correction retracts only the lost link and keeps the other amber pilot");
+        }
         static void VerifyChannelEvents(Universe atlas)
         {
+            CheckWhiteCorrections(atlas);
             var book=new LogBook(atlas);
             var now=DateTime.UtcNow;
             string header="[ "+now.ToString("yyyy.MM.dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)+" ] Vex Marlow > ";

@@ -13,7 +13,7 @@ using Windows.Media.Ocr;
 namespace LocalWatch
 {
     // A color is evidence of a link boundary, not of the entity type.
-    enum LinkInk { Plain, Entity, Channel }
+    enum LinkInk { Unknown, Plain, Entity, Channel }
     sealed class ScreenWord
     {
         internal readonly string Text;
@@ -26,6 +26,8 @@ namespace LocalWatch
         static readonly Regex linkBreak=new Regex(@"\*|\s{2,}|[,，;；/|:：()（）]",RegexOptions.Compiled);
         static readonly Regex pilotShape=new Regex(@"^[A-Za-z0-9_][A-Za-z0-9'._ -]*$",RegexOptions.Compiled);
         static readonly Regex latinLetter=new Regex("[A-Za-z]",RegexOptions.Compiled);
+        static long nextSample;
+        internal long SampleId=System.Threading.Interlocked.Increment(ref nextSample);
         internal readonly DateTime At=DateTime.UtcNow;
         internal readonly List<ScreenWord[]> Rows=new List<ScreenWord[]>();
         static readonly Regex words=new Regex(@"[a-zA-Z0-9'._-]+|[\u4e00-\u9fff]+",RegexOptions.Compiled);
@@ -67,9 +69,41 @@ namespace LocalWatch
                 }
             }
         }
+        sealed class Evidence
+        {
+            internal int Rank;
+            internal ScreenWord[] Colors;
+            internal bool Conflict;
+        }
+        static void Record(Dictionary<Signal,Evidence> samples,Signal source,ScreenWord[] colors,int rank,int visible)
+        {
+            // Key strips punctuation, so compare at each original letter/digit,
+            // not by spelling. A color break inside an ASCII token is unreliable.
+            int n=0;
+            for(int i=0;i<source.Text.Length && n<visible;i++){
+                char c=source.Text[i];if(!Char.IsLetterOrDigit(c))continue;
+                var word=colors[n];if(word.Ink==LinkInk.Unknown)return;
+                if(n>0 && c<128 && source.Text[i-1]<128 && Char.IsLetterOrDigit(source.Text[i-1]) &&
+                    (word.Ink!=colors[n-1].Ink || (word.Gap && word!=colors[n-1])))return;
+                n++;
+            }
+            Evidence prior;
+            if(!samples.TryGetValue(source,out prior) || rank>prior.Rank){
+                samples[source]=new Evidence{Rank=rank,Colors=colors};return;
+            }
+            if(rank<prior.Rank)return;
+            // Engines share the same pixels. Equal-quality disagreement is not
+            // a vote for either reading, regardless of which one yields names.
+            for(int i=0;i<colors.Length;i++){
+                var a=prior.Colors[i];var b=colors[i];
+                if(a.Ink!=b.Ink || (i>0 && a.Ink==LinkInk.Entity && colors[i-1].Ink==LinkInk.Entity &&
+                    (a.Gap && a!=prior.Colors[i-1])!=(b.Gap && b!=colors[i-1]))){prior.Conflict=true;break;}
+            }
+        }
         internal Dictionary<Signal,Signal> Match(Universe map,Signal[] recent,string[] keywords,string[] marked=null)
         {
             var result=new Dictionary<Signal,Signal>();
+            var samples=new Dictionary<Signal,Evidence>();
             var known=new HashSet<string>(recent.Select(e=>e.Pilot).Concat(recent.SelectMany(e=>e.Targets)).Concat(marked??new string[0]).Where(s=>!String.IsNullOrEmpty(s)),StringComparer.OrdinalIgnoreCase);
             var bodies=recent.Select(e=>{var body=Key(e.Text);return new{Entry=e,Body=body,Fuzzy=FuzzyKey(body)};}).Where(x=>x.Body.Length>=3).ToArray();
             if(bodies.Length==0)return result;
@@ -89,9 +123,8 @@ namespace LocalWatch
                             int visible=Key(shortTail.Replace(candidate.Entry.Text,"")).Length;
                             int offset=text.Length-visible;
                             if(visible<3 || offset<=0 || glyphs[offset-1]==glyphs[offset])continue;
-                            var colors=glyphs.Skip(offset).Concat(Enumerable.Repeat(new ScreenWord("",LinkInk.Plain),candidate.Body.Length-visible)).ToArray();
-                            var match=Analyze(map,candidate.Entry,keywords,colors,known);
-                            if(match!=null && match.Targets.Length>0)result[candidate.Entry]=match;
+                            var colors=glyphs.Skip(offset).Concat(Enumerable.Repeat(new ScreenWord("",LinkInk.Unknown),candidate.Body.Length-visible)).ToArray();
+                            Record(samples,candidate.Entry,colors,1,visible);
                         }
                     }
                 }
@@ -115,14 +148,12 @@ namespace LocalWatch
                 if(ties.Any(x=>x.Entry.Time!=e.Time || x.Entry.Pilot!=e.Pilot || x.Entry.Channel!=e.Channel || x.Entry.Text!=e.Text))continue;
                 var color=glyphs.Skip(start).ToArray();
                 if(color.Length==0)continue;
-                foreach(var x in ties){
-                    // Client histories can differ. Context inference must own its row.
-                    var enhanced=Analyze(map,x.Entry,keywords,color,known);
-                    // Multiple OCR languages may return the same log row. Do not
-                    // overwrite an amber pilot with an all-white second pass.
-                    Signal prior;
-                    if(enhanced!=null && (!result.TryGetValue(x.Entry,out prior) || prior.Targets.Length==0))result[x.Entry]=enhanced;
-                }
+                foreach(var x in ties)Record(samples,x.Entry,color,usedFuzzy?2:3,color.Length);
+            }
+            foreach(var pair in samples){
+                if(pair.Value.Conflict)continue;
+                var enhanced=Analyze(map,pair.Key,keywords,pair.Value.Colors,known);
+                if(enhanced!=null && (pair.Value.Rank!=1 || enhanced.Targets.Length>0))result[pair.Key]=enhanced;
             }
             return result;
         }
@@ -136,7 +167,7 @@ namespace LocalWatch
         static Signal Analyze(Universe map,Signal source,string[] keywords,ScreenWord[] color,HashSet<string> known)
         {
             string body=source.Text;
-            var mask=body.ToCharArray();var pilots=new List<string>();
+            var mask=body.ToCharArray();var white=body.ToCharArray();var pilots=new List<string>();
             var plainWords=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int n=0,begin=-1,last=-1,plainBegin=-1,plainLast=-1;LinkInk ink=LinkInk.Plain;
             for(int i=0;i<=body.Length;i++){
@@ -156,17 +187,21 @@ namespace LocalWatch
                 if(w!=null){
                     ink=w.Ink;
                     if(ink==LinkInk.Plain){if(plainBegin<0)plainBegin=i;plainLast=i;}
-                    else if(begin<0)begin=i;
+                    else{
+                        white[i]='|';
+                        if(ink!=LinkInk.Unknown && begin<0)begin=i;
+                    }
                     last=i;n++;
                 }
             }
             // Only Classify (amber spans) populated pilots. A white occurrence
             // of the same spelling is not evidence against the linked occurrence.
-            var entry=new Signal{Pilot=source.Pilot,Text=body,Time=source.Time,Channel=source.Channel,Colored=true,PlainWords=plainWords.ToArray()};
+            var entry=new Signal{Pilot=source.Pilot,Text=body,Time=source.Time,Channel=source.Channel,Colored=true,PlainWords=plainWords.ToArray(),WhiteMask=new string(white)};
             // Apply the user's rule to the original text, never to invented OCR words.
             // In enhanced recognition mode, white words are explicitly excluded and only color-verified amber links may become pilot IDs.
             ChannelIntel.Analyze(map,entry,false,null,keywords,new string(mask),pilots.ToArray(),true,plainWords,known);
-            return ChannelIntel.Accepts(entry,keywords) || source.Kind=="安全"?entry:null;
+            // A verified white correction can revoke an earlier keyword exemption (e.g. DU).
+            return ChannelIntel.Accepts(entry,keywords) || source.Kind=="安全" || color.All(w=>w.Ink==LinkInk.Plain)?entry:null;
         }
         static void Hide(char[] mask,int start,int end){for(int i=start;i<end;i++)mask[i]='|';}
         static void Classify(Universe map,string body,int begin,int end,char[] mask,List<string> pilots,HashSet<string> known)
@@ -213,20 +248,23 @@ namespace LocalWatch
         {
             int r=(rgb>>16)&255,g=(rgb>>8)&255,b=rgb&255;
             int v=Math.Max(r,Math.Max(g,b)),d=v-Math.Min(r,Math.Min(g,b));
-            if(v<89 || d<v*.28)return LinkInk.Plain;
+            if(v>=150 && d<=v*.15)return LinkInk.Plain;
+            if(v<89 || d<v*.28)return LinkInk.Unknown;
             if(v==r && d>=v*.42 && g>=b && (g-b)*60>=24*d && (g-b)*60<=52*d)return LinkInk.Entity;
             if(v==b && (r-g)*60>=-25*d && (r-g)*60<=22*d)return LinkInk.Channel;
-            return LinkInk.Plain;
+            return LinkInk.Unknown;
         }
         internal static LinkInk Vote(int[] pixels,int width,int x,int y,int right,int bottom)
         {
-            int gold=0,blue=0,total=0;
+            int gold=0,blue=0,white=0,total=0;
             for(int j=Math.Max(0,y);j<Math.Min(bottom,pixels.Length/width);j++)
                 for(int i=Math.Max(0,x);i<Math.Min(right,width);i++){
                     int p=pixels[j*width+i];if(((p>>16)&255)<89 && ((p>>8)&255)<89 && (p&255)<89)continue;
-                    total++;var ink=Ink(p);if(ink==LinkInk.Entity)gold++;if(ink==LinkInk.Channel)blue++;
+                    total++;var ink=Ink(p);if(ink==LinkInk.Entity)gold++;if(ink==LinkInk.Channel)blue++;if(ink==LinkInk.Plain)white++;
                 }
-            return gold>=3 && gold*2>total?LinkInk.Entity:blue>=3 && blue*2>total?LinkInk.Channel:LinkInk.Plain;
+            if(gold>=3 && gold*2>total)return LinkInk.Entity;
+            if(blue>=3 && blue*2>total)return LinkInk.Channel;
+            return white>=3 && white*2>total && (gold+blue)*5<total?LinkInk.Plain:LinkInk.Unknown;
         }
         internal ScreenFrame Capture(Zone zone)
         {
@@ -249,9 +287,9 @@ namespace LocalWatch
                 var ink=Ink(p);
                 int r=(p>>16)&255,g=(p>>8)&255,b=p&255;
                 int v=Math.Max(r,Math.Max(g,b));
-                if(ink!=LinkInk.Plain)links++;
+                if(ink==LinkInk.Entity || ink==LinkInk.Channel)links++;
                 if(v>=120)lit++;
-                key=unchecked(key*31+(int)ink+(v>145?4:0));
+                key=unchecked(key*31+(int)ink+(v>145?4:v>=89?8:0));
             }
             if(zone!=null && zone==last && cached!=null && hash==key && (DateTime.UtcNow-cached.At).TotalSeconds<15)return cached;
             var frame=new ScreenFrame();
@@ -298,13 +336,14 @@ namespace LocalWatch
         ScreenFrame screenFrame;
         bool capturing,picking;
         string screenHint;
+        const string ScreenBackgroundHint="使用时请禁用游戏频道的「浅色背景」。";
         void ScreenState(string text)
         {
             if(screenHint==text)return;
             screenHint=text;
             var button=Get<Button>("ScreenLogButton");
             button.Foreground=UI.Ink(config.LogZone!=null && config.LogZone.Enabled?"#7DD3FC":"#A1A1AA");
-            button.ToolTip="彩色频道识别 "+text+"\n点击框选、暂停或清除。仅增强已匹配的频道日志。";
+            button.ToolTip="彩色频道识别 "+text+"\n"+ScreenBackgroundHint+"\n点击框选、暂停或清除。仅增强已匹配的频道日志。";
             var label=Get<TextBlock>("ScreenStatus");label.Text=text;label.ToolTip=button.ToolTip;
             label.Visibility=config.LogZone==null?System.Windows.Visibility.Collapsed:System.Windows.Visibility.Visible;
         }
@@ -315,6 +354,7 @@ namespace LocalWatch
             button.Click+=delegate{
                 var menu=new ContextMenu{PlacementTarget=button,Background=UI.Ink("#18181C"),Foreground=UI.Ink("#FAFAFA")};
                 menu.Items.Add(new MenuItem{Header="彩色频道  /  "+screenHint,IsEnabled=false});
+                menu.Items.Add(new MenuItem{Header=ScreenBackgroundHint,IsEnabled=false});
                 var pick=new MenuItem{Header="框选 EVE 频道正文…"};pick.Click+=delegate{PickLog();};menu.Items.Add(pick);
                 var current=config.LogZone;
                 if(current!=null){

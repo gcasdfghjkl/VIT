@@ -35,11 +35,12 @@ namespace LocalWatch
                 while(!closed){
                     var name=Candidates().FirstOrDefault(NeedsCheck);
                     if(name==null)return;
+                    var original=config.Covert[name];
                     var result=new CheckResult{Until=DateTime.UtcNow.AddMinutes(2),Status="未能核验"};
                     try{
                         var p=(await Lookup.Resolve(Lookup.Names(name))).Single();
                         if(closed)return;
-                        if(!Candidates().Contains(name,StringComparer.OrdinalIgnoreCase))continue;
+                        if(!Candidates().Contains(name,StringComparer.OrdinalIgnoreCase) || config.Covert[name]!=original)continue;
                         if(p.Found && String.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase)){
                             CovertRecord record;
                             if(!config.Covert.TryGetValue(name,out record) || (record.PilotId!=0 && record.PilotId!=p.Id)){
@@ -57,6 +58,8 @@ namespace LocalWatch
                         }else if(!p.Found)result.Status="ESI 未匹配";
                     }catch(Exception){if(closed)return;}
                     if(closed)return;
+                    CovertRecord active;
+                    if(!config.Covert.TryGetValue(name,out active) || active!=original || active.UntilTicks<=DateTime.UtcNow.Ticks)continue;
                     checks[name]=result;
                     foreach(var key in checks.Where(k=>k.Value.Until<DateTime.UtcNow).Select(k=>k.Key).ToList())checks.Remove(key);
                     UpdateOverlay();

@@ -24,6 +24,14 @@ namespace LocalWatch
             var restored=js.Deserialize<Settings>(json);CovertRecord.Normalize(restored,now.AddMinutes(6));
             var old=restored.Covert[name.ToUpperInvariant()];
             Check(old.State=="已失联" && old.Tags.Black==7 && old.SeenTicks==now.Ticks && old.SystemId==e.At.Id,"restart retains evidence not alert");
+            Check(t.RetractPilots(rows) && !config.Covert.ContainsKey(name),"white correction removes unsupported observation and invalidates query");
+            config.Covert[name]=new CovertRecord{Manual=true,Rank=2,Source="手动疑似"};
+            t.ObservePilots(rows,now);
+            var later=e.Clone();later.Time=now.AddSeconds(2);later.At=atlas.Stars.Values.Skip(1).First();later.Hull="";
+            t.ObservePilots(new[]{later},later.Time);
+            t.RetractPilots(rows);t.ObservePilots(new[]{later},later.Time);
+            var kept=config.Covert[name];
+            Check(kept.Manual && kept.Rank==2 && kept.Trail.SequenceEqual(new[]{later.At.Id}) && kept.Hull=="","replay preserves manual identity and independent location only");
             board.Main.Close();
         }
     }

@@ -373,8 +373,11 @@ namespace LocalWatch
                 await Task.Run(()=>log.Update(path,channel,words,frame,marked,colorEnabled));
                 if(closed || version!=settingsRevision)return;
                 if(frame!=null && frame==screenFrame)ScreenState(frame.Rows.Count==0?"未见彩色链接":log.MatchedRows==0?"等待匹配日志":"已匹配 "+log.MatchedRows+" 行");
-                if(!Object.ReferenceEquals(displayedIntel,log.Intel) || logStatus!=log.Status){
+                if(log.Retracted.Count>0 || !Object.ReferenceEquals(displayedIntel,log.Intel) || logStatus!=log.Status){
+                    bool save=RetractPilots(log.Retracted);
                     ChooseHome(log.Positions,false);SetScanSource(log);DisplayReports();
+                    if(save)board.Save();
+                    if(log.Retracted.Count>0)board.CorrectReports(log.Retracted,reports);
                 }
             }
             catch(Exception e){Write("Logs","日志读取失败");Get<TextBlock>("Logs").ToolTip=e.Message;return;}

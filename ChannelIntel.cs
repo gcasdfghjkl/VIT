@@ -988,7 +988,9 @@ namespace LocalWatch
                     candidates=e.Targets;
                 }else{
                     e.Targets=new string[0];
-                    hasUnparsedText=residualWord.IsMatch(cleaned);
+                    // A verified white remainder is prose, not an anonymous sighting.
+                    // Keep the legacy fallback only for text with no screen evidence.
+                    hasUnparsedText=!e.Colored && residualWord.IsMatch(cleaned);
                 }
             }else{
                 var foundPilots=new List<string>();

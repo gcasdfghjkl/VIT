@@ -18,6 +18,18 @@ namespace LocalWatch
         {
             Check(atlas.Find("Zarzakh").Region=="雅斯纳·扎赫" && atlas.Find("Manifest").Region=="始源星域","CCP 20261211 region names");
             Check(ScreenReader.Ink(0xD98D00)==LinkInk.Entity && ScreenReader.Ink(0x6868E1)==LinkInk.Channel && ScreenReader.Ink(0xBBBBBB)==LinkInk.Plain,"screen ink samples");
+            Func<int[],LinkInk> vote=p=>ScreenReader.Vote(p,p.Length,0,0,p.Length,1);
+            Check(vote(new[]{0,0,0})==LinkInk.Unknown && vote(new[]{0xFFFFFF,0xFFFFFF})==LinkInk.Unknown &&
+                vote(new[]{0x808080,0x808080,0x808080})==LinkInk.Unknown && vote(new[]{0xFF0000,0xFF0000,0xFF0000})==LinkInk.Unknown,
+                "missing, sparse, dim and unrelated ink are not white evidence");
+            Check(vote(new[]{0xFFFFFF,0xEEEEEE,0xBBBBBB,0})==LinkInk.Plain &&
+                vote(new[]{0xFFFFFF,0xEEEEEE,0xBBBBBB,0xD98D00,0xD98D00})==LinkInk.Unknown,"require a clear neutral foreground for white");
+            using(var blank=new Bitmap(16,16,PixelFormat.Format32bppRgb)){
+                var reader=new ScreenReader();var zone=new Zone();var first=reader.ReadImage(blank,zone);
+                Check(first.SampleId>0 && reader.ReadImage(blank,zone).SampleId==first.SampleId,"cache reuse keeps the same OCR sample");
+                blank.SetPixel(0,0,Color.White);
+                Check(reader.ReadImage(blank,zone).SampleId>first.SampleId,"changed pixels create an independent OCR sample");
+            }
             foreach(var file in new[]{"color-sample-fig1-amber.png","color-sample-fig2-indigo.png"}){
                 string path=Path.Combine(".agents/collab/research",file);
                 if(!File.Exists(path))continue;
@@ -47,7 +59,7 @@ namespace LocalWatch
             var wrapped=new ScreenFrame();
             wrapped.Rows.Add(new[]{gold("Bink"),gold("Wang"),new ScreenWord("hound, went",LinkInk.Plain)});
             wrapped.Rows.Add(new[]{new ScreenWord("FH-",LinkInk.Plain)});
-            wrapped.Rows.Add(new[]{new ScreenWord(directionLog.Text,LinkInk.Plain)});
+            wrapped.BeginEngine();wrapped.Rows.Add(new[]{new ScreenWord(directionLog.Text,LinkInk.Unknown)});
             var sourceImage=Environment.GetEnvironmentVariable("VIT_CHAT_FIXTURE");
             if(!String.IsNullOrEmpty(sourceImage))using(var image=new Bitmap(sourceImage)){
                 var real=new ScreenReader().ReadImage(image,null);
@@ -65,7 +77,7 @@ namespace LocalWatch
             ChannelIntel.Context(goldOnly,new[]{whitePrior}.ToList(),atlas);
             ChannelIntel.ReconcileWithHistory(goldOnly,new[]{whitePrior}.ToList());
             Check(goldOnly.Targets.SequenceEqual(new[]{"Black Meow Cat"}),"previous roster cannot contaminate amber report");
-            Check(amberReport.Colored && amberReport.Targets.SequenceEqual(new[]{"Bink Wang"}) && amberReport.Hull=="猎犬级" && amberReport.PlainWords.Contains("went"),"only yellow pilot survives wrapped direction and white OCR retry");
+            Check(amberReport.Colored && amberReport.Targets.SequenceEqual(new[]{"Bink Wang"}) && amberReport.Hull=="猎犬级" && amberReport.PlainWords.Contains("went"),"only yellow pilot survives wrapped direction and inconclusive OCR retry");
             var clipped=new ScreenFrame();
             clipped.Rows.Add(new[]{new ScreenWord("D3STlNYM",LinkInk.Plain),gold("Bink"),gold("Wang"),new ScreenWord("hound, went",LinkInk.Plain)});
             var duplicate=directionLog.Clone();
@@ -99,6 +111,26 @@ namespace LocalWatch
             wf.Rows.Add(new[]{new ScreenWord("T-ZWA1",LinkInk.Plain),new ScreenWord("Fake",LinkInk.Plain),new ScreenWord("Pilot",LinkInk.Plain),new ScreenWord("Sabre",LinkInk.Plain)});
             var pureRes=wf.Match(atlas,new[]{pureWhite},new string[0])[pureWhite];
             Check(pureRes.Colored && pureRes.At==atlas.Find("T-ZWA1") && pureRes.Hull=="剑齿虎级" && pureRes.Targets.Length==0,"pure white OCR line keeps system and ship but excludes white text as pilot ID");
+            Func<string,ScreenWord> white=s=>new ScreenWord(s,LinkInk.Plain);
+            var du=new Signal{Text="Vex Marlow DU",DuPilot="Vex Marlow",Pilot="Scout",Time=frame.At,Channel="wc.Vale"};
+            var revoke=new ScreenFrame();revoke.Rows.Add(new[]{white(du.Text)});
+            var withdrawn=revoke.Match(atlas,new[]{du},new[]{"forbidden"})[du];
+            Check(withdrawn.Colored && withdrawn.DuPilot==null && !ChannelIntel.Accepts(withdrawn,new[]{"forbidden"}),"all-white DU revocation reaches replay even without keyword exemption");
+            var retry=new ScreenFrame();retry.Rows.Add(new[]{gold("Vex Marlow"),white("DU")});
+            retry.BeginEngine();retry.Rows.Add(new[]{white(du.Text)});
+            Check(retry.Match(atlas,new[]{du},new string[0]).Count==0,"equally reliable language conflict is inconclusive");
+            retry.Rows.Reverse();
+            Check(retry.Match(atlas,new[]{du},new string[0]).Count==0,"language conflict does not favor the first result");
+            retry.Rows[1]=new[]{gold("Vex Mar1ow"),white("DU")};
+            Check(retry.Match(atlas,new[]{du},new string[0])[du].DuPilot==null,"exact white evidence outranks fuzzy amber");
+            var weak=new ScreenFrame();weak.Rows.Add(new[]{white("T-ZWA1"),new ScreenWord("Fake Pilot",LinkInk.Unknown),white("Sabre")});
+            Check(weak.Match(atlas,new[]{pureWhite},new string[0]).Count==0,"uncertain name ink leaves original analysis untouched");
+            weak.Rows[0]=new[]{white("T-ZWA1 Fa"),gold("ke Pilot"),white("Sabre")};
+            Check(weak.Match(atlas,new[]{pureWhite},new string[0]).Count==0,"misaligned color boundary inside a token cannot invent a name");
+            var repeated=new Signal{Text="T-ZWA1* Vex Marlow Vex Marlow Sabre",Pilot="Scout",Time=frame.At,Channel="wc.Vale"};
+            var positions=new ScreenFrame();positions.Rows.Add(new[]{white("T-ZWA1* Vex Marlow"),gold("Vex Marlow"),white("Sabre")});
+            var positioned=positions.Match(atlas,new[]{repeated},new string[0])[repeated];
+            Check(positioned.WhiteMask=="T-ZWA1* Vex Marlow ||| |||||| Sabre" && positioned.Targets.SequenceEqual(new[]{"Vex Marlow"}),"white evidence is positional, not a blacklist of repeated spellings");
             // 2.4.3-beta.2: OCR confusable matching (L/1, O/0) + spaced ID preservation + suspected dropper ID display.
             var fuzzySig=new Signal{Text="L-VXTK* Black Meow Cat nv",Time=frame.At,Channel="wc.Vale",Pilot="Scout"};
             wf.Rows.Clear();
