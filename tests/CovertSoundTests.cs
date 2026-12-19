@@ -49,7 +49,7 @@ namespace LocalWatch
             records["Scout"].DeathTicks=0;probable.AddRecords(records);
             board.RecordSiteEvents(new List<SoundSite>{possible});board.RecordSiteEvents(new List<SoundSite>{probable});
             var entry=board.History[0];
-            Check(board.History.Count==2 && entry.Cause=="大概率隐投" && entry.Body.Contains("来源测试") &&
+            Check(board.History.Count==2 && entry.Cause=="概率隐投" && entry.Body.Contains("来源测试") &&
                 entry.Body.Contains("诱导记录：白：3 黑：12") && entry.Body.Contains("捕鲸者") && entry.Body.Contains("活跃隐投火力") &&
                 !entry.Detail.Contains("来源测试") && !entry.Caption.Contains("来源测试"),"marker provenance only in event body");
             board.RecordSiteEvents(new List<SoundSite>(both));board.RecordSiteEvents(new List<SoundSite>(both));

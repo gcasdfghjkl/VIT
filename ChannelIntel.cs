@@ -1083,7 +1083,7 @@ namespace LocalWatch
         // https://github.com/zkillboard/zkillboard/blob/master/information/faq.md#character-labels
         internal const string HistoryHelp="zKillboard · BLOPS 角色标签\n过去 90 天内，该角色曾驾驶黑隐特勤战列舰（Black Ops），\n作为攻击方出现在击杀报告中。\n这只反映历史战报，不代表当前正在隐投。\n仅命中 CYNO 或轻拦联判，不等于命中 BLOPS。";
         public string Help {get{return "本次依据："+Basis+"\n\n"+HistoryHelp;}}
-        public string Level {get{return Rank==5?"确认投子小组":Rank==4?"掘金者确认":Rank==3?"大概率隐投":Rank==2?"疑似隐投":Rank==1?"可能隐投":HasCovertHistory?HistoryLabel:"疑似隐投";}}
+        public string Level {get{return Rank==5?"确认投子小组":Rank==4?"掘金者确认":Rank==3?"概率隐投":Rank==2?"疑似隐投":Rank==1?"可能隐投":HasCovertHistory?HistoryLabel:"疑似隐投";}}
         public string Label {get{return Name==""?"星系线索":Name;}}
         public string Detail {get{return Level+" "+Label+" "+Latest.Place+" "+(Manual?"投子清单":Evidence.WatchReason)+" "+Latest.Clock+" "+DisplayTime.Zone+(Name==""?"":" "+Verification)+(Interdictor==null?"":" · 轻拦 "+Interdictor.Place+" "+Interdictor.Clock);}}
     }

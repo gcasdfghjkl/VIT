@@ -3,7 +3,7 @@
 > Updated by DSH Coordinator / `fast-worker`. Shared-file locks (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) must be recorded here before editing.
 
 ## Active Locks
-- None. 2.10.1: Covert 101 + Update 57 passed (scoped by request); staged package verified.
+- None. 2.10.2: 概率隐投 wording only; Covert 101 + Intel 111 passed.
 
 ## Pending Handoffs
 - **COVERT-V6 — 已授权 2.10.1**：见 [隐投标定、预警及本地目击记录](covert-v6.md)。同步开发更新三级容错、合并按钮。仅测试 Covert 和 Update。
