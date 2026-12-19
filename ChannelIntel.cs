@@ -26,6 +26,7 @@ namespace LocalWatch
         static readonly Regex cynoTag=new Regex(@"\b(?:cyno|hotdrop)\b|诱导",Flags);
         static readonly Regex cloakTag=new Regex(@"\bcloak(?:ed|y)?\b|隐身",Flags);
         static readonly Regex nvWord=new Regex(@"(?<![a-z0-9])nv(?![a-z0-9])",Flags);
+        static readonly Regex unknownHull=new Regex(@"(?:舰型|船型)?不明",Flags);
         const string departure=@"(?<![a-z0-9])(?:clr|clear(?:ed)?)(?![a-z0-9])|已清|清空|已走";
         static readonly Regex clearReply=new Regex(@"^\s*(?:"+departure+@"|safe|安全)\s*[!！.。]*$",Flags);
         internal static bool IsReportCue(string word){return IsHedgeWord(word) || IsWormholeText(word) || clearReply.IsMatch(word) || nvWord.IsMatch(word) || inquiry.IsMatch(word) || tacticalCue.IsMatch(word) || word.Equals("K162",StringComparison.OrdinalIgnoreCase);}
@@ -114,15 +115,19 @@ namespace LocalWatch
         }
         internal static bool ContainsAsciiToken(string text,string term)
         {
-            if(String.IsNullOrEmpty(text) || String.IsNullOrEmpty(term))return false;
-            for(int start=0;start<=text.Length-term.Length;){
+            return TokenIndex(text,term,0)>=0;
+        }
+        internal static int TokenIndex(string text,string term,int start)
+        {
+            if(String.IsNullOrEmpty(text) || String.IsNullOrEmpty(term))return -1;
+            while(start<=text.Length-term.Length){
                 int i=text.IndexOf(term,start,StringComparison.OrdinalIgnoreCase);
-                if(i<0)return false;
+                if(i<0)return -1;
                 int end=i+term.Length;
-                if((i==0 || !AsciiAlphaNumeric(text[i-1])) && (end==text.Length || !AsciiAlphaNumeric(text[end])))return true;
+                if((i==0 || !AsciiAlphaNumeric(text[i-1])) && (end==text.Length || !AsciiAlphaNumeric(text[end])))return i;
                 start=i+1;
             }
-            return false;
+            return -1;
         }
         static int ParseCount(string q)
         {
@@ -428,8 +433,17 @@ namespace LocalWatch
         {
             message.Hull=previous.Hull;
             message.HighValue=message.HighValue || previous.HighValue;
+            message.ShuttlePilots=previous.ShuttlePilots;
             message.IsShuttle=previous.IsShuttle && message.WatchReason=="" && !message.HighValue;
             message.HullMemoryAt=previous.Time;
+        }
+        static void MergeShuttleRows(Signal previous,Signal message)
+        {
+            var raw=message.Observation;
+            if(previous.ShuttlePilots==null || message.Targets.Length<2 || raw==null || raw.Names.Length==0)return;
+            // Replace a named pilot's old evidence, retaining only other exact IDs.
+            message.ShuttlePilots=message.Targets.Where(name=>message.ShuttleRow(name) ||
+                (previous.ShuttleRow(name) && !raw.Names.Contains(name,StringComparer.OrdinalIgnoreCase))).ToArray();
         }
         static bool AdditionalPilot(Signal previous,Signal message)
         {
@@ -583,6 +597,7 @@ namespace LocalWatch
                 message.Targets=(fromSameSender?previous.Targets.Concat(normalized):normalized)
                     .Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
             }
+            if(fromSameSender)MergeShuttleRows(previous,message);
             bool carry=CanCarry(previous,message);
             if(message.WatchReason=="" && (carry || fromSameSender))message.WatchReason=previous.WatchReason;
             if(message.Hull==""){
@@ -703,6 +718,7 @@ namespace LocalWatch
             if(sameContext){
                 if(!entry.Colored && sameSenderExplicit && prev.Targets.Length>0){
                     entry.Targets=prev.Targets.Concat(entry.Targets).Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToArray();
+                    MergeShuttleRows(prev,entry);
                 }
                 if(entry.Hull=="" && prev.Hull!="" && CanCarry(prev,entry)){
                     CarryHull(prev,entry);
@@ -825,7 +841,7 @@ namespace LocalWatch
                 // text must not hide a hull or a system from the tactical parser.
                 knownPilots=null;e.Targets=new string[0];e.Observation=null;
             }
-            e.Kind="发言";e.Quantity="";e.ReportedGroup=e.EssRaid=false;e.DuPilot=null;e.HullFollowupPilot=null;
+            e.Kind="发言";e.Quantity="";e.ReportedGroup=e.EssRaid=false;e.DuPilot=null;e.HullFollowupPilot=null;e.ShuttlePilots=null;
             if(topic.IsMatch(e.Text))return;
             string body=StripReport(e,ref masked);
             if(!local && !e.KillReport){
@@ -956,6 +972,7 @@ namespace LocalWatch
             // Strip only hard tactical delimiters & counts (never chop middle of spaced pilot names like "Black Out" or "The Reaper").
             string cleaned=hardDelimWords.Replace(multiWordNoise.Replace(numbers.Replace(unsafeText.Replace(text,"|"),"|"),"|"),"|");
             cleaned=tacticalCue.Replace(cleaned,"|");
+            if(cleaned.Contains("不明"))cleaned=unknownHull.Replace(cleaned,"|");
             if(excludedIdWords==null && e.PlainWords!=null && e.PlainWords.Length>0)
                 excludedIdWords=new HashSet<string>(e.PlainWords,StringComparer.OrdinalIgnoreCase);
             string[] candidates=new string[0];
@@ -1020,7 +1037,10 @@ namespace LocalWatch
                     candidates=e.Targets;
                 }
             }
-            if(!local && (e.Targets.Length>0 || e.Hull!=""))e.Observation=new HullObservation(e,t,roster??e.Targets,rawAmbiguous!="");
+            if(!local && (e.Targets.Length>0 || e.Hull!="")){
+                e.Observation=new HullObservation(e,t,roster??e.Targets,rawAmbiguous!="");
+                if(e.Hull!="" && rawAmbiguous=="")e.ShuttlePilots=HullObservation.ShuttleRows(e,t,roster??e.Targets);
+            }
             string known=String.Join("/",e.Targets.Take(2));
             if(known=="" && !skipTextPilots && rawAmbiguous!="")known=rawAmbiguous;
             bool report=risky || custom || (!local && places.Count==1 && (known!=""||e.Quantity!=""||e.Hull!=""||hasUnparsedText));
@@ -1152,7 +1172,7 @@ namespace LocalWatch
                 if(count==0 && !e.EssTheft && !e.ReportedGroup){history.RemoveAt(i);continue;}
                 var view=e.Clone();view.Targets=remaining;view.Observation=null;
                 view.Quantity=count>0?count.ToString():"";
-                view.Hull=view.WatchReason="";view.HighValue=view.IsShuttle=false;
+                view.Hull=view.WatchReason="";view.HighValue=view.IsShuttle=false;view.ShuttlePilots=null;
                 ChannelIntel.RefreshSummary(view);history[i]=view;
             }
         }

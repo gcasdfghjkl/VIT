@@ -55,6 +55,23 @@ namespace LocalWatch
             Check(chart.RowHistory(report.Clone(),"Atlas Scout")==null,"same system different report");
             frame.Watches.Remove(area);frame.Watches.Remove(b);report.Targets=new[]{"Vex Marlow"};render();
             Check(chart.HistoryMarks.Single().Item1.Top<chart.PilotLinks.Single().Item1.Top,"single pilot keeps header help");
+            var mixed=new Signal{Time=now,Text="4-HWWF Vex Marlow Shuttle, PilotTwo nv"};
+            ChannelIntel.Analyze(atlas,mixed,false,null,new string[0]);
+            var normal=IntelFrame.Build(new[]{mixed},now,75,true);
+            chart.SetIntel(normal,75);chart.InvalidateVisual();chart.UpdateLayout();
+            var bitmap=new RenderTargetBitmap(1100,680,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(chart);
+            Check(chart.PilotLinks.Count==2 && chart.TagButtons.Count==8 && !normal.LowPriority.Contains(at.Id),"mixed bubble keeps both pilots and normal priority");
+            foreach(var link in chart.PilotLinks){
+                var r=link.Item1;var pixel=new byte[4];
+                bitmap.CopyPixels(new Int32Rect((int)r.X-1,(int)r.Y+6,1,1),pixel,4,0);
+                bool grey=pixel[0]==79 && pixel[1]==69 && pixel[2]==69;
+                Check(grey==(link.Item2=="Vex Marlow"),"shuttle background only on matching row: "+link.Item2);
+            }
+            var close=chart.CloseButtons.Single().Item1;
+            var preview=new CroppedBitmap(bitmap,new Int32Rect((int)close.Right-310,(int)close.Top-5,316,104));
+            var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(preview));
+            using(var file=File.Create("check/shuttle-rows.png"))encoder.Save(file);
         }
     }
 }

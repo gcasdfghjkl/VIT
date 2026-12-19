@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.9.1.0")]
-[assembly: AssemblyFileVersion("2.9.1.0")]
-[assembly: AssemblyInformationalVersion("2.9.1")]
+[assembly: AssemblyVersion("2.9.2.0")]
+[assembly: AssemblyFileVersion("2.9.2.0")]
+[assembly: AssemblyInformationalVersion("2.9.2")]
 
 namespace LocalWatch
 {
@@ -231,7 +231,7 @@ namespace LocalWatch
         [StructLayout(LayoutKind.Sequential)] struct NativeRect { public int Left,Top,Right,Bottom; }
 
         public const string SmtUrl="https://github.com/Slazanger/SMT";
-        public const string CcpPolicyUrl="https://developers.eveonline.com/license-agreement";
+        public const string CcpPolicyUrl="https://support.eveonline.com/hc/en-us/articles/8564030965660-Third-Party-Policies";
         static void OpenLink(string url)
         {
             try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}catch{}
@@ -245,6 +245,7 @@ namespace LocalWatch
             win.Get<TextBlock>("WelcomeVersion").Text=Updater.CurrentVersion;
             win.Get<Button>("WelcomeSmtLink").Click+=delegate{OpenLink(SmtUrl);};
             win.Get<Button>("WelcomePolicyLink").Click+=delegate{OpenLink(CcpPolicyUrl);};
+            RiskNotice.Populate(win.Get<StackPanel>("RiskNoticeBody"));
             var accept=win.Get<Button>("AcceptWelcome");
             if(onAccept!=null){
                 var elapsed=new Stopwatch();
@@ -280,6 +281,7 @@ namespace LocalWatch
             win.MaxHeight=Math.Max(win.MinHeight,SystemParameters.WorkArea.Height-24);
             if(owner.IsVisible)win.Owner=owner;
             win.Get<Button>("CloseChanges").Click+=delegate{win.Close();};
+            win.Get<Button>("OpenRiskNotice").Click+=delegate{RiskNotice.Show(win);};
             return win;
         }
         internal void ShowChangesOnce(Action<Window> display)
@@ -307,6 +309,7 @@ namespace LocalWatch
             win.Get<Button>("OpenReleases").Click+=delegate{OpenLink(Updater.ReleasesPageUrl);};
             win.MaxHeight=Math.Max(350,SystemParameters.WorkArea.Height-24);
             win.Get<Button>("OpenChanges").Click+=delegate{CreateChanges(win).ShowDialog();};
+            win.Get<Button>("OpenRiskNotice").Click+=delegate{RiskNotice.Show(win);};
             win.Get<Button>("OpenSmt").Click+=delegate{OpenLink(SmtUrl);};
             win.Get<Button>("OpenWelcome").Click+=delegate{
                 if(openWelcome!=null)openWelcome();

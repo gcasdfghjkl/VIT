@@ -11,7 +11,11 @@ try {
 } finally {$embedded.Dispose()}
 $version=(Get-Item -LiteralPath $binary).VersionInfo.ProductVersion
 if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:-beta\.[0-9]+)?$') {throw 'Build a valid release version first'}
-$files=@($binary,'JumpBridges.txt','BETA.txt','FEEDBACK.txt','README.md','HELP.md')
+$notice='.agents\collab\risk-notice.md'
+$files=@($binary,'JumpBridges.txt','BETA.txt','FEEDBACK.txt','README.md','HELP.md',$notice)
+$risk=$assembly.GetManifestResourceStream('risk-notice.md')
+if (!$risk) {throw 'Missing embedded risk notice; rebuild first'}
+try {if ((Get-FileHash -InputStream $risk).Hash -ne (Get-FileHash $notice).Hash) {throw 'Risk notice changed; rebuild first'}} finally {$risk.Dispose()}
 $manual=$assembly.GetManifestResourceStream('HELP.md')
 try {if ((Get-FileHash -InputStream $manual).Hash -ne (Get-FileHash HELP.md).Hash) {throw 'Manual changed; rebuild first'}} finally {$manual.Dispose()}
 foreach ($file in @('BETA.txt','README.md','FEEDBACK.txt')) {
@@ -30,7 +34,7 @@ $archive=[System.IO.Compression.ZipFile]::OpenRead($zip)
 try {
     if (Compare-Object @($files | ForEach-Object {[IO.Path]::GetFileName($_)}) $archive.Entries.FullName) {throw 'Unexpected archive contents'}
     foreach ($entry in $archive.Entries) {
-        $original=if ($entry.Name -eq 'VIT.exe') {$binary} elseif ($entry.Name -eq 'QuickStart.txt') {'BETA.txt'} else {$entry.Name}
+        $original=if ($entry.Name -eq 'VIT.exe') {$binary} elseif ($entry.Name -eq 'QuickStart.txt') {'BETA.txt'} elseif ($entry.Name -eq 'risk-notice.md') {$notice} else {$entry.Name}
         $stream=$entry.Open()
         try {
             if ((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash -LiteralPath $original).Hash) {throw 'ZIP integrity failure'}

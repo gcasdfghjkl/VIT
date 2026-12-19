@@ -33,6 +33,9 @@ namespace LocalWatch
             var bar=new ProgressBar{Maximum=WaitMs,Height=4,Margin=new Thickness(0,20,0,18),Foreground=(Brush)Resources["InkWarn"],Background=(Brush)Resources["WellBg"]};
             body.Children.Add(bar);
             var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
+            var notice=new Button{Content="风险须知全文",Height=36,Padding=new Thickness(8,0,8,0),Margin=new Thickness(0,0,10,0)};
+            notice.Click+=delegate{RiskNotice.Show(this);};
+            actions.Children.Add(notice);
             var cancel=new Button{Content="取消",IsCancel=true,Height=36,Width=88,Margin=new Thickness(0,0,10,0)};
             actions.Children.Add(cancel);actions.Children.Add(Accept);body.Children.Add(actions);
             var elapsed=new Stopwatch();

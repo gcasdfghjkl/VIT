@@ -58,9 +58,50 @@ namespace LocalWatch
             var second=parse(55,"O-0ERG PilotTwo Hound");second.Pilot=normal.Pilot;
             Check(frame(new[]{second,normal}).Watches.Single().Name=="PilotTwo","original solo hull clears only that pilot after roster merge");
         }
+        static void CheckShuttleRows(Universe atlas)
+        {
+            var now=DateTime.UtcNow;
+            Func<int,string,Signal> parse=(age,text)=>{
+                var e=new Signal{Time=now.AddSeconds(-age),Text=text,Channel="Fleet",Pilot="Reporter"};
+                ChannelIntel.Analyze(atlas,e,false,null,new string[0]);return e;
+            };
+            Action<Signal[]> mixed=rows=>{
+                var frame=IntelFrame.Build(rows,now,75,true);
+                var shown=frame.Bubbles.Single();
+                Check(shown.Targets.Length==2 && shown.ShuttleRow("VEX MARLOW") && !shown.ShuttleRow("PilotTwo") &&
+                    !shown.IsShuttle && !frame.LowPriority.Contains(shown.At.Id) && !frame.Shuttles.Contains(shown.At.Id),
+                    "only the shuttle pilot in a mixed report: "+shown.Text+" / "+String.Join(",",shown.Targets));
+            };
+            foreach(string text in new[]{"Vex Marlow Caldari Shuttle, PilotTwo nv","PilotTwo nv，Vex Marlow 穿梭机",
+                "Vex Marlow Shuttle PilotTwo nv","Vex Marlow Shuttle, PilotTwo","PilotTwo unknown, Vex Marlow Shuttle",
+                "Vex Marlow 穿梭机，PilotTwo 舰型不明","Vex Marlow Shuttle, PilotTwo Drake"})mixed(new[]{parse(1,"4-HWWF "+text)});
+            var colored=new Signal{Time=now,Text="4-HWWF PilotTwo nv, Vex Marlow Shuttle",Colored=true};
+            ChannelIntel.Analyze(atlas,colored,false,null,new string[0],colored.Text.Replace("PilotTwo","||||||||").Replace("Vex Marlow","||||||||||"),new[]{"PilotTwo","Vex Marlow"});
+            mixed(new[]{colored});
+            var solo=parse(10,"4-HWWF Vex Marlow Shuttle");
+            mixed(new[]{solo,parse(1,"4-HWWF PilotTwo nv")});
+            mixed(new[]{parse(10,"4-HWWF PilotTwo nv"),parse(1,"4-HWWF Vex Marlow Shuttle")});
+            var follow=parse(1,"PilotTwo nv");ChannelIntel.Context(follow,new[]{solo}.ToList(),atlas);
+            mixed(new[]{follow});
+            Check(solo.IsShuttle && solo.Targets.Length==1,"merge does not mutate original shuttle report");
+            var team=parse(2,"4-HWWF Vex Marlow, PilotTwo, Shuttle");
+            Check(team.Targets.Length==2 && !team.IsShuttle && !team.Targets.Any(team.ShuttleRow),"unassigned fleet hull cannot tint a pilot");
+            var list=parse(2,"4-HWWF Vex Marlow, PilotTwo Shuttle");
+            Check(!list.IsShuttle && !list.Targets.Any(list.ShuttleRow),"a roster with one trailing ship is not an explicit pair");
+            var truncated=parse(2,"4-HWWF PilotOne Shuttle, PilotTwo Shuttle, PilotThree Shuttle, PilotFour Shuttle, PilotFive nv");
+            Check(truncated.Targets.Length==4 && truncated.Targets.All(truncated.ShuttleRow) && !truncated.IsShuttle,"unknown fifth pilot outside visible rows keeps the group at normal priority");
+            Check(!parse(2,"4-HWWF +2 PilotTwo Shuttle").IsShuttle,"an unnamed second pilot also prevents demotion");
+            Check(parse(2,"4-HWWF Vex Marlow Shuttle, PilotTwo Shuttle").IsShuttle,"two confirmed shuttles retain low priority");
+            var changed=IntelFrame.Build(new[]{solo,parse(6,"4-HWWF PilotTwo nv"),parse(2,"4-HWWF Vex Marlow Drake")},now,75,true);
+            Check(!changed.Bubbles.Single().ShuttleRow("Vex Marlow"),"replacement hull removes stale row");
+            var memory=parse(1,"T-ZWA1 Vex Marlow, PilotTwo nv");
+            ChannelIntel.ReconcileWithHistory(memory,new[]{solo}.ToList());
+            mixed(new[]{memory});
+        }
         static void CheckHullMemory(Universe atlas)
         {
             CheckCurrentHull(atlas);
+            CheckShuttleRows(atlas);
             var start=DateTime.UtcNow.AddMinutes(-30);
             Func<int,string,Signal> parse=(sec,text)=>{
                 var e=new Signal{Channel="Fleet",Time=start.AddSeconds(sec),Text=text,Pilot="Scout"+sec};

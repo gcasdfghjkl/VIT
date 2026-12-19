@@ -10,7 +10,7 @@
     Map = @{ Sources = 'Chart.cs','Projection.cs','Space.cs','World.cs','AtlasCards.cs'; Resources = 'Universe.tsv','TacticalMaps.tsv','Regions.tsv','WestA.tsv'; Tests = 'tests\MapTests.cs' }
     Bridges = @{ Sources = 'Bridges.cs','AuthorBridges.cs','Navigation.cs'; Resources = 'JumpBridges.json'; Tests = 'tests\BridgesTests.cs' }
     Workspace = @{ Sources = 'Workspace.cs','Themes.cs','Splash.cs','Desktop.cs'; Resources = 'Main.xaml','Slot.xaml','Tune.xaml','Sample.xaml','VIT.ico','VIT.xaml','Wordmark.xaml'; Tests = 'tests\WorkspaceTests.cs' }
-    Welcome = @{ Sources = 'Manual.cs','LocalRisk.cs'; Resources = 'Welcome.xaml','Changes.xaml','About.xaml','HELP.md'; Tests = 'tests\WelcomeTests.cs' }
+    Welcome = @{ Sources = 'Manual.cs','LocalRisk.cs','RiskNotice.cs'; Resources = 'Welcome.xaml','Changes.xaml','About.xaml','HELP.md','.agents\collab\risk-notice.md,risk-notice.md'; Tests = 'tests\WelcomeTests.cs' }
     Threat = @{ Sources = 'Lookup.cs','PilotLinks.cs','Threat.cs','Notable.cs','BattleReport.cs'; Tests = 'tests\ThreatTests.cs' }
     Integration = @{ Sources = 'App.cs','Tactical.cs'; Tests = 'tests\IntegrationTests.cs' }
     Update = @{ Sources = 'UpdateDownload.cs','UpdateInstall.cs'; Tests = 'tests\DownloadTests.cs','tests\UpdateTests.cs' }

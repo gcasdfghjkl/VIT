@@ -3,8 +3,10 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Image=System.Windows.Controls.Image;
@@ -15,6 +17,36 @@ namespace LocalWatch
     partial class Tests
     {
         const string ExpectedSupport="请给游戏ID：Meow Star Technology转账ISK，有任何问题请邮件Meow Star Technology";
+        static void RiskNoticeChecks(Window guide)
+        {
+            string source;
+            using(var reader=new StreamReader(typeof(RiskNotice).Assembly.GetManifestResourceStream("risk-notice.md")))source=reader.ReadToEnd();
+            var expected=Regex.Replace(source,@"\[([^\]]+)\]\(https://[^)]+\)","$1").Replace("*","").Replace("`","")
+                .Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries)
+                .Select(s=>Regex.Replace(Regex.Replace(s,@"^#{1,3} ",""),"^- ","•  ")).ToArray();
+            var paragraphs=guide.Get<StackPanel>("RiskNoticeBody").Children.Cast<TextBlock>().ToArray();
+            var shown=paragraphs.Select(p=>new TextRange(p.ContentStart,p.ContentEnd).Text).ToArray();
+            Check(shown.Length==51 && shown.SequenceEqual(expected),"every approved risk paragraph in order");
+            Check(paragraphs.All(p=>p.ActualHeight>0 && p.TextWrapping==TextWrapping.Wrap),"all notice paragraphs laid out and wrapped");
+            var links=paragraphs.SelectMany(p=>p.Inlines.OfType<Hyperlink>()).Select(l=>l.NavigateUri.AbsoluteUri).ToArray();
+            Check(links.Length==3 && links.SequenceEqual(Regex.Matches(source,@"https://[^)]+\b").Cast<Match>().Select(m=>m.Value)),"EULA, policy and Team Security hyperlinks");
+            Check(shown[shown.Length-5]=="Author’s Ramblings" && !shown.Skip(shown.Length-4).Any(p=>Regex.IsMatch(p,@"[\u4e00-\u9fff]")),"author section is English only");
+            var final=paragraphs.Last().Inlines.LastInline as Bold;
+            Check(final!=null && final.FontWeight==FontWeights.Bold && new TextRange(final.ContentStart,final.ContentEnd).Text==
+                "Your account, Your risk, Your call. If you can live with it, use it. If you can’t, don’t.","bold author sign-off");
+
+            var dialog=RiskNotice.Create(guide);
+            Render(dialog,"risk");
+            var view=((DockPanel)dialog.Content).Children.OfType<ScrollViewer>().Single();
+            var end=((StackPanel)view.Content).Children.OfType<TextBlock>().Last();
+            view.ScrollToBottom();view.UpdateLayout();
+            Render(dialog,"risk-end");
+            double top=end.TranslatePoint(new System.Windows.Point(),view).Y;
+            Check(view.ScrollableHeight>0 && view.ScrollableWidth<1 && top>=0 && top+end.ActualHeight<=view.ActualHeight+1 &&
+                new TextRange(end.ContentStart,end.ContentEnd).Text==shown.Last(),"full risk notice scrolls to the visible final paragraph");
+            dialog.Close();
+        }
+
         static void WelcomeChecks(Dashboard board,Settings settings)
         {
             Check(!settings.FirstRunSeen && !Settings.Parse("{}").FirstRunSeen,"welcome defaults off for new and upgraded settings");
@@ -67,10 +99,10 @@ namespace LocalWatch
             CollectText((DependencyObject)guide.Content,output);
             Check(output.ToString().Contains("反馈群 1134050509"),"welcome feedback group");
             Check(output.ToString().Contains(Dashboard.SourceWarning),"welcome identifies trusted sources");
+            RiskNoticeChecks(guide);
             string text=output.ToString();
-            foreach(string phrase in new[]{"账号合规与风险提示","自行评估并承担账号使用风险","本工具选区截图只在内存中处理，不保存或上传。","角色查询和威胁分析仅提交上面列出的名字或角色 ID。",
-                "使用 ESI 定位时，角色名与角色 ID、手填星系名、框选坐标和 Client ID 可能写入配置，刷新令牌由当前 Windows 用户的 DPAPI 加密后保存。",
-                "LocalThreat","可分享","GitHub","跳桥授权","请不要分享配置文件。","没有游戏内存读取、缓存抓取、自动按键或持续剪贴板监听。","SMT"})
+            foreach(string phrase in new[]{"VIT 使用前风险须知","临时限制或永久封禁账号","多开情报汇总","启用频道情报后的自动外发","请不要分享配置文件。",
+                "三步快速上手","星系定位与跳桥星图","本地名单选区监控","频道情报与战术气泡","SMT"})
                 Check(text.Contains(phrase),"welcome disclosure: "+phrase);
             guide.Get<Button>("AcceptWelcome").IsEnabled=true;
             guide.Get<Button>("AcceptWelcome").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -87,7 +119,8 @@ namespace LocalWatch
                 Check(panel.Children.OfType<ScrollViewer>().Single().ScrollableHeight<1,"all changes, contact and risk fit at default size");
                 var body=new System.Text.StringBuilder();CollectText((DependencyObject)win.Content,body);
                 Check((string)win.Tag==Updater.CurrentVersion && body.ToString().Contains(Updater.CurrentVersion),"release guide must match this build");
-                foreach(string phrase in new[]{ExpectedSupport,Dashboard.SourceWarning,"特别关注","重启更新","账号风险","反馈群 1134050509","使用感受","反馈 BUG"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
+                foreach(string phrase in new[]{ExpectedSupport,Dashboard.SourceWarning,"穿梭机","风险须知","账号风险","反馈群 1134050509","使用感受","反馈 BUG"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
+                Check(win.Get<Button>("OpenRiskNotice")!=null,"release notes link to full risk notice");
                 win.Get<Button>("CloseChanges").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             };
             upgraded.ShowChangesOnce(show);upgraded.ShowChangesOnce(show);
@@ -102,7 +135,7 @@ namespace LocalWatch
             about.Close();
             var aboutWin=board.CreateAboutDialog();
             Check(aboutWin.Get<TextBlock>("AboutVersion").Text==ExpectedVersion && aboutWin.Get<TextBlock>("AboutInspiration").Text.Contains("SMT") &&
-                aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null,"About version, credit and guide links");
+                aboutWin.Get<Button>("OpenSmt")!=null && aboutWin.Get<Button>("OpenWelcome")!=null && aboutWin.Get<Button>("OpenRiskNotice")!=null,"About version, credit and guide links");
             Check(aboutWin.Get<TextBlock>("AboutAuthor").Text=="冬玥喵" && aboutWin.Get<TextBlock>("AboutGameId").Text=="black meow cat","About dialog shows author and game ID");
             Render(aboutWin,"about");
             var aboutText=new System.Text.StringBuilder();CollectText((DependencyObject)aboutWin.Content,aboutText);

@@ -73,7 +73,23 @@ namespace LocalWatch
         internal string[] AmberPilots;
         internal string DuPilot;
         internal bool PartialDeparture {get{return DuPilot!=null && Kind=="去向不明";}}
-        public bool Local,Inferred,HighValue,Colored,IsShuttle,SpecialWatch,EssTheft,Likely;
+        public bool Local,Inferred,HighValue,Colored,SpecialWatch,EssTheft,Likely;
+        // The hull parser sees only known ships. Recheck coverage whenever the
+        // visible roster changes. ShuttlePilots is replaced, never mutated.
+        internal string[] ShuttlePilots;
+        internal bool ShuttleRow(string name){return ShuttlePilots!=null && ShuttlePilots.Contains(name,StringComparer.OrdinalIgnoreCase);}
+        bool shuttle;
+        public bool IsShuttle {
+            get {
+                if(!shuttle)return false;
+                if(Observation!=null && Observation.Names.Length>Targets.Length && !Observation.Names.All(ShuttleRow))return false;
+                int count;
+                if(Int32.TryParse(Quantity.Trim('+'),out count) && count>Math.Max(1,Targets.Length) &&
+                    (Observation==null || count>Observation.Names.Length))return false;
+                return Targets.Length<2 || Targets.All(ShuttleRow);
+            }
+            set {shuttle=value;}
+        }
         public bool Wormhole,KillReport,OwnLoss;
         public long ReportKillId;
         public string Victim="";

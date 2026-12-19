@@ -55,6 +55,8 @@ namespace LocalWatch
                 d.DrawRoundedRectangle(Ink("#65316F"),null,new Rect(at.X-3,at.Y-1,width+6,18),4,4);
                 DrawHistoryMark(d,new Point(at.X+width-8,at.Y+8),"#FFE1FA",name+" · "+history.Level+"\n"+history.Help);
                 width-=21;
+            }else if(report.Targets.Length>1 && report.ShuttleRow(name)){
+                d.DrawRoundedRectangle(Ink("#45454F"),null,new Rect(at.X-3,at.Y-1,width+6,18),4,4);
             }
             bool favorite=IsFavorite(name);
             var text=Note(favorite?"★ "+name:name,favorite?"#FFE081":history==null?"#93DBFF":"#FFF4FF",13,Math.Max(20,width));

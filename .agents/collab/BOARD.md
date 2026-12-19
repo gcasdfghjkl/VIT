@@ -3,7 +3,14 @@
 > Updated by DSH Coordinator / `fast-worker`. Shared-file locks (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) must be recorded here before editing.
 
 ## Active Locks
-- All locks released. No Claude.
+- None.
+
+## Pending Handoffs
+- None.
+
+## Task Queue (v2.9.2 stable)
+- **RISK-001 — Done**: risk292 (GPT 6.3 Astra) integrated the approved `.agents/collab/risk-notice.md` verbatim, including the English-only Author’s Ramblings and bold sign-off. Lead wired first-run, About, update guide and package verification; docs292 synchronized docs. Keep this file as the single source, without translation or softening.
+- Lead implemented individual shuttle tint, normal priority for mixed reports and regression coverage after review292's analysis. Staged checks: Intel 111, Overlay 24, Welcome 59, Integration 675 (869 total). Package integrity verified.
 
 ## Task Queue (v2.9.1 stable)
 - Done: events291 implemented event snapshots and details; docs291 synced docs and reviewed WPF renders. review291 returned AGY_ERROR; lead traced dispatch, implemented BR thresholds (including low-sec), delayed KMs, links and lookup stars. Staged gates: Sound 97, Favorites 28, Integration 675, Threat 22, Workspace 39, Welcome 54, Edge 38. 953 scoped checks passed.

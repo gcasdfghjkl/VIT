@@ -1,5 +1,7 @@
 # VIT UI ↔ Code-Behind Interface Contracts
 
+2.9.2: RISK-001, Welcome.xaml StackPanel RiskNoticeBody filled by RiskNotice.Populate(StackPanel). About.xaml and Changes.xaml Button OpenRiskNotice opens RiskNotice.Show(Window). Existing IDs, confirmation flow and keys remain. Source: embedded risk-notice.md from .agents/collab/risk-notice.md, no duplicate copy.
+
 2.9.1: lead adds Main.xaml TextBlock BattleProgress in the zKB footer, controlled by Tactical, independent from connection and tab updates.
 
 2.9.1: lead adds Main.xaml Button LookupFavorite to each Pilots row, handled by Dashboard. events291 may add HistoryDetail, HistoryBody, HistoryLocate, HistoryBack, HistoryPrimary, HistoryBackup in SoundHistory.xaml for event drill-down, retaining HistoryRows, Grip, all previous names and resource keys. Keep SelectHistory as map navigation helper.
