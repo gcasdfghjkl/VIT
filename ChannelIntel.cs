@@ -25,11 +25,16 @@ namespace LocalWatch
         static readonly Regex tacticalCue=new Regex(@"(?<![a-z0-9'._-])ansi(?:blex)?(?![a-z0-9'._-])|跳桥|"+interdiction,Flags);
         static readonly Regex cynoTag=new Regex(@"\b(?:cyno|hotdrop)\b|诱导",Flags);
         static readonly Regex cloakTag=new Regex(@"\bcloak(?:ed|y)?\b|隐身",Flags);
+        const string bucketTerm=@"(?<![a-z0-9'._-])(?:mtus?|mobile\s+tractor\s+units?)(?![a-z0-9'_-]|\.[a-z0-9])|垃圾桶|踢桶(?:人)?|移[动動]式?[牵牽]引[装裝]置";
+        static readonly Regex bucketWord=new Regex(@"^(?:"+bucketTerm+@")$",Flags);
+        static readonly Regex bucketCue=new Regex(@"(?:(?:正在|在)?(?:踢|打|拆|偷|炸|攻击|摧毁)(?:了|掉)?\s*(?:我的|他的|我们的)?\s*|正在|在|(?<![a-z0-9'._-])(?:shooting|killing|hunting|attacking|bashing)\s+(?:(?:my|our|the|an?)\s+)?)?(?:"+bucketTerm+@")(?:\s+(?:hunter|killer|basher)s?\b)?",Flags);
+        static readonly Regex bucketQuestion=new Regex(@"[?？吗嗎么麼]|有没有|有无|谁在|谁的|哪里|在哪|怎么|\b(?:who|where|what|any|anyone|does|did|can)\b",Flags);
+        static readonly Regex bucketDenied=new Regex(@"没有|不是|并非|未见|没在|不踢|没踢|无人在|\b(?:no|not|without)\b",Flags);
         static readonly Regex nvWord=new Regex(@"(?<![a-z0-9])nv(?![a-z0-9])",Flags);
         static readonly Regex unknownHull=new Regex(@"(?:舰型|船型)?不明",Flags);
         const string departure=@"(?<![a-z0-9])(?:clr|clear(?:ed)?)(?![a-z0-9])|已清|清空|已走";
         static readonly Regex clearReply=new Regex(@"^\s*(?:"+departure+@"|safe|安全)\s*[!！.。]*$",Flags);
-        internal static bool IsReportCue(string word){return IsHedgeWord(word) || IsWormholeText(word) || clearReply.IsMatch(word) || nvWord.IsMatch(word) || inquiry.IsMatch(word) || tacticalCue.IsMatch(word) || word.Equals("K162",StringComparison.OrdinalIgnoreCase);}
+        internal static bool IsReportCue(string word){return IsHedgeWord(word) || IsWormholeText(word) || clearReply.IsMatch(word) || nvWord.IsMatch(word) || inquiry.IsMatch(word) || tacticalCue.IsMatch(word) || bucketWord.IsMatch(word) || word.Equals("K162",StringComparison.OrdinalIgnoreCase);}
         static readonly Regex localClear=new Regex(departure,Flags);
         static readonly Regex duReply=new Regex(@"^\s*(?<name>[a-z0-9_][a-z0-9'._ -]*?)(?:\s*\*\s*[+＋]?\s*|\s*[+＋]\s*|\s+)du\s*[!.！。]*$",Flags);
         public static string ClearState(Signal e){return e.DuPilot==null && localClear.IsMatch(e.Text??"")?"离开本地":"去向不明";}
@@ -154,6 +159,19 @@ namespace LocalWatch
         {
             return keys.Length==0 || e.Kind=="安全" || e.DuPilot!=null || e.SpecialWatch || e.EssTheft || e.Wormhole || e.KillReport || MatchAny(e.Text,keys);
         }
+        internal static bool BucketReport(Signal e)
+        {
+            if(e==null || e.Kind!="危险" || e.Local || e.KillReport || e.DuPilot!=null || e.Targets.Length==0)return false;
+            string body=e.ColorMask??e.Text??"";
+            if(!bucketCue.IsMatch(body) || bucketQuestion.IsMatch(body) || statusQuestion.IsMatch(body) || inquiry.IsMatch(body) ||
+                bucketDenied.IsMatch(body) || safe.IsMatch(unsafeText.Replace(body,"|")))return false;
+            // Context and reconciliation can add names to the display. Never persist a borrowed ID.
+            foreach(string name in e.Targets){
+                if(bucketWord.IsMatch(name) || !ContainsAsciiToken(e.Text,name))return false;
+                if(e.Colored && (e.AmberPilots==null || !e.AmberPilots.Contains(name,StringComparer.OrdinalIgnoreCase)))return false;
+            }
+            return bucketCue.Matches(body).Cast<Match>().Any(m=>!InsideKnownPilot(body,m.Index,m.Length,e.Targets));
+        }
         public static int SplitKnown(string name,HashSet<string> known,List<string> pilots)
         {
             if(known==null || known.Count==0 || String.IsNullOrWhiteSpace(name))return 0;
@@ -169,7 +187,7 @@ namespace LocalWatch
             if(ways[0]==1 && pilots!=null)for(int i=0;i<n;i=next[i])pilots.Add(String.Join(" ",parts,i,next[i]-i));
             return ways[0];
         }
-        internal static bool InsideKnownPilot(string body,int start,int len,HashSet<string> knownPilots)
+        internal static bool InsideKnownPilot(string body,int start,int len,ICollection<string> knownPilots)
         {
             if(knownPilots==null || knownPilots.Count==0)return false;
             foreach(string pilot in knownPilots){
@@ -907,6 +925,18 @@ namespace LocalWatch
                 t=essCue.Replace(t,"|");
             }
             bool query=t.Contains("?")||t.Contains("？")||statusQuestion.IsMatch(t);
+            bool bucket=false;
+            if(!local && !e.KillReport && bucketCue.IsMatch(t)){
+                string source=t;
+                t=bucketCue.Replace(source,m=>{
+                    if(InsideKnownPilot(source,m.Index,m.Length,knownPilots) && !(bucketWord.IsMatch(m.Value) && m.Value.Contains(" ")))return m.Value;
+                    bucket=true;return "|";
+                });
+                if(bucket){
+                    query=query || bucketQuestion.IsMatch(t) || inquiry.IsMatch(t);
+                    bucket=!bucketDenied.IsMatch(source);
+                }
+            }
             var direction=wentTo.Match(t);
             if(direction.Success)t=wentTo.Replace(t,"|");
             // A pilot surname can itself be a system (e.g. Vale). Respect the
@@ -946,7 +976,7 @@ namespace LocalWatch
             if(!negative && safe.IsMatch(t) && !risk.IsMatch(safe.Replace(text,"")) && e.WatchReason==""){
                 e.Kind="安全";e.Summary=(hork?"霍尔吉森 ":"")+(localClear.IsMatch(t)?"离开本地":"已报安全");return;
             }
-            bool risky=negative || risk.IsMatch(text) || e.EssTheft || jumpedIn,custom=keywords.Length!=0 && MatchAny(body,keywords);
+            bool risky=negative || risk.IsMatch(text) || e.EssTheft || jumpedIn || bucket,custom=keywords.Length!=0 && MatchAny(body,keywords);
             if(!Accepts(e,keywords))return;
             risky=risky || e.WatchReason!="" || hork;
             var n=headcount.Match(text);
@@ -975,6 +1005,7 @@ namespace LocalWatch
             if(cleaned.Contains("不明"))cleaned=unknownHull.Replace(cleaned,"|");
             if(excludedIdWords==null && e.PlainWords!=null && e.PlainWords.Length>0)
                 excludedIdWords=new HashSet<string>(e.PlainWords,StringComparer.OrdinalIgnoreCase);
+            if(linkedPilots!=null)linkedPilots=linkedPilots.Where(p=>!bucketWord.IsMatch(CleanLinkedPilot(p))).ToArray();
             string[] candidates=new string[0];
             string rawAmbiguous="";
             string[] roster=null;
@@ -1049,6 +1080,7 @@ namespace LocalWatch
             if(!report){e.Kind=places.Count>0?"提及":"发言";return;}
             e.Kind="危险";
             e.Tags=Tags(original);
+            if(bucket)e.Tags=(e.Tags+" 踢桶").Trim();
             if(jumpedIn)e.Tags=String.Join(" ",new[]{"跳入",e.Tags}.Where(x=>!String.IsNullOrEmpty(x)).Distinct());
             string essPart=FormatEssPart(e);
             string hullPart=e.Hull!=""?(e.Likely?"疑似"+e.Hull:e.Hull):(!e.EssTheft && nvWord.IsMatch(e.Text??"")?"船型不明":(e.Likely?"疑似":""));

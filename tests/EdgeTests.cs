@@ -58,6 +58,11 @@ namespace LocalWatch
             Check(host.Children.OfType<TextBlock>().Single().Text.Contains("4  条"),"actual fold label");shell.Close();
             var oldPrefs=Settings.Parse("{}");Check(oldPrefs.EdgeAlerts && !oldPrefs.BigLossAlerts,"legacy preferences edge defaults");
             Check(oldPrefs.EdgeSeconds==5 && oldPrefs.EntrySeconds==8 && oldPrefs.LossSeconds==12,"legacy durations");
+            Check(oldPrefs.EdgeScale==100 && Settings.Parse("{\"EdgeScale\":65}").EdgeScale==75 && Settings.Parse("{\"EdgeScale\":160}").EdgeScale==150,"legacy and bounded edge scale");
+            var dpi=new DpiScale(1.5,1.5);
+            Check(EdgeWindow.FitScale(150,new Rectangle(-1600,0,1600,900),dpi)==1.5 &&
+                EdgeWindow.FitScale(150,new Rectangle(0,0,1024,495),dpi)==1 &&
+                EdgeWindow.FitScale(75,new Rectangle(0,0,1024,495),dpi)==.75,"edge scale fits five cards and fold at monitor DPI");
             var timing=Settings.Parse("{\"EdgeSeconds\":-1,\"EntrySeconds\":17,\"LossSeconds\":80}");
             Check(new EdgeItem(100,Cue.Details,2,"","",0,timing).Until==1100 && new EdgeItem(100,Cue.BigLoss,1,"","",0,timing).Until==60100 &&
                 new[]{Cue.MassEntry,Cue.Local}.All(c=>new EdgeItem(100,c,3,"","",0,timing).Until==17100),"adjustable bounded alert times");
@@ -75,13 +80,20 @@ namespace LocalWatch
             loss.Id++;loss.Value=double.PositiveInfinity;Check(!filter.Accept(loss,now),"invalid loss");
             loss.Value=1e11;Check(!filter.Accept(loss,now.AddMinutes(16)) && !filter.Accept(loss,now.AddMinutes(-17)),"stale and future losses");
             var board=new Dashboard(oldPrefs,false);
-            var times=board.EdgeTimingDialog();times.Height=395;Render(times,"edge-timing");
+            var times=board.EdgeTimingDialog();times.Height=590;Render(times,"edge-timing");
             var sliders=((StackPanel)times.Content).Children.OfType<Slider>().ToArray();
-            Check(sliders.Select(s=>s.Value).SequenceEqual(new double[]{5,8,12}) && board.Main.Get<Button>("EdgeTiming")!=null,"timing page defaults");
-            sliders[1].Value=33;Check(oldPrefs.EntrySeconds==8,"pending settings isolated");
+            Check(sliders.Select(s=>s.Value).SequenceEqual(new double[]{5,8,12,100}) && sliders[3].Minimum==75 && sliders[3].Maximum==150 && board.Main.Get<Button>("EdgeTiming")!=null,"timing page defaults");
+            sliders[1].Value=33;sliders[3].Value=150;
+            var sample=(Border)((StackPanel)times.Content).Children.OfType<Grid>().Single().Children[0];
+            Check(oldPrefs.EntrySeconds==8 && oldPrefs.EdgeScale==100 && sample.LayoutTransform.TransformBounds(new Rect(0,0,sample.Width,sample.Height)).Width==438,"live preview isolates pending settings");
             var buttons=((StackPanel)times.Content).Children.OfType<DockPanel>().Last().Children.OfType<Button>();
             buttons.Single(b=>b.IsDefault).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(oldPrefs.EntrySeconds==33,"timing save");oldPrefs.EntrySeconds=8;
+            Check(oldPrefs.EntrySeconds==33 && oldPrefs.EdgeScale==150,"timing and scale save");
+            var pending=board.EdgeTimingDialog();var page=(StackPanel)pending.Content;
+            page.Children.OfType<DockPanel>().Last().Children.OfType<Button>().Single(b=>!b.IsCancel && !b.IsDefault).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(page.Children.OfType<Slider>().Select(s=>s.Value).SequenceEqual(new double[]{5,8,12,100}),"reset restores durations and scale together");
+            pending.Close();Check(oldPrefs.EntrySeconds==33 && oldPrefs.EdgeScale==150,"closing without save cancels reset");
+            oldPrefs.EntrySeconds=8;oldPrefs.EdgeScale=100;
             var leftOption=board.Main.Get<CheckBox>("EdgeLeft");
             var screenOption=board.Main.Get<ComboBox>("EdgeScreen");
             var screen=System.Windows.Forms.Screen.AllScreens.First();

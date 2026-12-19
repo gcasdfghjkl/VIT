@@ -84,7 +84,7 @@ namespace LocalWatch
                 !Intel.Tracks.SelectMany(t=>t.Stops).SequenceEqual(next.Tracks.SelectMany(t=>t.Stops));
             Intel=next;Risk=next.Risk;duration=seconds;
             if(refresh && hovered!=null)RefreshHover();
-            if(refresh || next.Bubbles.Any(b=>(b.Kind=="安全"?Math.Min(seconds,12):seconds)-(DateTime.UtcNow-(b.Kind=="安全"?b.SafeAt:b.Time)).TotalSeconds<5))InvalidateVisual();
+            if(refresh || next.Bubbles.Any(b=>(b is BucketBubble?BucketBubble.Seconds:b.Kind=="安全"?Math.Min(seconds,12):seconds)-(DateTime.UtcNow-(b.Kind=="安全"?b.SafeAt:b.Time)).TotalSeconds<5))InvalidateVisual();
         }
         bool OnMap(Star a)
         {
@@ -201,7 +201,7 @@ namespace LocalWatch
             var essItems=Intel.EssAlerts.Values.Where(VisibleBubble).OrderByDescending(e=>e.Time).Take(3).ToList();
             var watches=Intel.Watches.Where(w=>VisibleBubble(w.Latest)).GroupBy(w=>w.Latest.At).Select(g=>g.First()).ToList();
             var shown=essItems.Concat(watches.Select(w=>w.Latest).Take(3)).Concat(Intel.Bubbles.Where(b=>VisibleBubble(b)&&!essItems.Contains(b)&&!watches.Any(w=>w.Latest==b))
-                .OrderByDescending(b=>b.Crowd?3:b.HighValue?2:b.Kind=="安全"?1:Intel.LowPriority.Contains(b.At.Id)?-1:0))
+                .OrderByDescending(b=>b is BucketBubble?4:b.Crowd?3:b.HighValue?2:b.Kind=="安全"?1:Intel.LowPriority.Contains(b.At.Id)?-1:0))
                 .Take(6).Concat(Losses.Where(VisibleBubble).Take(3)).ToList();
             var tracks=Intel.Tracks.Where(t=>OnMap(t.Stops.Last().At)).Take(6).ToList();
             foreach(var track in tracks)Trail(d,track,now);
@@ -221,6 +221,7 @@ namespace LocalWatch
                 var dot=P(step.At);taken.Add(new Rect(dot.X-16,dot.Y-14,32,35));
             }
             foreach(var item in shown){
+                var bucket=item as BucketBubble;
                 bool ess=item.EssTheft && essItems.Contains(item);
                 var itemWatches=ess?new List<PilotWatch>():watches.Where(w=>w.Latest==item).OrderByDescending(w=>w.Rank).ToList();
                 var watch=itemWatches.FirstOrDefault();
@@ -229,24 +230,26 @@ namespace LocalWatch
                 double clearAge=clear?Math.Max(0,(now-(item.SafeAt>DateTime.MinValue?item.SafeAt:item.Time)).TotalSeconds):age;
                 double left=ess?(item.EssDurationSeconds>0?(item.EssEndUtc-now).TotalSeconds:(Math.Max(duration,360)-age)):
                     focus?(watch.Until-now).TotalSeconds:missing?(item.SafeAt-now).TotalSeconds:
-                    clear?(Math.Min(duration,12)-clearAge):(loss?lossSeconds:duration)-age;
+                    clear?(Math.Min(duration,12)-clearAge):(bucket!=null?BucketBubble.Seconds:loss?lossSeconds:duration)-age;
                 if(left<=0)continue;
                 var p=P(item.At);
                 var track=tracks.FirstOrDefault(t=>t.Stops.Last().At==item.At && item.Targets.Contains(t.Target,StringComparer.OrdinalIgnoreCase));
                 bool crowd=!ess&&!loss&&!clear&&!missing&&item.Crowd,valuable=!ess&&!loss&&!clear&&!missing&&item.HighValue,special=!ess&&!loss&&!clear&&!missing&&item.SpecialWatch;
-                bool lowPri=!ess&&!loss&&!clear&&!missing&&!focus&&!crowd&&!valuable&&!special&&Intel.LowPriority.Contains(item.At.Id);
+                bool lowPri=bucket==null&&!ess&&!loss&&!clear&&!missing&&!focus&&!crowd&&!valuable&&!special&&Intel.LowPriority.Contains(item.At.Id);
                 bool soloFocus=focus && item.Targets.Length<2;
                 string accent=ess?"#FCD34D":special?"#F5D0FE":crowd?"#FFE2E7":valuable?"#FFDE62":soloFocus?"#FFB4EC":loss?"#FFB8A0":clear?"#6AE6C5":missing?"#EAB308":lowPri?"#A1A1AA":track!=null?"#FFD16F":"#FF9486";
                 string border=ess?"#F59E0B":special?"#C026D3":crowd?"#E33652":valuable?"#E9B532":soloFocus?"#E475CA":loss?"#C06651":clear?"#3CA58F":missing?"#854D0E":lowPri?"#52525B":track!=null?"#CD9341":"#CF6859";
                 string jumpTag=item.JumpBadge==""?"":" "+item.JumpBadge;
                 string statusTitle=ess?item.EssTitle:special?(String.IsNullOrEmpty(item.SpecialTag)?"霍尔吉森特别活动":item.SpecialTag):crowd?"大量敌对 "+item.Quantity:focus?watch.Level:valuable?"高价值舰型":loss?"zKB 损失":clear?"星系安全":missing?item.Kind:
                     lowPri?(item.IsShuttle?"穿梭机 低优":"无威胁 低优"):track!=null?"连续报点":"危险报告";
+                if(bucket!=null)statusTitle=bucket.Kind;
                 string title=item.Place+jumpTag+"  "+(Intel.SquadRows.Contains(item.BubbleKey)?"小队 · ":"")+statusTitle;
                 string hull=item.Hull;
                 if(focus && hull=="")hull=watch.Evidence.Hull;
                 string[] pilots=loss||clear||missing?new string[0]:item.Targets;
+                if(bucket!=null && bucket.PreviousPilot!=null)pilots=new[]{bucket.PreviousPilot};
                 string essCountdown=ess?(item.EssDurationSeconds>0?"倒计时 "+ChannelIntel.FormatCountdown((int)Math.Ceiling(left)):"等待倒计时确认")+(item.EssBank!=""?" "+item.EssBank:""):"";
-                string row=ess?essCountdown:missing?"四跳及同星座 · 还需 "+(int)Math.Ceiling(left)+"s":loss?item.Brief:soloFocus?(hull==""?watch.Label:hull):
+                string row=bucket!=null?(pilots.Length==0?bucket.Summary:"此前预警的踢桶人 · 非击毁归因"):ess?essCountdown:missing?"四跳及同星座 · 还需 "+(int)Math.Ceiling(left)+"s":loss?item.Brief:soloFocus?(hull==""?watch.Label:hull):
                     pilots.Length==0?item.Brief:ChannelIntel.PilotRow(item);
 
                 string detail=ess?(hull!=""?hull:(item.Quantity!=""?item.Quantity+"人":"")):focus?(watch.Interdictor!=null?watch.Label+" · 轻拦 "+watch.Interdictor.Place:watch.Name==""?"星系线索":(item.Targets.Length>1?watch.Name+" ":"")+watch.Verification)+"  "+(int)Math.Ceiling(left)+"s":

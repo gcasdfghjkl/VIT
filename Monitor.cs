@@ -38,7 +38,7 @@ namespace LocalWatch
         }
     }
 
-    public enum PilotTag { None = 0, Dropper = 1, Solo = 2, Gang = 3, Harmless = 4 }
+    public enum PilotTag { None = 0, Dropper = 1, Solo = 2, Gang = 3, Harmless = 4, Bucket = 5 }
 
     public sealed class HullReview
     {
@@ -64,6 +64,9 @@ namespace LocalWatch
         public List<string> MarkedDroppers=new List<string>();
         public Dictionary<string,HullReview> HullReviews=new Dictionary<string,HullReview>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string,string> PilotTags=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        public long AutoMarksSince;
+        public Dictionary<string,long> AutoBuckets=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
+        public List<string> UnverifiedMarks=new List<string>();
         public Dictionary<string,string> Favorites=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         public string Theme="carbon";
         public bool CuteFont;
@@ -96,6 +99,7 @@ namespace LocalWatch
         internal bool LocalAllowed(){return LocalPreview && PreviewAccepted && LocalRiskAccepted;}
         public string EdgeScreen="";
         public int EdgeSeconds=5,EntrySeconds=8,LossSeconds=12;
+        public int EdgeScale=100;
         public int UrgentJumps=2,MediumJumps=4,SoundJumps=6;
         public void ResetBands(){UrgentJumps=2;MediumJumps=4;SoundJumps=6;}
         public int RangeTone(int jumps)
@@ -152,13 +156,34 @@ namespace LocalWatch
             if(s.PilotTags!=null){
                 foreach(var kv in s.PilotTags){
                     PilotTag parsed;
-                    if(!String.IsNullOrWhiteSpace(kv.Key) && kv.Key.Trim().Length<=37 && Enum.TryParse(kv.Value,true,out parsed) && parsed!=PilotTag.None)
+                    if(!String.IsNullOrWhiteSpace(kv.Key) && kv.Key.Trim().Length<=37 && Enum.TryParse(kv.Value,true,out parsed) && parsed!=PilotTag.None && Enum.IsDefined(typeof(PilotTag),parsed))
                         normalizedTags[kv.Key.Trim()]=parsed.ToString();
                 }
             }
             foreach(var d in s.MarkedDroppers)if(!normalizedTags.ContainsKey(d))normalizedTags[d]=PilotTag.Dropper.ToString();
             s.PilotTags=normalizedTags;
-            CovertRecord.Normalize(s,DateTime.UtcNow);
+            var utc=DateTime.UtcNow;
+            CovertRecord.Normalize(s,utc);
+            s.UnverifiedMarks=(s.UnverifiedMarks??new List<string>()).Where(n=>!String.IsNullOrWhiteSpace(n)&&n.Length<=37).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if(!fields.ContainsKey("AutoMarksSince")){
+                // Pre-ledger automatic and manual Dropper entries were serialized identically.
+                s.AutoMarksSince=utc.Ticks;
+                foreach(var pair in s.Covert.ToArray()){
+                    string tag;s.PilotTags.TryGetValue(pair.Key,out tag);
+                    bool legacy=pair.Value.Source=="旧版标记";
+                    if(pair.Value.Manual && !legacy)continue;
+                    if(legacy && tag=="Dropper")s.UnverifiedMarks.Add(pair.Key);
+                    if(tag=="Dropper")s.PilotTags.Remove(pair.Key);
+                    if(pair.Value.Rank>0 || legacy)s.Covert.Remove(pair.Key);
+                    else pair.Value.DismissedTicks=utc.Ticks;
+                }
+            }
+            var buckets=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
+            if(s.AutoBuckets!=null)foreach(var p in s.AutoBuckets){
+                string tag;
+                if(p.Value>s.AutoMarksSince && p.Value<=utc.Ticks && s.PilotTags.TryGetValue(p.Key,out tag) && tag=="Bucket")buckets[p.Key]=p.Value;
+            }
+            s.AutoBuckets=buckets;
             var favorites=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
             if(s.Favorites!=null)foreach(var kv in s.Favorites){
                 string name=FavoriteName(kv.Key);
@@ -206,6 +231,7 @@ namespace LocalWatch
             s.ClampRanges();
             s.Repeat = Math.Max(0, Math.Min(120,s.Repeat));
             s.EdgeSeconds=Math.Max(1,Math.Min(60,s.EdgeSeconds));
+            s.EdgeScale=Math.Max(75,Math.Min(150,s.EdgeScale));
             s.EntrySeconds=Math.Max(1,Math.Min(60,s.EntrySeconds));
             s.LossSeconds=Math.Max(1,Math.Min(60,s.LossSeconds));
             s.Volume = Math.Max(1,Math.Min(100,s.Volume));

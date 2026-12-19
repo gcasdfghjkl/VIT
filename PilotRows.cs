@@ -10,11 +10,11 @@ namespace LocalWatch
     {
         internal Func<string,bool> IsFavorite=name=>false;
         internal Action<string> ToggleFavorite;
-        static readonly PilotTag[] AllTags={PilotTag.Dropper,PilotTag.Solo,PilotTag.Gang,PilotTag.Harmless};
-        static readonly string[] TagLabels={"投子","单浪","小队","无威胁"};
-        static readonly double[] TagWidths={34,34,34,44};
-        static readonly string[] TagBg={"#863969","#854D0E","#991B1B","#065F46"};
-        static readonly string[] TagFg={"#FFE1F4","#FEF08A","#FECACA","#A7F3D0"};
+        static readonly PilotTag[] AllTags={PilotTag.Dropper,PilotTag.Solo,PilotTag.Gang,PilotTag.Harmless,PilotTag.Bucket};
+        static readonly double[] TagWidths={28,28,28,40,40};
+        static readonly double TagBarWidth=TagWidths.Sum();
+        static readonly string[] TagBg={"#863969","#854D0E","#991B1B","#065F46","#155E75"};
+        static readonly string[] TagFg={"#FFE1F4","#FEF08A","#FECACA","#A7F3D0","#CFFAFE"};
         // Match the report and the entire pilot ID, not the first watch for this system.
         internal PilotWatch RowHistory(Signal report,string name)
         {
@@ -75,7 +75,7 @@ namespace LocalWatch
             string meta=RowMeta(watch,record);
             bool whaler=watch!=null && watch.Whaler;
             double height=whaler || meta!=""?34:20;
-            double barWidth=146;
+            double barWidth=TagBarWidth;
             double barX=at.X+width-barWidth;
             var bar=new Rect(barX,at.Y-1,barWidth,18);
             d.DrawRoundedRectangle(Ink("#18181C"),PenOf("#3F3F46",0.8),bar,3,3);
@@ -88,7 +88,7 @@ namespace LocalWatch
                 bool active=activeTag==AllTags[i];
                 if(active)d.DrawRoundedRectangle(Ink(TagBg[i]),null,new Rect(seg.X+0.5,seg.Y+0.5,seg.Width-1,seg.Height-1),2.5,2.5);
                 if(i>0)d.DrawLine(divider,new Point(x,bar.Y+2),new Point(x,bar.Bottom-2));
-                var lbl=Note(TagLabels[i],active?TagFg[i]:"#A1A1AA",11,w-2);
+                var lbl=Note(TagName(AllTags[i]),active?TagFg[i]:"#A1A1AA",11,w-2);
                 d.DrawText(lbl,new Point(x+Math.Max(1,(w-lbl.Width)/2),bar.Y+1.5));
                 TagButtons.Add(Tuple.Create(seg,name,AllTags[i]));
                 if(AllTags[i]==PilotTag.Dropper)MarkButtons.Add(Tuple.Create(seg,name));

@@ -39,7 +39,7 @@ namespace LocalWatch
             if(s.Covert!=null)foreach(var p in s.Covert){
                 var r=p.Value;
                 if(r==null || String.IsNullOrWhiteSpace(p.Key) || p.Key.Length>37 || r.Rank<0 || r.Rank>3 || r.SeenTicks<0 || r.SeenTicks>now.Ticks || r.DeathTicks<0 || r.DeathTicks>now.Ticks)continue;
-                if(r.Rank<2 && r.SeenTicks<now.AddDays(-1).Ticks)continue;
+                if(r.Rank<2 && Math.Max(r.SeenTicks,r.DismissedTicks)<now.AddDays(-1).Ticks)continue;
                 r.Trail=(r.Trail??new List<int>()).Take(5).ToList();
                 r.Tags=new Threat.ActivityTags{White=r.White??0,Black=r.Black??0,WhiteKnown=r.White.HasValue,BlackKnown=r.Black.HasValue,Blops=r.Blops??0,BlopsKnown=r.Blops.HasValue,Cyno=(int)Math.Min(int.MaxValue,(long)(r.White??0)+(r.Black??0))};
                 if(r.UntilTicks<=now.Ticks && (r.State=="预警中" || r.State=="移动中"))r.State="已失联";
@@ -64,8 +64,11 @@ namespace LocalWatch
             new Dictionary<string,SortedDictionary<long,CovertRecord>>(StringComparer.OrdinalIgnoreCase);
         internal bool RetractPilots(IEnumerable<Signal> removed)
         {
+            RetractBucketPilots(removed);
             bool changed=false;
             foreach(var e in removed.OrderBy(x=>x.Time))foreach(var name in e.Targets){
+                long stamp;
+                if(config.AutoBuckets.TryGetValue(name,out stamp) && stamp==e.Time.Ticks){RemoveAutoBucket(name);changed=true;}
                 SortedDictionary<long,CovertRecord> history;CovertRecord prior,current;
                 if(!beforeSightings.TryGetValue(name,out history) || !history.TryGetValue(e.Time.Ticks,out prior) ||
                     !config.Covert.TryGetValue(name,out current) || current.DeathTicks>=e.Time.Ticks)continue;
@@ -94,11 +97,14 @@ namespace LocalWatch
                 config.Covert.Remove(key);dirty=true;
             }
             foreach(var e in rows.Where(e=>e.At!=null && e.Kind=="危险" && !e.Local && !e.SpecialWatch && !e.KillReport && !e.Wormhole && e.ScanId==null && e.Scan==null && e.Time<=now && e.Time>now.AddSeconds(-Math.Max(600,config.RiskSeconds))).OrderBy(e=>e.Time)){
+                if(e.Time.Ticks<=config.AutoMarksSince)continue;
+                bool bucket=!e.Inferred && !BucketLossReport(e) && ChannelIntel.BucketReport(e);
                 foreach(var name in e.Targets){
                     if(String.IsNullOrWhiteSpace(name) || name.Length>37 || (e.Observation!=null && !e.Observation.Names.Contains(name,StringComparer.OrdinalIgnoreCase) && !String.Equals(name,e.HullFollowupPilot,StringComparison.OrdinalIgnoreCase)))continue;
                     CovertRecord r;
                     bool existed=config.Covert.TryGetValue(name,out r);
                     if(!existed)r=config.Covert[name]=new CovertRecord();
+                    if(bucket && e.Time.Ticks>r.DismissedTicks && RememberBucket(name,e.Time.Ticks))dirty=true;
                     if(e.Time.Ticks<=Math.Max(r.SeenTicks,r.DeathTicks))continue;
                     SortedDictionary<long,CovertRecord> history;
                     if(!beforeSightings.TryGetValue(name,out history))beforeSightings[name]=history=new SortedDictionary<long,CovertRecord>();
@@ -152,7 +158,7 @@ namespace LocalWatch
                     string loc=Map.Stars.TryGetValue(r.SystemId,out star)?star.Region+" / "+star.DisplayName:"";
                     string seen=r.SeenTicks==0?"":new DateTime(r.SeenTicks,DateTimeKind.Utc).ToLocalTime().ToString("MM-dd HH:mm:ss");
                     string hull=r.Hull+(r.HullTicks>0 && r.HullTicks<r.SeenTicks?"（记忆）":"");
-                    var item=new MenuItem{Header=name+"   "+r.State+"   "+loc+"   "+seen+"   "+hull};
+                    var item=new MenuItem{Header=name+(r.Rank>0?(r.Manual?" [手动]":" [自动]"):"")+"   "+r.State+"   "+loc+"   "+seen+"   "+hull};
                     if(star!=null){var go=new MenuItem{Header="定位最后目击 · "+loc};go.Click+=delegate{Select(star,true);};item.Items.Add(go);}
                     if(r.KillId>0){Star death;var km=new MenuItem{Header="击毁 · "+(Map.Stars.TryGetValue(r.DeathSystem,out death)?death.DisplayName:"")+"  "+DisplayTime.Clock(new DateTime(r.DeathTicks,DateTimeKind.Utc))+" ↗"};km.Click+=delegate{Open(new Battle{Id=r.KillId}.Link);};item.Items.Add(km);}
                     foreach(int rank in new[]{3,2,0}){

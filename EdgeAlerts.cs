@@ -92,13 +92,14 @@ namespace LocalWatch
     // even when the next monitor is immediately adjacent. Never activate it.
     sealed class EdgeWindow : Window
     {
-        const int CardWidth=292,Stride=60;
+        const int CardWidth=292,Stride=60,StackHeight=Stride*EdgeQueue.Capacity+30;
+        double scale=1;
         readonly bool fromLeft;
         const int ExStyle=-20,TransparentStyle=0x20,ToolWindow=0x80,NoActivate=0x08000000;
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd,int index);
         [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr hwnd,int index,int value);
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int w,int h,uint flags);
-        readonly Canvas panel=new Canvas{ClipToBounds=true};
+        readonly Canvas panel=new Canvas{ClipToBounds=true,Width=CardWidth,Height=StackHeight};
         readonly EdgeQueue queue=new EdgeQueue();
         readonly Dictionary<EdgeItem,Border> views=new Dictionary<EdgeItem,Border>();
         readonly Dictionary<EdgeItem,Popup> links=new Dictionary<EdgeItem,Popup>();
@@ -110,7 +111,9 @@ namespace LocalWatch
             this.fromLeft=fromLeft;
             WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;
             Background=Brushes.Transparent;ShowActivated=false;Focusable=false;ShowInTaskbar=false;
-            Topmost=true;IsHitTestVisible=false;Width=CardWidth;Height=Stride*EdgeQueue.Capacity+30;
+            Topmost=true;IsHitTestVisible=false;Width=CardWidth;Height=StackHeight;
+            panel.HorizontalAlignment=fromLeft?HorizontalAlignment.Left:HorizontalAlignment.Right;
+            panel.VerticalAlignment=VerticalAlignment.Top;
             Content=panel;fold.Background=UI.Ink("#EB142235");fold.Padding=new Thickness(10,3,10,3);
             if(fromLeft)Canvas.SetLeft(fold,0);else Canvas.SetRight(fold,0);
             panel.Children.Add(fold);
@@ -186,7 +189,8 @@ namespace LocalWatch
                 if(shift.X!=0 || shift.Y!=queue.Items.IndexOf(item)*Stride)continue;
                 var anchor=(StackPanel)((StackPanel)card.Child).Tag;
                 if(anchor.ActualWidth<1)continue;
-                var hits=new StackPanel{Orientation=Orientation.Horizontal};
+                // PlacementTarget supplies the transformed origin, not the size of this separate HWND.
+                var hits=new StackPanel{Orientation=Orientation.Horizontal,LayoutTransform=new ScaleTransform(scale,scale)};
                 foreach(TextBlock link in anchor.Children){
                     string url=(string)link.Tag;
                     var hit=new Border{Width=link.ActualWidth,Height=link.ActualHeight,Background=UI.Ink("#01000000"),
@@ -242,23 +246,35 @@ namespace LocalWatch
             if(queue.Items.RemoveAll(i=>i.ReportKey!=null && keys.Contains(i.ReportKey))==0)return;
             LayoutCards();if(queue.Items.Count==0){timer.Stop();Hide();}
         }
+        internal static double FitScale(int percent,Rectangle work,DpiScale dpi)
+        {
+            return Math.Min(percent/100.0,Math.Min(work.Width/(CardWidth*dpi.DpiScaleX),work.Height/(StackHeight*dpi.DpiScaleY)));
+        }
+        internal bool Position(Window main,Settings settings)
+        {
+            CloseLinks();
+            var work=Destination(settings.EdgeScreen,new WindowInteropHelper(main).Handle).WorkingArea;
+            var hwnd=new WindowInteropHelper(this).EnsureHandle();
+            // Let Windows send WM_DPICHANGED on the target monitor while hidden.
+            if(!IsVisible && !SetWindowPos(hwnd,IntPtr.Zero,work.Left,work.Top,0,0,0x0015))return false;
+            var dpi=VisualTreeHelper.GetDpi(this);
+            scale=FitScale(settings.EdgeScale,work,dpi);
+            int w=Math.Min(work.Width,(int)Math.Ceiling(CardWidth*scale*dpi.DpiScaleX));
+            int h=Math.Min(work.Height,(int)Math.Ceiling(StackHeight*scale*dpi.DpiScaleY));
+            var desired=new Rectangle(fromLeft?work.Left:work.Right-w,Math.Min(work.Top+12,work.Bottom-h),w,h);
+            var zones=settings.Zones.Where(z=>z.Enabled).SelectMany(z=>new[]{z,z.Location==null?null:z.Location.Box})
+                .Concat(new[]{settings.LogZone}).Where(z=>z!=null && z.Configured()).Select(z=>z.Bounds()).ToArray();
+            var target=Dashboard.PlaceWindow(desired,work,w,h,zones);
+            if(zones.Any(z=>z.IntersectsWith(target))){Hide();return false;}
+            panel.LayoutTransform=new ScaleTransform(scale,scale);
+            Width=CardWidth*scale;Height=StackHeight*scale;
+            if(!IsVisible)Show();
+            if(!SetWindowPos(hwnd,new IntPtr(-1),target.X,target.Y,w,h,0x0010)){Hide();return false;}
+            return true;
+        }
         public void Push(Window main,Settings settings,Cue cue,int level,string title,string detail,long killId,string primary=null,string backup=null,string distance=null,string label=null,string[] pilots=null,string reportKey=null)
         {
-            if(!IsVisible){
-                var work=Destination(settings.EdgeScreen,new WindowInteropHelper(main).Handle).WorkingArea;
-                // Let Windows send WM_DPICHANGED on the target monitor while hidden.
-                var hwnd=new WindowInteropHelper(this).EnsureHandle();
-                if(!SetWindowPos(hwnd,IntPtr.Zero,work.Left,work.Top,0,0,0x0015))return;
-                var dpi=VisualTreeHelper.GetDpi(this);
-                int w=(int)Math.Ceiling(Width*dpi.DpiScaleX),h=(int)Math.Ceiling(Height*dpi.DpiScaleY);
-                var desired=new Rectangle(fromLeft?work.Left:work.Right-w,work.Top+12,w,h);
-                var zones=settings.Zones.Where(z=>z.Enabled).SelectMany(z=>new[]{z,z.Location==null?null:z.Location.Box})
-                    .Concat(new[]{settings.LogZone}).Where(z=>z!=null && z.Configured()).Select(z=>z.Bounds()).ToArray();
-                var target=Dashboard.PlaceWindow(desired,work,w,h,zones);
-                if(zones.Any(z=>z.IntersectsWith(target)))return;
-                Show();
-                if(!SetWindowPos(new WindowInteropHelper(this).Handle,new IntPtr(-1),target.X,target.Y,w,h,0x0010)){Hide();return;}
-            }
+            if(!IsVisible && !Position(main,settings))return;
             Enqueue(cue,level,title,detail,killId,settings,primary,backup,distance,label,pilots,reportKey);
         }
         internal void Enqueue(Cue cue,int level,string title,string detail,long killId=0,Settings settings=null,string primary=null,string backup=null,string distance=null,string label=null,string[] pilots=null,string reportKey=null)
@@ -275,34 +291,44 @@ namespace LocalWatch
         {
             var theme=Themes.Current;
             var page=new StackPanel{Margin=new Thickness(22,18,22,18)};
-            var win=new Window{Title="桌面浮条 · 时长设置",Width=450,SizeToContent=SizeToContent.Height,
+            var win=new Window{Title="桌面浮条 · 时长与大小",Width=510,SizeToContent=SizeToContent.Height,
                 Owner=Main.IsVisible?Main:null,ShowInTaskbar=false,WindowStartupLocation=WindowStartupLocation.CenterOwner,
                 Resources=Main.Resources,Icon=Brand.Mark,ResizeMode=ResizeMode.NoResize,Content=page,
                 Background=UI.Ink(theme.Canvas),Foreground=UI.Ink(theme.Text),FontFamily=Main.FontFamily};
-            page.Children.Add(new TextBlock{Text="浮条停留时间",FontSize=18,FontWeight=FontWeights.Bold});
-            page.Children.Add(new TextBlock{Text="每类可设 1–60 秒。仅影响新浮条，不改变声音冷却时间。",
+            page.Children.Add(new TextBlock{Text="浮条停留时间与大小",FontSize=18,FontWeight=FontWeights.Bold});
+            page.Children.Add(new TextBlock{Text="时长为 1–60 秒，仅影响新浮条。大小保存后立即生效。",
                 Foreground=UI.Ink(theme.Sub),FontSize=12,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,5,0,6)});
-            Func<string,int,Slider> row=(caption,value)=>{
+            Func<string,int,int,int,string,Slider> row=(caption,value,min,max,unit)=>{
                 var head=new DockPanel{Margin=new Thickness(0,14,0,6)};
-                var seconds=new TextBlock{Foreground=UI.Ink(theme.Accent),FontWeight=FontWeights.Bold,Text=value+" 秒"};
-                DockPanel.SetDock(seconds,Dock.Right);head.Children.Add(seconds);
+                var readout=new TextBlock{Foreground=UI.Ink(theme.Accent),FontWeight=FontWeights.Bold,Text=value+unit};
+                DockPanel.SetDock(readout,Dock.Right);head.Children.Add(readout);
                 head.Children.Add(new TextBlock{Text=caption,FontSize=13,FontWeight=FontWeights.SemiBold});
-                var slider=new Slider{Minimum=1,Maximum=60,TickFrequency=1,SmallChange=1,LargeChange=5,
+                var slider=new Slider{Minimum=min,Maximum=max,TickFrequency=1,SmallChange=1,LargeChange=5,
                     IsSnapToTickEnabled=true,IsMoveToPointEnabled=true,Value=value,Height=24};
                 System.Windows.Automation.AutomationProperties.SetName(slider,caption);
-                slider.ValueChanged+=delegate{seconds.Text=(int)slider.Value+" 秒";};
+                slider.ValueChanged+=delegate{readout.Text=(int)slider.Value+unit;};
                 page.Children.Add(head);page.Children.Add(slider);return slider;
             };
-            var normal=row("普通预警与情报补充",config.EdgeSeconds);
-            var entry=row("本地进人和人数激增",config.EntrySeconds);
-            var loss=row("乐子提醒 · 可点击战报",config.LossSeconds);
+            var normal=row("普通预警与情报补充",config.EdgeSeconds,1,60," 秒");
+            var entry=row("本地进人和人数激增",config.EntrySeconds,1,60," 秒");
+            var loss=row("乐子提醒 · 可点击战报",config.LossSeconds,1,60," 秒");
+            var size=row("浮条整体大小",config.EdgeScale,75,150,"%");
+            var sample=EdgeWindow.Card(new EdgeItem(0,Cue.Initial,2,"4-HWWF","预览  ·  发现目标 2 人",distance:"距我 3 跳"),config.EdgeLeft);
+            sample.HorizontalAlignment=config.EdgeLeft?HorizontalAlignment.Left:HorizontalAlignment.Right;
+            sample.VerticalAlignment=VerticalAlignment.Center;
+            Action preview=()=>sample.LayoutTransform=new ScaleTransform(size.Value/100,size.Value/100);
+            size.ValueChanged+=delegate{preview();};preview();
+            page.Children.Add(new Grid{Height=82,Margin=new Thickness(0,10,0,0),Children={sample}});
             var actions=new DockPanel{Margin=new Thickness(0,20,0,0)};
             var reset=new Button{Content="恢复默认",Height=30,Width=88,HorizontalAlignment=HorizontalAlignment.Left};
             var cancel=new Button{Content="取消",IsCancel=true,Height=30,Width=68,Margin=new Thickness(0,0,8,0)};
             var save=new Button{Content="保存",IsDefault=true,Width=76,Height=30,Foreground=UI.Ink(theme.Accent)};
-            reset.Click+=delegate{normal.Value=5;entry.Value=8;loss.Value=12;};
+            reset.Click+=delegate{normal.Value=5;entry.Value=8;loss.Value=12;size.Value=100;};
             save.Click+=delegate{
                 config.EdgeSeconds=(int)normal.Value;config.EntrySeconds=(int)entry.Value;config.LossSeconds=(int)loss.Value;
+                bool resized=config.EdgeScale!=(int)size.Value;
+                config.EdgeScale=(int)size.Value;
+                if(resized && edge!=null && edge.IsVisible)edge.Position(Main,config);
                 Save();win.Close();
             };
             foreach(var button in new[]{save,cancel,reset}){DockPanel.SetDock(button,Dock.Right);actions.Children.Add(button);}

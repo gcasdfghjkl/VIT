@@ -800,8 +800,7 @@ namespace LocalWatch
             var link=chart.PilotLinks.First(k=>k.Item2=="Vex Marlow");
             Check(chart.PilotAt(new System.Windows.Point(link.Item1.Left+1,link.Item1.Top+1))=="Vex Marlow" && chart.PilotAt(new System.Windows.Point(1,1))==null,"bubble name bounds");
             Check(chart.Intel.Crowds.Contains(h5.Id) && chart.Intel.Valuable.Contains(h5.Id),"simultaneous high value and large group");
-            // #15: 4-segment pilot tag bar (Dropper / Solo / Gang / Harmless).
-            Check(chart.TagButtons.Count(k=>k.Item2=="Vex Marlow")==4,"four-segment pilot tag button rendered");
+            Check(chart.TagButtons.Count(k=>k.Item2=="Vex Marlow")==5,"five-segment pilot tag button rendered");
             var mark=chart.MarkButtons.Single(k=>k.Item2=="Vex Marlow");
             var hit=new System.Windows.Point(mark.Item1.Left+3,mark.Item1.Top+3);
             Check(chart.MarkAt(hit)=="Vex Marlow" && chart.TagAt(hit).Item2==PilotTag.Dropper && chart.PilotAt(hit)==null,"tag hit area separate from zKB");

@@ -98,8 +98,36 @@ namespace LocalWatch
             ChannelIntel.ReconcileWithHistory(memory,new[]{solo}.ToList());
             mixed(new[]{memory});
         }
+        static void CheckBucketReports(Universe atlas)
+        {
+            var known=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase){"MTU Jones","Vex Marlow"};
+            Func<string,Signal> parse=text=>{
+                var e=new Signal{Text="4-HWWF* "+text,Pilot="Scout"};
+                ChannelIntel.Analyze(atlas,e,false,null,new string[0],knownPilots:known);return e;
+            };
+            foreach(string text in new[]{"Vex Marlow mtu","MTU Vex Marlow","Vex Marlow 垃圾桶","Vex Marlow正在踢桶","踢桶人 Vex Marlow","Vex Marlow 打移动式牵引装置","Vex Marlow shooting my Mobile Tractor Unit"}){
+                var e=parse(text);
+                Check(e.At==atlas.Find("4-HWWF") && e.Targets.SequenceEqual(new[]{"Vex Marlow"}) && ChannelIntel.BucketReport(e),"bucket report keeps only real ID: "+text);
+            }
+            foreach(string text in new[]{"MTU","Mobile Tractor Unit","垃圾桶","踢桶"}){
+                var e=parse(text);
+                Check(e.Targets.Length==0 && !ChannelIntel.BucketReport(e),"bucket keyword is not an ID: "+text);
+            }
+            foreach(string text in new[]{"Vex Marlow 踢桶吗","Vex Marlow MTU?","Vex Marlow safe MTU","Vex Marlow 不是踢桶人","XMTU","MTU-Wolf","MTU Jones nv"})
+                Check(!ChannelIntel.BucketReport(parse(text)),"no bucket assignment: "+text);
+            Check(parse("MTU Jones nv").Targets.SequenceEqual(new[]{"MTU Jones"}),"preserve known surname and given name");
+            var white=new Signal{Text="4-HWWF Vex Marlow MTU",Colored=true};
+            ChannelIntel.Analyze(atlas,white,false,null,new string[0],white.Text,new[]{"MTU"},true);
+            Check(white.Targets.Length==0 && !ChannelIntel.BucketReport(white),"white pilot veto even with amber keyword");
+            var amber=new Signal{Text=white.Text,Colored=true};
+            ChannelIntel.Analyze(atlas,amber,false,null,new string[0],"4-HWWF |||||||||| MTU",new[]{"Vex Marlow"},true);
+            Check(ChannelIntel.BucketReport(amber) && amber.Targets.Single()=="Vex Marlow","white keyword can describe an amber ID");
+            amber.Targets=new[]{"Vex Marlow","Borrowed Pilot"};
+            Check(!ChannelIntel.BucketReport(amber),"never persist an inherited target");
+        }
         static void CheckHullMemory(Universe atlas)
         {
+            CheckBucketReports(atlas);
             CheckCurrentHull(atlas);
             CheckShuttleRows(atlas);
             var start=DateTime.UtcNow.AddMinutes(-30);

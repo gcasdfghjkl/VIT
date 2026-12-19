@@ -34,7 +34,8 @@ namespace LocalWatch
                     var pixel=new byte[4];var r=link.Item1;
                     image.CopyPixels(new Int32Rect((int)r.X-1,(int)r.Y+6,1,1),pixel,4,0);
                     bool violet=pixel[0]==111 && pixel[1]==49 && pixel[2]==101;
-                    Check(violet==(chart.RowHistory(report,link.Item2)!=null),"individual purple background: "+link.Item2);
+                    var matching=chart.RowWatch(report,link.Item2);
+                    Check(violet==(matching!=null && matching.HasCovertHistory),"individual purple background: "+link.Item2);
                 }
                 if(chart.HistoryMarks.Count==2){
                     var box=chart.CloseButtons.Single().Item1;
@@ -45,9 +46,18 @@ namespace LocalWatch
             };
             render();Check(chart.HistoryMarks.Count==0,"area evidence does not identify a pilot");
             a.Tags=new Threat.ActivityTags{Blops=2};render();
-            Check(chart.HistoryMarks.Single().Item2.StartsWith("Vex Marlow ·") && chart.RowHistory(report,"Vex Marlow II")==null,"exact pilot only");
+            Check(chart.HistoryMarks.Single().Item2.StartsWith("Vex Marlow\n",StringComparison.Ordinal) && chart.RowHistory(report,"Vex Marlow II")==null,"exact pilot only");
             b.Tags=new Threat.ActivityTags{Cyno=1};render();
-            Check(chart.HistoryMarks.Count==2 && chart.TagButtons.Count==12,"independent histories and tags");
+            Check(chart.HistoryMarks.Count==2 && chart.TagButtons.Count==15,"independent histories and tags");
+            Check(StarChart.TagName(PilotTag.Bucket)=="踢桶人","bucket tag caption");
+            foreach(var link in chart.PilotLinks){
+                var buttons=chart.TagButtons.Where(k=>k.Item2==link.Item2).ToArray();
+                var bucket=buttons.Single(k=>k.Item3==PilotTag.Bucket).Item1;
+                var center=new Point(bucket.X+bucket.Width/2,bucket.Y+bucket.Height/2);
+                var hit=chart.TagAt(center);
+                Check(hit!=null && hit.Item1==link.Item2 && hit.Item2==PilotTag.Bucket && chart.PilotAt(center)==null &&
+                    buttons.Min(k=>k.Item1.Left)>link.Item1.Right && bucket.Right<=chart.CloseButtons.Single().Item1.Right,"bucket hit target within row: "+link.Item2);
+            }
             foreach(var mark in chart.HistoryMarks){
                 var point=new Point(mark.Item1.X+10,mark.Item1.Y+9);
                 Check(chart.HistoryAt(point)==mark.Item2 && chart.PilotAt(point)==null && chart.TagAt(point)==null,"help hit target isolated");
@@ -61,7 +71,7 @@ namespace LocalWatch
             chart.SetIntel(normal,75);chart.InvalidateVisual();chart.UpdateLayout();
             var bitmap=new RenderTargetBitmap(1100,680,96,96,System.Windows.Media.PixelFormats.Pbgra32);
             bitmap.Render(chart);
-            Check(chart.PilotLinks.Count==2 && chart.TagButtons.Count==8 && !normal.LowPriority.Contains(at.Id),"mixed bubble keeps both pilots and normal priority");
+            Check(chart.PilotLinks.Count==2 && chart.TagButtons.Count==10 && !normal.LowPriority.Contains(at.Id),"mixed bubble keeps both pilots and normal priority");
             foreach(var link in chart.PilotLinks){
                 var r=link.Item1;var pixel=new byte[4];
                 bitmap.CopyPixels(new Int32Rect((int)r.X-1,(int)r.Y+6,1,1),pixel,4,0);

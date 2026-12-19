@@ -268,7 +268,7 @@ namespace LocalWatch
                 UpdateClock();
                 tick++;if(tick%300==0)SyncBridges();
                 if(tick%15==0 && !reading)ChooseHome(log.Positions,false);
-                if(reports.Count!=0 || clearOverflow.Count!=0)UpdateOverlay();
+                if(reports.Count!=0 || clearOverflow.Count!=0 || bucketKills.Count!=0 || bucketBubbles.Count!=0)UpdateOverlay();
                 board.CheckChannelAudio();
                 FlushSlowKbTabs();
                 ExpireBattleProgress(DateTime.UtcNow);
@@ -479,6 +479,13 @@ namespace LocalWatch
             if(String.IsNullOrWhiteSpace(name))return;
             var current=Chart.GetTag(name);
             var next=current==tag?PilotTag.None:tag;
+            ApplyPilotTag(name,next);
+            Write("Hover",(next==PilotTag.None?"已取消 "+StarChart.TagName(tag)+" 标记 ":"已标记为 "+StarChart.TagName(next)+" ")+name);
+        }
+        void ApplyPilotTag(string name,PilotTag next)
+        {
+            config.AutoBuckets.Remove(name);
+            config.UnverifiedMarks.RemoveAll(n=>String.Equals(n,name,StringComparison.OrdinalIgnoreCase));
             SetIdentity(name,next==PilotTag.Dropper?2:0);
             if(next==PilotTag.None){
                 Chart.PilotTags.Remove(name);
@@ -492,29 +499,18 @@ namespace LocalWatch
             }
             config.MarkedDroppers=Chart.Marked.OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToList();
             board.Save();UpdateOverlay();Chart.InvalidateVisual();
-            Write("Hover",(next==PilotTag.None?"已取消 "+StarChart.TagName(tag)+" 标记 ":"已标记为 "+StarChart.TagName(next)+" ")+name);
         }
         void OpenWatches()
         {
             var menu=new ContextMenu{PlacementTarget=Get<Button>("Watchlist")};
+            var manage=new MenuItem{Header="标记管理…"};
+            manage.Click+=delegate{OpenTagManager();};menu.Items.Add(manage);menu.Items.Add(new Separator());
             foreach(var w in Chart.Intel.Watches){
                 var item=new MenuItem{Header=w.Detail+"    剩余 "+Math.Max(0,(int)(w.Until-DateTime.UtcNow).TotalSeconds)+" 秒",
                     ToolTip=w.Tags.RecordText+"\n"+w.Evidence.Explanation,Padding=new Thickness(8,5,8,5)};
                 item.Click+=delegate{Select(w.Latest.At,true);};menu.Items.Add(item);
             }
             AddLedgerMenus(menu);
-            if(Chart.PilotTags.Count>0){
-                if(menu.Items.Count>0)menu.Items.Add(new Separator());
-                var list=new MenuItem{Header="管理角色标记 ("+Chart.PilotTags.Count+")"};
-                foreach(var pair in Chart.PilotTags.OrderBy(kv=>kv.Value).ThenBy(kv=>kv.Key,StringComparer.OrdinalIgnoreCase)){
-                    string pilot=pair.Key;
-                    PilotTag tag=pair.Value;
-                    var remove=new MenuItem{Header="["+StarChart.TagName(tag)+"]  取消标记    "+pilot};
-                    remove.Click+=delegate{if(Chart.GetTag(pilot)==tag)SetPilotTag(pilot,tag);};
-                    list.Items.Add(remove);
-                }
-                menu.Items.Add(list);
-            }
             if(menu.Items.Count>0)menu.IsOpen=true;
         }
         internal void UpdateOverlay(DateTime? clockOverride=null,long? soundNowMs=null)
@@ -527,6 +523,7 @@ namespace LocalWatch
             var filtered=FilterCovertKills(reports,now);
             if(filtered.Count!=reports.Count)extra=extra.Concat(reports.Except(filtered).Where(e=>e.Kind=="危险"));
             var frame=IntelFrame.Build(filtered,now,config.BubbleSeconds,config.TrackReports,config.RiskSeconds,config.WatchSeconds,Chart.Marked,Chart.PilotTags,extra,config.Covert);
+            AddBucketAlerts(frame,now);
             if(UpdateLedger(frame,filtered,now) || changed)board.Save();
             foreach(var s in frame.Bubbles)StampJump(s);
             foreach(var s in frame.ActiveReports.Values)StampJump(s);
@@ -574,8 +571,8 @@ namespace LocalWatch
             if(announcedHork.Count>200)announcedHork.Clear();
             board.NotifyChannelReports(filtered,now,soundNowMs);
             var tracked=Chart.Intel.Watches;
-            var b=Get<Button>("Watchlist");b.Visibility=tracked.Count==0&&Chart.PilotTags.Count==0&&config.Covert.Count==0?Visibility.Collapsed:Visibility.Visible;
-            b.Content="隐投关注 "+tracked.Count+" 高危 "+tracked.Count(w=>w.Confirmed)+(Chart.PilotTags.Count>0?" 标记 "+Chart.PilotTags.Count:"")+"  ▴";
+            var b=Get<Button>("Watchlist");
+            b.Content="角色标记"+(tracked.Count>0?" · 预警 "+tracked.Count:"")+"  ▴";
             b.ToolTip="历史记录或两跳联判可能误报。点击查看最后目击、管理角色标记。\n"+String.Join("\n",tracked.Take(8).Select(w=>w.Detail));
             if(verifyWatches && !checking && Candidates().Any(NeedsCheck))VerifyNext();
             if(!previous.SetEquals(Chart.Risk)){UpdateNearest();ShowRoute(pointer);}
@@ -721,6 +718,7 @@ namespace LocalWatch
         {
             CaptureCovertKill(battle);
             if(!seen.Add(battle.Id))return;
+            RememberBucketKill(battle);
             battle.Ship=battle.ShipId==60244?"统合部流氓分析信标":battle.ShipId==92183?"统合部旗舰流氓分析信标":Ships.Name(battle.ShipId)??Ships.Translate(battle.Ship);
             battles.Insert(0,battle);
             if(battles.Count>1200)battles.RemoveAt(battles.Count-1);

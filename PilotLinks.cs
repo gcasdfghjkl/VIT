@@ -98,6 +98,7 @@ namespace LocalWatch
                 case PilotTag.Solo:return "单浪";
                 case PilotTag.Gang:return "小队";
                 case PilotTag.Harmless:return "无威胁";
+                case PilotTag.Bucket:return "踢桶人";
                 default:return "";
             }
         }

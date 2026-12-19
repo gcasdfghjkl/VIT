@@ -1,6 +1,6 @@
 @{
     # Always compile the complete application; -Module selects tests, not dependencies.
-    Overlay = @{ Sources = 'IntelOverlay.cs','PilotRows.cs'; Tests = 'OverlayTests.cs' }
+    Overlay = @{ Sources = 'IntelOverlay.cs','PilotRows.cs','BucketAlerts.cs'; Tests = 'OverlayTests.cs','tests\BucketTests.cs' }
     Intel = @{ Sources = 'Chat.cs','ChannelIntel.cs','Intel.cs','Ships.cs','HullMemory.cs','CovertRules.cs','SquadRules.cs'; Resources = 'Ships.tsv'; Tests = 'tests\IntelTests.cs' }
     DScan = @{ Sources = 'DScan.cs','DScanReports.cs'; Tests = 'tests\DScanTests.cs' }
     OCR = @{ Sources = 'Monitor.cs','ScreenLog.cs','CaptureGuard.cs','RosterCount.cs'; Tests = 'tests\OCRTests.cs' }
@@ -15,5 +15,5 @@
     Integration = @{ Sources = 'App.cs','Tactical.cs'; Tests = 'tests\IntegrationTests.cs' }
     Covert = @{ Sources = 'CovertLedger.cs','CovertStats.cs','CovertKills.cs'; Tests = 'CovertTests.cs','tests\KillTests.cs','tests\StatsTests.cs','tests\CovertSoundTests.cs','tests\LedgerTests.cs' }
     Update = @{ Sources = 'UpdateDownload.cs','UpdateInstall.cs'; Tests = 'tests\DownloadTests.cs','tests\UpdateTests.cs' }
-    Favorites = @{ Sources = 'WatchEditor.cs'; Tests = 'tests\WatchEditorTests.cs','tests\FavoriteTests.cs' }
+    Favorites = @{ Sources = 'WatchEditor.cs','TagManager.cs'; Tests = 'tests\WatchEditorTests.cs','tests\FavoriteTests.cs' }
 }

@@ -1,7 +1,7 @@
-## Vale Intel Tool 2.10.4 · 正式版
+## Vale Intel Tool 2.10.5 · 正式版
 
 > [!IMPORTANT]
-> **使用前请完整阅读 [《VIT 使用前风险须知》（2.9.2 定稿原文）](https://github.com/gcasdfghjkl/VIT/blob/v2.9.2/.agents/collab/risk-notice.md)。** 原文含中文正文与未翻译的英文 Author’s Ramblings，本页与 README 仅为关键摘要，不能替代原文。发布 ZIP 根目录附带同版 `risk-notice.md`；全新安装首次启动的教程会展示全文，**关于** 和 **本次更新** 也可点「风险须知」查看。**2.10.4 不改写定稿原文，沿用 2.10.1 起披露的数据处理、本地保存与可能外发范围。**
+> **使用前请完整阅读 [《VIT 使用前风险须知》（2.9.2 定稿原文）](https://github.com/gcasdfghjkl/VIT/blob/v2.9.2/.agents/collab/risk-notice.md)。** 原文含中文正文与未翻译的英文 Author’s Ramblings，本页与 README 仅为关键摘要，不能替代原文。发布 ZIP 根目录附带同版 `risk-notice.md`；全新安装首次启动的教程会展示全文，**关于** 和 **本次更新** 也可点「风险须知」查看。**2.10.5 不改写定稿原文，沿用 2.10.1 起披露的数据处理、本地保存与可能外发范围。**
 
 > [!WARNING]
 > **账号风险：本工具不是 CCP 官方产品，也未获 CCP 许可或背书。本地名单监控与彩色频道识别都会自动读屏和 OCR，可能导致账号被临时限制甚至永久封禁。** 关闭本地预警（灰度）只停用本地名单监控，不消除彩色频道 OCR 的账号风险，也不代表其他功能符合游戏规则。CCP 明确禁止在不切换客户端的情况下叠加读取其他 EVE 客户端信息，请勿把多个客户端或角色的日志汇总为实时情报。使用前请查阅 [EVE Online EULA](https://support.eveonline.com/hc/en-us/articles/8413329735580-EVE-Online-End-User-License-Agreement) 和 [CCP 第三方政策（Third Party Policies）](https://support.eveonline.com/hc/en-us/articles/8564030965660-Third-Party-Policies)；如无法接受，请勿启用自动读屏、OCR 或频道情报，或停止使用相关功能。
@@ -20,24 +20,26 @@
 
 > **使用增强频道识别时，请禁用游戏频道的「浅色背景」。**
 
-- 可靠识别为白字的内容不再作为角色 ID，仍会解析星系、舰型、人数和方向。未匹配到截图或颜色不确定时，保留原判断。
-- 已确认的黄色角色链接需连续两次独立有效截图确认为白字才会撤销。缓存和同一截图的多语言识别不重复计数。
-- 修正误报后重新计算关联报点和轨迹，保留手动标记与特别关注名单。
+- **角色标记与「管理角色标记」页**：点右下角常显的「角色标记」打开「标记管理」页（原管理子菜单已由该页取代），可按角色名搜索并按「全部／自动／手动／待核对」筛选。每行显示标签与来源（「自动 · 来源」或「手动 · 来源」），待核对旧条目另标「旧版投子」；选中角色后可手动改标，点击自动标记的当前标签可转为手动，也可逐人「取消标记」或以「清除全部自动标记（N）」确认清理。
+- **升级只清理一次旧自动标记**：升级到 2.10.5 时一次性清理旧版自动标记；手动标记、特别关注名单与升级后新产生的自动标记保留，不会被再次自动清理。2.9.2 及以前无法区分自动与手动的旧「投子」条目保留在管理页「待核对」筛选中（标签「旧版投子」），不再当作手动「投子」预警；选中该条目后点标签可手动确认。
+- **「特别关注」入口移至右下角**：位于常显的「角色标记」旁，不再放在左侧齿轮的「声音与预警设置」里；清除自动标记不会影响特别关注名单。
+- **新增角色标签「踢桶人」**：频道情报的危险报告明确出现 MTU、Mobile Tractor Unit、垃圾桶、踢桶、移动式牵引装置等词且指向实际目标时，自动打上「踢桶人」并记录来源。询问或安全语境、关键词只出现在已知角色名中、以及白字姓名不计入；该标签只是关键词线索，不代表对角色意图或行为的断言；同星系 5 分钟内连续出现 MTU 损失时，气泡会续显并提示此前最近一次预警中的「踢桶人」，仅为线索，不是击毁归因。原「投子／单浪／小队／无威胁」四个标签保持不变。
+- **浮条整体大小可调**：桌面浮条「时长与大小」设置新增「浮条整体大小」75%–150%（每步 1%，默认 100%），滑块实时预览；保存后在场及新浮条（含特别关注与折叠行）同步等比缩放文字、边框、间距和点击区，工作区不足时自动适配。三类停留时长仍为 1–60 秒且只影响新浮条；「恢复默认」同时恢复时长与大小，取消不保存。
 
-本地预警（灰度）对新安装默认关闭；账号风险不因本次功能变化或关闭灰度而降低。完整风险原文、边界与示例见 [VIT 使用前风险须知（2.9.2 定稿）](https://github.com/gcasdfghjkl/VIT/blob/v2.9.2/.agents/collab/risk-notice.md)、[README](https://github.com/gcasdfghjkl/VIT/blob/v2.10.4/README.md) 与 [HELP](https://github.com/gcasdfghjkl/VIT/blob/v2.10.4/HELP.md)。
+本地预警（灰度）对新安装默认关闭；账号风险不因本次功能变化或关闭灰度而降低。完整风险原文、边界与示例见 [VIT 使用前风险须知（2.9.2 定稿）](https://github.com/gcasdfghjkl/VIT/blob/v2.9.2/.agents/collab/risk-notice.md)、[README](https://github.com/gcasdfghjkl/VIT/blob/v2.10.5/README.md) 与 [HELP](https://github.com/gcasdfghjkl/VIT/blob/v2.10.5/HELP.md)。
 
 ### 升级提示
 
-- **2.8.0.9 及更早版本可直接手动安装 2.10.4**：下载完整 ZIP 并核对发布页同名 `.sha256`，退出旧版并备份自行修改过的 `JumpBridges.txt`，完整解压到独立目录后运行 `VIT.exe`。需要 Windows 10 / 11 x64、.NET Framework 4.8 和 Windows 英语 OCR；程序未签名。发布 ZIP 包含 `VIT.exe`、`JumpBridges.txt`、`risk-notice.md`、`QuickStart.txt`、`FEEDBACK.txt`、`README.md` 和内嵌同版手册的 `HELP.md`。
+- **2.8.0.9 及更早版本可直接手动安装 2.10.5**：下载完整 ZIP 并核对发布页同名 `.sha256`，退出旧版并备份自行修改过的 `JumpBridges.txt`，完整解压到独立目录后运行 `VIT.exe`。需要 Windows 10 / 11 x64、.NET Framework 4.8 和 Windows 英语 OCR；程序未签名。发布 ZIP 包含 `VIT.exe`、`JumpBridges.txt`、`risk-notice.md`、`QuickStart.txt`、`FEEDBACK.txt`、`README.md` 和内嵌同版手册的 `HELP.md`。
 - 2.10.1 及更新版本会按三级来源在每次启动时后台检查并自动下载、核验，仍需你确认才替换 `VIT.exe` 并重启；也可在顶栏合并按钮或 **关于** 手动检查与重试。失败可加入反馈群 **1134050509** 求助，或到 [GitHub Releases](https://github.com/gcasdfghjkl/VIT/releases) 手动下载完整 ZIP 并核对 `.sha256`。更新不会覆盖设置和个人 `JumpBridges.txt`。
 - 升级沿用旧版配置、选区与本地监控状态；仅全新安装首次运行显示启动教程并展示完整风险须知全文，安装更新后首次启动的本次更新提示可在 **关于 → 本次更新** 重看，**关于** 与 **本次更新** 均可点「风险须知」。旧版已完成风险确认者升级不再重复提示。
 - **请勿下载任何他人/群提供/分享给你的VIT版本，仅使用Github Release和反馈群提供的最新版本。**
 
 ### 下载与反馈
 
-- [下载 VIT 2.10.4 Windows x64 正式版](https://github.com/gcasdfghjkl/VIT/releases/download/v2.10.4/VIT-2.10.4-win-x64.zip)
-- [查看 v2.10.4 发布页与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.10.4) · [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
-- ZIP SHA-256：`61DA198C824E91348733B1A5ED27D0439CD9E95331019DACF958103CD0C2FF24`
-- 欢迎加入反馈群 1134050509，分享使用感受、反馈 BUG。反馈请注明版本 2.10.4、复现步骤与相关设置；请勿附上配置、数据文件、令牌、原始聊天日志、真实扫描链接或私人信息。表单见 [FEEDBACK.txt](https://github.com/gcasdfghjkl/VIT/blob/v2.10.4/FEEDBACK.txt)。提交前请阅读 [《VIT 使用前风险须知》](https://github.com/gcasdfghjkl/VIT/blob/v2.9.2/.agents/collab/risk-notice.md)、[README](https://github.com/gcasdfghjkl/VIT/blob/v2.10.4/README.md) 与离线 [使用手册](https://github.com/gcasdfghjkl/VIT/blob/v2.10.4/HELP.md) 的风险和隐私说明。
+- [下载 VIT 2.10.5 Windows x64 正式版](https://github.com/gcasdfghjkl/VIT/releases/download/v2.10.5/VIT-2.10.5-win-x64.zip)
+- [查看 v2.10.5 发布页与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.10.5) · [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
+- ZIP SHA-256：`67E765936F26457B86A816F223071F76F2AC2F2ABCB2A1254F3064CE53E27D5A`
+- 欢迎加入反馈群 1134050509，分享使用感受、反馈 BUG。反馈请注明版本 2.10.5、复现步骤与相关设置；请勿附上配置、数据文件、令牌、原始聊天日志、真实扫描链接或私人信息。表单见 [FEEDBACK.txt](https://github.com/gcasdfghjkl/VIT/blob/v2.10.5/FEEDBACK.txt)。提交前请阅读 [《VIT 使用前风险须知》](https://github.com/gcasdfghjkl/VIT/blob/v2.9.2/.agents/collab/risk-notice.md)、[README](https://github.com/gcasdfghjkl/VIT/blob/v2.10.5/README.md) 与离线 [使用手册](https://github.com/gcasdfghjkl/VIT/blob/v2.10.5/HELP.md) 的风险和隐私说明。
 
 升级请从 GitHub Release 下载完整 ZIP，并核对发布页同名 `.sha256` 文件中的校验值；若旧版未提示更新，可直接手动下载完整 ZIP。若本页链接尚打不开，表示该正式版尚未发布，请勿在非官方来源寻找安装包。
