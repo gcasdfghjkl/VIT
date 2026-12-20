@@ -89,6 +89,15 @@ namespace LocalWatch
         {
             public int Blops,Cyno,White,Black,Rank,Losses;
             public bool Known,RecentCovert,WhiteKnown,BlackKnown,BlopsKnown,LossesKnown;
+            internal bool StatsOk,PageOk,Throttled;
+            internal DateTime RecheckAt;
+            internal string Verification {get{
+                if(Throttled)return StatsOk || PageOk?"部分核验 · zKB 限流":"zKB 限流";
+                if(!StatsOk && !PageOk)return "zKB 核验失败";
+                if(!StatsOk)return "部分核验 · 统计失败";
+                if(!PageOk)return "部分核验 · 损失页失败";
+                return WhiteKnown && BlackKnown?"已核验":"已核验 · 诱导字段不全";
+            }}
             public string RecordText {get{
                 if(!WhiteKnown && !BlackKnown && White<=0 && Black<=0)return "";
                 return "诱导记录：白："+(WhiteKnown||White>0?White.ToString():"—")+" 黑："+(BlackKnown||Black>0?Black.ToString():"—");

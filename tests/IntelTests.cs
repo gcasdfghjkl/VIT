@@ -79,6 +79,15 @@ namespace LocalWatch
             ChannelIntel.Analyze(atlas,colored,false,null,new string[0],colored.Text.Replace("PilotTwo","||||||||").Replace("Vex Marlow","||||||||||"),new[]{"PilotTwo","Vex Marlow"});
             mixed(new[]{colored});
             var solo=parse(10,"4-HWWF Vex Marlow Shuttle");
+            var tags=new System.Collections.Generic.Dictionary<string,PilotTag>(StringComparer.OrdinalIgnoreCase){{"Vex Marlow",PilotTag.Harmless}};
+            var sighting=parse(2,"4-HWWF Vex Marlow nv");
+            Check(IntelFrame.Build(new[]{sighting},now,75,true,pilotTags:tags).LowPriority.Contains(sighting.At.Id),"only harmless still lowers priority");
+            tags["Vex Marlow"]|=PilotTag.Whaler;
+            var mixedTags=IntelFrame.Build(new[]{sighting},now,75,true,pilotTags:tags);
+            Check(!mixedTags.LowPriority.Contains(sighting.At.Id) && !mixedTags.Watches.Any() && !IntelFrame.Build(new[]{solo},now,75,true,pilotTags:tags).LowPriority.Contains(solo.At.Id),"manual whaler prevents harmless demotion without fabricating a covert watch");
+            tags["Vex Marlow"]|=PilotTag.Dropper;
+            var dropper=IntelFrame.Build(new[]{sighting},now,75,true,pilotTags:tags).Watches.Single();
+            Check(dropper.Manual && !dropper.Whaler,"mixed dropper works without parallel marked list; whaler evidence remains independent");
             mixed(new[]{solo,parse(1,"4-HWWF PilotTwo nv")});
             mixed(new[]{parse(10,"4-HWWF PilotTwo nv"),parse(1,"4-HWWF Vex Marlow Shuttle")});
             var follow=parse(1,"PilotTwo nv");ChannelIntel.Context(follow,new[]{solo}.ToList(),atlas);

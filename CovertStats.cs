@@ -152,6 +152,14 @@ namespace LocalWatch
             }
             return Classify(tags);
         }
+        internal static ActivityTags CheckedSources(ActivityTags tags,bool stats,bool page,DateTime now,DateTime retryAfter)
+        {
+            tags.StatsOk=stats;tags.PageOk=page;
+            tags.Throttled=(!stats || !page) && retryAfter>now;
+            tags.RecheckAt=now.AddMinutes(stats && page?10:2);
+            if(tags.Throttled && retryAfter>tags.RecheckAt)tags.RecheckAt=retryAfter;
+            return tags;
+        }
         static async Task<ActivityTags> History(long id,string name,CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
@@ -169,14 +177,16 @@ namespace LocalWatch
             try{
                 var page=await ZkbGet("https://zkillboard.com/api/losses/characterID/"+id+"/page/1/",token).ConfigureAwait(false);
                 ReadLossPage(page,id,DateTime.UtcNow);
-                pageOk=true;tags.Known=true;
+                pageOk=true;
             }catch(Exception){token.ThrowIfCancellationRequested();}
             token.ThrowIfCancellationRequested();
-            var result=WithLosses(tags,id,DateTime.UtcNow);
-            if(!statsOk && !pageOk && !result.Known)throw new HttpRequestException("zKB 历史未能核验");
+            var now=DateTime.UtcNow;
+            tags=CheckedSources(tags,statsOk,pageOk,now,blockedUntil.UtcDateTime);
+            var result=WithLosses(tags,id,now);
+            if(!statsOk && !pageOk)return result;
             lock(history){
                 if(history.Count>=512)history.Remove(history.OrderBy(p=>p.Value.Until).First().Key);
-                history[id]=new CachedHistory{Name=name,Stats=tags,Until=DateTime.UtcNow.AddMinutes(statsOk && pageOk?10:2)};
+                history[id]=new CachedHistory{Name=name,Stats=tags,Until=tags.RecheckAt};
             }
             return result;
         }

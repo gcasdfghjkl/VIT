@@ -144,10 +144,11 @@ namespace LocalWatch
             RefreshFavorites();
             Chart.Marked.UnionWith(config.MarkedDroppers);
             foreach(var kv in config.PilotTags){
-                PilotTag parsed;
-                if(Enum.TryParse(kv.Value,true,out parsed) && parsed!=PilotTag.None)Chart.PilotTags[kv.Key]=parsed;
+                var parsed=PilotTagSet.Parse(kv.Value);
+                if(parsed!=PilotTag.None)Chart.PilotTags[kv.Key]=parsed;
+                if((parsed&PilotTag.Dropper)!=0)Chart.Marked.Add(kv.Key);
             }
-            foreach(string d in config.MarkedDroppers)if(!Chart.PilotTags.ContainsKey(d))Chart.PilotTags[d]=PilotTag.Dropper;
+            foreach(string d in config.MarkedDroppers)Chart.PilotTags[d]=Chart.GetTag(d);
             Chart.ToggleDropper=ToggleDropper;
             Chart.SetPilotTag=SetPilotTag;
             SetupNavigation();
@@ -476,28 +477,40 @@ namespace LocalWatch
         }
         internal void SetPilotTag(string name,PilotTag tag)
         {
-            if(String.IsNullOrWhiteSpace(name))return;
-            var current=Chart.GetTag(name);
-            var next=current==tag?PilotTag.None:tag;
-            ApplyPilotTag(name,next);
-            Write("Hover",(next==PilotTag.None?"已取消 "+StarChart.TagName(tag)+" 标记 ":"已标记为 "+StarChart.TagName(next)+" ")+name);
+            if(String.IsNullOrWhiteSpace(name) || !PilotTagSet.Items.Contains(tag))return;
+            bool enable=(Chart.GetTag(name)&tag)==0;
+            ApplyPilotTag(name,tag,enable);
+            Write("Hover",(enable?"已标记为 "+StarChart.TagName(tag)+" ":"已取消 "+StarChart.TagName(tag)+" 标记 ")+name);
         }
-        void ApplyPilotTag(string name,PilotTag next)
+        // Automatic bucket evidence shares the bit, not the manual edit side effects.
+        void StorePilotTags(string name,PilotTag next)
         {
-            config.AutoBuckets.Remove(name);
-            config.UnverifiedMarks.RemoveAll(n=>String.Equals(n,name,StringComparison.OrdinalIgnoreCase));
-            SetIdentity(name,next==PilotTag.Dropper?2:0);
             if(next==PilotTag.None){
                 Chart.PilotTags.Remove(name);
-                Chart.Marked.Remove(name);
                 config.PilotTags.Remove(name);
             }else{
                 Chart.PilotTags[name]=next;
                 config.PilotTags[name]=next.ToString();
-                if(next==PilotTag.Dropper)Chart.Marked.Add(name);
-                else Chart.Marked.Remove(name);
             }
-            config.MarkedDroppers=Chart.Marked.OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToList();
+            if((next&PilotTag.Dropper)!=0?Chart.Marked.Add(name):Chart.Marked.Remove(name))
+                config.MarkedDroppers=Chart.Marked.OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        void ApplyPilotTag(string name,PilotTag tag,bool enable,int rank=0)
+        {
+            var current=Chart.GetTag(name);
+            CovertRecord r;
+            if(tag==PilotTag.Dropper){
+                if(enable)config.UnverifiedMarks.RemoveAll(n=>String.Equals(n,name,StringComparison.OrdinalIgnoreCase));
+                if(enable && rank==0)rank=config.Covert.TryGetValue(name,out r) && r.Rank==3?3:2;
+                SetIdentity(name,enable?rank:0);
+            }else if(tag==PilotTag.Bucket){
+                config.AutoBuckets.Remove(name);
+                if(!enable){
+                    if(!config.Covert.TryGetValue(name,out r))r=config.Covert[name]=new CovertRecord();
+                    r.BucketDismissedTicks=DateTime.UtcNow.Ticks;
+                }
+            }
+            StorePilotTags(name,enable?current|tag:current&~tag);
             board.Save();UpdateOverlay();Chart.InvalidateVisual();
         }
         void OpenWatches()
@@ -574,7 +587,7 @@ namespace LocalWatch
             var b=Get<Button>("Watchlist");
             b.Content="角色标记"+(tracked.Count>0?" · 预警 "+tracked.Count:"")+"  ▴";
             b.ToolTip="历史记录或两跳联判可能误报。点击查看最后目击、管理角色标记。\n"+String.Join("\n",tracked.Take(8).Select(w=>w.Detail));
-            if(verifyWatches && !checking && Candidates().Any(NeedsCheck))VerifyNext();
+            if(verifyWatches && !checking && Candidates().Any())VerifyNext();
             if(!previous.SetEquals(Chart.Risk)){UpdateNearest();ShowRoute(pointer);}
         }
         internal void RefreshHome(){ChooseHome(log.Positions,false);}

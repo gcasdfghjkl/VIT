@@ -13,7 +13,7 @@ namespace LocalWatch
             var board=new Dashboard(new Settings(),false,atlas);
             var t=board.Tactical;
             const string pilot="Vex Marlow",second="Kit Amber";
-            t.Chart.PilotTags[pilot]=t.Chart.PilotTags[second]=PilotTag.Bucket;
+            t.Chart.PilotTags[pilot]=t.Chart.PilotTags[second]=PilotTag.Bucket|PilotTag.Whaler;
             Func<int,string,Signal> report=(offset,text)=>new Signal{At=at,Time=now.AddSeconds(offset),Text=text,Kind="危险",Pilot="Scout"};
             Func<DateTime,BucketBubble> bubble=time=>{
                 var frame=new IntelFrame();t.AddBucketAlerts(frame,time);

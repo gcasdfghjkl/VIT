@@ -38,7 +38,23 @@ namespace LocalWatch
         }
     }
 
-    public enum PilotTag { None = 0, Dropper = 1, Solo = 2, Gang = 3, Harmless = 4, Bucket = 5 }
+    [Flags]
+    public enum PilotTag { None = 0, Dropper = 1, Solo = 2, Gang = 4, Harmless = 8, Bucket = 16, Whaler = 32 }
+
+    internal static class PilotTagSet
+    {
+        internal static readonly PilotTag[] Items={PilotTag.Dropper,PilotTag.Solo,PilotTag.Gang,PilotTag.Harmless,PilotTag.Bucket,PilotTag.Whaler};
+        internal static PilotTag Parse(string value)
+        {
+            // Numeric values are legacy single-choice ordinals, never a bit mask.
+            int ordinal;
+            if(Int32.TryParse(value,NumberStyles.Integer,CultureInfo.InvariantCulture,out ordinal))
+                return ordinal>=1 && ordinal<=5?Items[ordinal-1]:PilotTag.None;
+            PilotTag result;
+            return Enum.TryParse(value,true,out result) && (result & ~(PilotTag.Dropper|PilotTag.Solo|PilotTag.Gang|PilotTag.Harmless|PilotTag.Bucket|PilotTag.Whaler))==0
+                ?result:PilotTag.None;
+        }
+    }
 
     public sealed class HullReview
     {
@@ -155,12 +171,17 @@ namespace LocalWatch
             s.HullReviews=reviews;
             if(s.PilotTags!=null){
                 foreach(var kv in s.PilotTags){
-                    PilotTag parsed;
-                    if(!String.IsNullOrWhiteSpace(kv.Key) && kv.Key.Trim().Length<=37 && Enum.TryParse(kv.Value,true,out parsed) && parsed!=PilotTag.None && Enum.IsDefined(typeof(PilotTag),parsed))
-                        normalizedTags[kv.Key.Trim()]=parsed.ToString();
+                    var parsed=PilotTagSet.Parse(kv.Value);
+                    if(String.IsNullOrWhiteSpace(kv.Key) || kv.Key.Trim().Length>37 || parsed==PilotTag.None)continue;
+                    string name=kv.Key.Trim(),prior;
+                    if(normalizedTags.TryGetValue(name,out prior))parsed|=PilotTagSet.Parse(prior);
+                    normalizedTags[name]=parsed.ToString();
                 }
             }
-            foreach(var d in s.MarkedDroppers)if(!normalizedTags.ContainsKey(d))normalizedTags[d]=PilotTag.Dropper.ToString();
+            foreach(var d in s.MarkedDroppers){
+                string prior;normalizedTags.TryGetValue(d,out prior);
+                normalizedTags[d]=(PilotTagSet.Parse(prior)|PilotTag.Dropper).ToString();
+            }
             s.PilotTags=normalizedTags;
             var utc=DateTime.UtcNow;
             CovertRecord.Normalize(s,utc);
@@ -172,8 +193,12 @@ namespace LocalWatch
                     string tag;s.PilotTags.TryGetValue(pair.Key,out tag);
                     bool legacy=pair.Value.Source=="旧版标记";
                     if(pair.Value.Manual && !legacy)continue;
-                    if(legacy && tag=="Dropper")s.UnverifiedMarks.Add(pair.Key);
-                    if(tag=="Dropper")s.PilotTags.Remove(pair.Key);
+                    var tags=PilotTagSet.Parse(tag);
+                    if((tags&PilotTag.Dropper)!=0){
+                        if(legacy && !s.UnverifiedMarks.Contains(pair.Key,StringComparer.OrdinalIgnoreCase))s.UnverifiedMarks.Add(pair.Key);
+                        tags&=~PilotTag.Dropper;
+                        if(tags==PilotTag.None)s.PilotTags.Remove(pair.Key);else s.PilotTags[pair.Key]=tags.ToString();
+                    }
                     if(pair.Value.Rank>0 || legacy)s.Covert.Remove(pair.Key);
                     else pair.Value.DismissedTicks=utc.Ticks;
                 }
@@ -181,7 +206,7 @@ namespace LocalWatch
             var buckets=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
             if(s.AutoBuckets!=null)foreach(var p in s.AutoBuckets){
                 string tag;
-                if(p.Value>s.AutoMarksSince && p.Value<=utc.Ticks && s.PilotTags.TryGetValue(p.Key,out tag) && tag=="Bucket")buckets[p.Key]=p.Value;
+                if(p.Value>s.AutoMarksSince && p.Value<=utc.Ticks && s.PilotTags.TryGetValue(p.Key,out tag) && (PilotTagSet.Parse(tag)&PilotTag.Bucket)!=0)buckets[p.Key]=p.Value;
             }
             s.AutoBuckets=buckets;
             var favorites=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
@@ -190,7 +215,7 @@ namespace LocalWatch
                 if(name!="" && (!favorites.ContainsKey(name) || favorites[name]==""))favorites[name]=FavoriteId(kv.Value);
             }
             s.Favorites=favorites;
-            s.MarkedDroppers=s.PilotTags.Where(kv=>String.Equals(kv.Value,"Dropper",StringComparison.OrdinalIgnoreCase)).Select(kv=>kv.Key).OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToList();
+            s.MarkedDroppers=s.PilotTags.Where(kv=>(PilotTagSet.Parse(kv.Value)&PilotTag.Dropper)!=0).Select(kv=>kv.Key).OrderBy(n=>n,StringComparer.OrdinalIgnoreCase).ToList();
             s.Theme=Themes.Find(s.Theme).Id;
             s.SpikeThreshold=Math.Max(3,Math.Min(200,s.SpikeThreshold<=0?10:s.SpikeThreshold));
             s.ExcludedSpikeThreshold=Math.Max(5,Math.Min(500,s.ExcludedSpikeThreshold<=0?20:s.ExcludedSpikeThreshold));

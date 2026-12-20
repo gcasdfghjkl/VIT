@@ -32,7 +32,7 @@ namespace LocalWatch
     public class EsiReply {public Pilot[] characters {get;set;}}
     static class Lookup
     {
-        static readonly Regex nameShape=new Regex(@"^[\p{L}\p{M}\p{Nd} .'\-]{1,37}$",RegexOptions.Compiled);
+        static readonly Regex nameShape=new Regex(@"^[\p{L}\p{M}\p{Nd} ._'\-]{1,37}$",RegexOptions.Compiled);
         static Lookup() {NetConfig.Init();}
         static readonly HttpClient client=new HttpClient(new HttpClientHandler{AutomaticDecompression=NetConfig.Compression}){
             Timeout=TimeSpan.FromSeconds(14),MaxResponseContentBufferSize=2*1024*1024};

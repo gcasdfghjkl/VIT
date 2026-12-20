@@ -9,59 +9,53 @@ namespace LocalWatch
 {
     partial class Tactical
     {
-        sealed class CheckResult
-        {
-            public Threat.ActivityTags Tags;
-            public string Status;
-            public DateTime Until;
-        }
-        readonly Dictionary<string,CheckResult> checks=new Dictionary<string,CheckResult>(StringComparer.OrdinalIgnoreCase);
         bool verifyWatches,checking,openingPilot;
-        bool NeedsCheck(string name)
-        {
-            CheckResult r;
-            return !String.IsNullOrWhiteSpace(name) && (!checks.TryGetValue(name,out r)||r.Until<=DateTime.UtcNow);
-        }
-        IEnumerable<string> Candidates()
+        internal IEnumerable<string> Candidates()
         {
             var now=DateTime.UtcNow;
-            return config.Covert.Where(p=>p.Value.UntilTicks>now.Ticks && p.Value.SeenTicks>p.Value.DeathTicks)
-                .OrderByDescending(p=>p.Value.PilotId==0).ThenByDescending(p=>p.Value.Priority).ThenByDescending(p=>p.Value.SeenTicks).Select(p=>p.Key);
+            return config.Covert.Where(p=>!String.IsNullOrWhiteSpace(p.Key) && p.Value.ActiveAt(now) && p.Value.CheckUntil<=now)
+                .OrderByDescending(p=>p.Value.Priority).ThenBy(p=>p.Value.CheckUntil)
+                .ThenByDescending(p=>p.Value.SeenTicks).Select(p=>p.Key);
+        }
+        bool StillTracking(string name,CovertRecord record)
+        {
+            CovertRecord current;
+            return !closed && config.Covert.TryGetValue(name,out current) && current==record &&
+                record.Verification!="" && record.ActiveAt(DateTime.UtcNow);
         }
         async void VerifyNext()
         {
             checking=true;
             try{
                 while(!closed){
-                    var name=Candidates().FirstOrDefault(NeedsCheck);
+                    var name=Candidates().FirstOrDefault();
                     if(name==null)return;
-                    var original=config.Covert[name];
-                    var result=new CheckResult{Until=DateTime.UtcNow.AddMinutes(2),Status="未能核验"};
+                    var record=config.Covert[name];
+                    record.Verification="ESI 核验中";record.CheckUntil=default(DateTime);
+                    string status="ESI 查询失败";
+                    DateTime retry=default(DateTime);
                     try{
                         var p=(await Lookup.Resolve(Lookup.Names(name))).Single();
-                        if(closed)return;
-                        if(!Candidates().Contains(name,StringComparer.OrdinalIgnoreCase) || config.Covert[name]!=original)continue;
-                        if(p.Found && String.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase)){
-                            CovertRecord record;
-                            if(!config.Covert.TryGetValue(name,out record) || (record.PilotId!=0 && record.PilotId!=p.Id)){
-                                checks[name]=result;continue;
-                            }
+                        if(!StillTracking(name,record))continue;
+                        if(!p.Found)status="ESI 未匹配";
+                        else if(!String.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase) || (record.PilotId!=0 && record.PilotId!=p.Id))status="ESI 身份不符";
+                        else{
+                            record.Verification="zKB 核验中";status="zKB 核验失败";
                             if(record.PilotId==0){record.PilotId=p.Id;board.Save();UpdateOverlay();}
-                            result.Tags=await Threat.CheckCovertHistory(p,lifetime.Token);
-                            if(closed)return;
-                            CovertRecord current;
-                            if(config.Covert.TryGetValue(name,out current) && current==record && result.Tags.Known && current.UntilTicks>DateTime.UtcNow.Ticks){
-                                record.Merge(result.Tags);board.Save();
-                            }
-                            result.Status=result.Tags.Status;
-                            result.Until=DateTime.UtcNow.AddMinutes(10);
-                        }else if(!p.Found)result.Status="ESI 未匹配";
+                            if(!StillTracking(name,record))continue;
+                            var tags=await Threat.CheckCovertHistory(p,lifetime.Token);
+                            if(!StillTracking(name,record))continue;
+                            status=tags.Verification;retry=tags.RecheckAt;
+                            record.Merge(tags);
+                            if(tags.Known)board.Save();
+                        }
                     }catch(Exception){if(closed)return;}
-                    if(closed)return;
-                    CovertRecord active;
-                    if(!config.Covert.TryGetValue(name,out active) || active!=original || active.UntilTicks<=DateTime.UtcNow.Ticks)continue;
-                    checks[name]=result;
-                    foreach(var key in checks.Where(k=>k.Value.Until<DateTime.UtcNow).Select(k=>k.Key).ToList())checks.Remove(key);
+                    finally{
+                        if(StillTracking(name,record)){
+                            record.Verification=status;
+                            record.CheckUntil=retry==default(DateTime)?DateTime.UtcNow.AddMinutes(2):retry;
+                        }else record.ResetReview();
+                    }
                     UpdateOverlay();
                     await Task.Delay(1250,lifetime.Token);
                 }
@@ -99,15 +93,16 @@ namespace LocalWatch
                 case PilotTag.Gang:return "小队";
                 case PilotTag.Harmless:return "无威胁";
                 case PilotTag.Bucket:return "踢桶人";
-                default:return "";
+                case PilotTag.Whaler:return "捕鲸者";
+                case PilotTag.None:return "";
+                default:return String.Join("、",PilotTagSet.Items.Where(t=>(tag&t)!=0).Select(TagName));
             }
         }
         internal PilotTag GetTag(string name)
         {
-            PilotTag tag;
-            if(!String.IsNullOrEmpty(name) && PilotTags.TryGetValue(name,out tag))return tag;
-            if(!String.IsNullOrEmpty(name) && Marked.Contains(name))return PilotTag.Dropper;
-            return PilotTag.None;
+            if(String.IsNullOrEmpty(name))return PilotTag.None;
+            PilotTag tag;PilotTags.TryGetValue(name,out tag);
+            return Marked.Contains(name)?tag|PilotTag.Dropper:tag;
         }
         internal string MarkAt(Point at)
         {

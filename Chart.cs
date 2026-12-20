@@ -155,8 +155,8 @@ namespace LocalWatch
                     var tag=TagAt(point);
                     if(tag!=null){
                         ClearHover();overPilot=tag.Item1;
-                        bool same=GetTag(tag.Item1)==tag.Item2;
-                        Hover((same?"取消 "+TagName(tag.Item2)+" 标记 ":"标记为 "+TagName(tag.Item2)+" ")+tag.Item1);return;
+                        bool same=(GetTag(tag.Item1)&tag.Item2)!=0;
+                        Hover(tag.Item1+"  ·  "+(same?"移除":"添加")+"「"+TagName(tag.Item2)+"」  ·  身份可多选");return;
                     }
                     string link=PilotAt(point);
                     if(link!=null){ClearHover();overPilot=link;Hover(link+"  ·  左键打开 zKillboard  ·  右键"+(IsFavorite(link)?"取消":"添加")+"特别关注");return;}

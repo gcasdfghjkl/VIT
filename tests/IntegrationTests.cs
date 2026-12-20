@@ -800,7 +800,7 @@ namespace LocalWatch
             var link=chart.PilotLinks.First(k=>k.Item2=="Vex Marlow");
             Check(chart.PilotAt(new System.Windows.Point(link.Item1.Left+1,link.Item1.Top+1))=="Vex Marlow" && chart.PilotAt(new System.Windows.Point(1,1))==null,"bubble name bounds");
             Check(chart.Intel.Crowds.Contains(h5.Id) && chart.Intel.Valuable.Contains(h5.Id),"simultaneous high value and large group");
-            Check(chart.TagButtons.Count(k=>k.Item2=="Vex Marlow")==5,"five-segment pilot tag button rendered");
+            Check(chart.TagButtons.Count(k=>k.Item2=="Vex Marlow")==6,"six pilot identity toggles rendered");
             var mark=chart.MarkButtons.Single(k=>k.Item2=="Vex Marlow");
             var hit=new System.Windows.Point(mark.Item1.Left+3,mark.Item1.Top+3);
             Check(chart.MarkAt(hit)=="Vex Marlow" && chart.TagAt(hit).Item2==PilotTag.Dropper && chart.PilotAt(hit)==null,"tag hit area separate from zKB");
@@ -826,10 +826,18 @@ namespace LocalWatch
             tactical.ShowLog(new[]{parseReport("NFM-0V* Vex Marlow nv",1)}.ToList(),"Test");
             Check(chart.Intel.Watches.Single().Manual&&chart.Intel.Watches.Single().Latest.At==nfm,"new report uses persistent tag");
             chart.SetPilotTag("Vex Marlow",PilotTag.Solo);
-            Check(chart.GetTag("Vex Marlow")==PilotTag.Solo && settings.MarkedDroppers.Count==0 && settings.PilotTags["Vex Marlow"]=="Solo","switch to Solo tag");
+            Check(chart.GetTag("Vex Marlow")== (PilotTag.Dropper|PilotTag.Solo) && settings.MarkedDroppers.Single()=="Vex Marlow","solo does not evict dropper");
             chart.SetPilotTag("Vex Marlow",PilotTag.Gang);
-            Check(chart.GetTag("Vex Marlow")==PilotTag.Gang,"switch to Gang tag");
+            chart.SetPilotTag("Vex Marlow",PilotTag.Whaler);
+            chart.SetPilotTag("Vex Marlow",PilotTag.Bucket);
             chart.SetPilotTag("Vex Marlow",PilotTag.Harmless);
+            var combined=PilotTag.Dropper|PilotTag.Solo|PilotTag.Gang|PilotTag.Whaler|PilotTag.Bucket|PilotTag.Harmless;
+            Check(chart.GetTag("vEx Marlow")==combined && !chart.Intel.LowPriority.Contains(nfm.Id) && chart.Intel.Watches.Single().Manual,"multiple identities never mute a dropper");
+            Check(PilotTagSet.Parse(Settings.Parse(codec.Serialize(settings)).PilotTags["Vex Marlow"])==combined,"all identities persist on restart");
+            foreach(var tag in new[]{PilotTag.Gang,PilotTag.Solo,PilotTag.Whaler,PilotTag.Bucket,PilotTag.Dropper}){
+                chart.SetPilotTag("Vex Marlow",tag);combined&=~tag;
+                Check(chart.GetTag("Vex Marlow")==combined,"toggle removes only "+tag);
+            }
             Check(chart.GetTag("Vex Marlow")==PilotTag.Harmless && chart.Intel.LowPriority.Contains(nfm.Id),"Harmless tag lowers priority");
             chart.SetPilotTag("Vex Marlow",PilotTag.Harmless);
             Check(chart.GetTag("Vex Marlow")==PilotTag.None && chart.Intel.Watches.Count==0 && settings.PilotTags.Count==0,"toggle off Harmless clears tag");

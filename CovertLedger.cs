@@ -8,7 +8,8 @@ namespace LocalWatch
     // No raw signals or chat bodies are serialized. A kill has its own clock and location.
     public sealed class CovertRecord
     {
-        public long PilotId,SeenTicks,DeathTicks,KillId,UntilTicks,DismissedTicks,HullTicks,PairSeenTicks;
+        public long PilotId,SeenTicks,DeathTicks,KillId,UntilTicks,DismissedTicks,BucketDismissedTicks,HullTicks,PairSeenTicks;
+        internal long RetainTicks {get{return Math.Max(SeenTicks,Math.Max(DismissedTicks,BucketDismissedTicks));}}
         public int BeforePair;
         public int Rank,SystemId,DeathSystem;
         public bool Firepower,Manual;
@@ -17,6 +18,23 @@ namespace LocalWatch
         public int? White,Black,Blops;
         internal bool Priority;
         internal Threat.ActivityTags Tags;
+        // Keep transient verification state on the exact record, not on a name
+        // that may have been cleared or retracted while the request was running.
+        internal DateTime CheckUntil;
+        internal string Verification="";
+        internal bool ActiveAt(DateTime now){return UntilTicks>now.Ticks && SeenTicks>Math.Max(DeathTicks,DismissedTicks);}
+        internal string ReviewStatus {get{
+            if(SeenTicks<=DeathTicks || SeenTicks<=DismissedTicks)return "";
+            if(Verification!="" && (CheckUntil==default(DateTime) || CheckUntil>DateTime.UtcNow))return Verification;
+            return UntilTicks>DateTime.UtcNow.Ticks?"排队核验":"";
+        }}
+        internal string Counters {get{
+            var text=Tags.RecordText;
+            if(text!="")return Tags.StatsOk && Tags.RecheckAt>DateTime.UtcNow?text:"上次"+text;
+            if(!White.HasValue && !Black.HasValue)return "";
+            return "上次诱导记录：白："+(White.HasValue?White.ToString():"—")+" 黑："+(Black.HasValue?Black.ToString():"—");
+        }}
+        internal void ResetReview(){CheckUntil=default(DateTime);Verification="";}
         internal CovertRecord Snapshot()
         {
             var copy=(CovertRecord)MemberwiseClone();
@@ -39,13 +57,13 @@ namespace LocalWatch
             if(s.Covert!=null)foreach(var p in s.Covert){
                 var r=p.Value;
                 if(r==null || String.IsNullOrWhiteSpace(p.Key) || p.Key.Length>37 || r.Rank<0 || r.Rank>3 || r.SeenTicks<0 || r.SeenTicks>now.Ticks || r.DeathTicks<0 || r.DeathTicks>now.Ticks)continue;
-                if(r.Rank<2 && Math.Max(r.SeenTicks,r.DismissedTicks)<now.AddDays(-1).Ticks)continue;
+                if(r.Rank<2 && r.RetainTicks<now.AddDays(-1).Ticks)continue;
                 r.Trail=(r.Trail??new List<int>()).Take(5).ToList();
                 r.Tags=new Threat.ActivityTags{White=r.White??0,Black=r.Black??0,WhiteKnown=r.White.HasValue,BlackKnown=r.Black.HasValue,Blops=r.Blops??0,BlopsKnown=r.Blops.HasValue,Cyno=(int)Math.Min(int.MaxValue,(long)(r.White??0)+(r.Black??0))};
                 if(r.UntilTicks<=now.Ticks && (r.State=="预警中" || r.State=="移动中"))r.State="已失联";
                 records[p.Key]=r;
             }
-            foreach(var p in s.PilotTags)if(p.Value=="Dropper" && !records.ContainsKey(p.Key))records[p.Key]=new CovertRecord{Rank=2,Manual=true,Source="旧版标记"};
+            foreach(var p in s.PilotTags)if((PilotTagSet.Parse(p.Value)&PilotTag.Dropper)!=0 && !records.ContainsKey(p.Key))records[p.Key]=new CovertRecord{Rank=2,Manual=true,Source="旧版标记"};
             s.Covert=records;
         }
     }
@@ -58,6 +76,7 @@ namespace LocalWatch
             if(!config.Covert.TryGetValue(name,out r))r=config.Covert[name]=new CovertRecord();
             r.Rank=rank;r.Manual=rank>0;r.Source=rank==3?"手动确认":rank==2?"手动疑似":"";
             r.DismissedTicks=rank==0?DateTime.UtcNow.Ticks:0;
+            if(rank==0)r.ResetReview();
         }
         // Before-images live only in RAM, long enough for delayed screen evidence.
         readonly Dictionary<string,SortedDictionary<long,CovertRecord>> beforeSightings=
@@ -75,11 +94,16 @@ namespace LocalWatch
                 // Roll back from the earliest affected observation. ObservePilots
                 // then reapplies surviving reports, including same-second sightings.
                 foreach(long time in history.Keys.Where(k=>k>=e.Time.Ticks).ToArray())history.Remove(time);
-                checks.Remove(name);changed=true;
+                if(prior!=null)prior.ResetReview();
+                changed=true;
                 if(current.Manual || current.DismissedTicks>=e.Time.Ticks){
                     if(prior==null)prior=new CovertRecord();
                     prior.Manual=current.Manual;prior.Rank=current.Rank;prior.Source=current.Source;
                     prior.DismissedTicks=current.DismissedTicks;
+                }
+                if(current.BucketDismissedTicks>=e.Time.Ticks){
+                    if(prior==null)prior=new CovertRecord();
+                    prior.BucketDismissedTicks=current.BucketDismissedTicks;
                 }
                 if(prior==null)config.Covert.Remove(name);else config.Covert[name]=prior;
             }
@@ -93,7 +117,7 @@ namespace LocalWatch
                 while(pair.Value.Count>0 && pair.Value.First().Key<cutoff)pair.Value.Remove(pair.Value.First().Key);
                 if(pair.Value.Count==0)beforeSightings.Remove(pair.Key);
             }
-            foreach(var key in config.Covert.Where(p=>p.Value.Rank<2 && Math.Max(p.Value.SeenTicks,p.Value.DismissedTicks)<now.AddDays(-1).Ticks).Select(p=>p.Key).ToArray()){
+            foreach(var key in config.Covert.Where(p=>p.Value.Rank<2 && p.Value.RetainTicks<now.AddDays(-1).Ticks).Select(p=>p.Key).ToArray()){
                 config.Covert.Remove(key);dirty=true;
             }
             foreach(var e in rows.Where(e=>e.At!=null && e.Kind=="危险" && !e.Local && !e.SpecialWatch && !e.KillReport && !e.Wormhole && e.ScanId==null && e.Scan==null && e.Time<=now && e.Time>now.AddSeconds(-Math.Max(600,config.RiskSeconds))).OrderBy(e=>e.Time)){
@@ -104,7 +128,7 @@ namespace LocalWatch
                     CovertRecord r;
                     bool existed=config.Covert.TryGetValue(name,out r);
                     if(!existed)r=config.Covert[name]=new CovertRecord();
-                    if(bucket && e.Time.Ticks>r.DismissedTicks && RememberBucket(name,e.Time.Ticks))dirty=true;
+                    if(bucket && e.Time.Ticks>r.BucketDismissedTicks && RememberBucket(name,e.Time.Ticks))dirty=true;
                     if(e.Time.Ticks<=Math.Max(r.SeenTicks,r.DeathTicks))continue;
                     SortedDictionary<long,CovertRecord> history;
                     if(!beforeSightings.TryGetValue(name,out history))beforeSightings[name]=history=new SortedDictionary<long,CovertRecord>();
@@ -158,14 +182,14 @@ namespace LocalWatch
                     string loc=Map.Stars.TryGetValue(r.SystemId,out star)?star.Region+" / "+star.DisplayName:"";
                     string seen=r.SeenTicks==0?"":new DateTime(r.SeenTicks,DateTimeKind.Utc).ToLocalTime().ToString("MM-dd HH:mm:ss");
                     string hull=r.Hull+(r.HullTicks>0 && r.HullTicks<r.SeenTicks?"（记忆）":"");
-                    var item=new MenuItem{Header=name+(r.Rank>0?(r.Manual?" [手动]":" [自动]"):"")+"   "+r.State+"   "+loc+"   "+seen+"   "+hull};
+                    var item=new MenuItem{Header=name+(r.Rank>0?(r.Manual?" [手动]":" [自动]"):"")+"   "+r.State+"   "+loc+"   "+seen+"   "+hull+"   "+r.ReviewStatus,
+                        ToolTip=String.Join("\n",new[]{r.ReviewStatus,r.Counters,r.Tags.Known?r.Tags.Status:""}.Where(x=>x!="").Distinct())};
                     if(star!=null){var go=new MenuItem{Header="定位最后目击 · "+loc};go.Click+=delegate{Select(star,true);};item.Items.Add(go);}
                     if(r.KillId>0){Star death;var km=new MenuItem{Header="击毁 · "+(Map.Stars.TryGetValue(r.DeathSystem,out death)?death.DisplayName:"")+"  "+DisplayTime.Clock(new DateTime(r.DeathTicks,DateTimeKind.Utc))+" ↗"};km.Click+=delegate{Open(new Battle{Id=r.KillId}.Link);};item.Items.Add(km);}
                     foreach(int rank in new[]{3,2,0}){
                         var mark=new MenuItem{Header=rank==3?"手动确认":rank==2?"手动疑似":"取消标记",IsChecked=rank!=0 && r.Rank==rank};
                         mark.Click+=delegate{
-                            if((Chart.GetTag(name)==PilotTag.Dropper)!=(rank>0))SetPilotTag(name,PilotTag.Dropper);
-                            SetIdentity(name,rank);board.Save();UpdateOverlay();
+                            ApplyPilotTag(name,PilotTag.Dropper,rank>0,rank);
                         };item.Items.Add(mark);
                     }
                     list.Items.Add(item);

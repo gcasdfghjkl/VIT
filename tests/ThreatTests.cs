@@ -26,6 +26,7 @@ namespace LocalWatch
         static void ThreatChecks(bool live)
         {
             Check(Lookup.Names(" Chribba\r\n Test User\nchribba\n").Length==2,"deduplicate");
+            Check(Lookup.Names("Pilot_One").Single()=="Pilot_One","allow underscore in reported pilot lookup");
             try{Lookup.Names("http://test");Check(false,"bad name accepted");}catch(ArgumentException){passed++;}
             var result=ExamplePilots();
             Check(result.Single().Link()=="https://zkillboard.com/character/196379789/","ESI response");

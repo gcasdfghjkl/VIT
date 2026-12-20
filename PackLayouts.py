@@ -326,39 +326,234 @@ def cluster(regions, cards):
         yield from records(regions[region], local, region + '\t')
 
 
+# Approved 4-H diagram E: rectilinear core, curved outer lanes. Keep positions
+# by name so repacking the SDE cannot silently restore the old staggered grid.
+RING_E = '''
+Otela -0.60944454 0.75206473
+Ishisomo 0.47660082 0.84254119
+Airmia 0.56898278 0.78312361
+Sakkikainen 0.47482596 0.71103116
+Friggi 0.56364570 0.64290631
+Ihakana 0.49207394 0.56069531
+Vahunomi 0.40696589 0.62521577
+Otitoh 0.64557954 0.56058189
+Otomainen 0.56995784 0.48131493
+Vattuolen 0.28170016 0.92610422
+Onuse 0.38050864 0.89007706
+Soshin 0.18343575 0.83509061
+Keikaken 0.38094460 0.76544511
+Ukkalen 0.31670540 0.67543592
+Akkilen 0.28343094 0.80665476
+Silen 0.22288251 0.71192653
+Hentogaira 0.12676058 0.73515152
+Kiainti -0.02024247 0.85476034
+Vasala -0.06824653 0.74287173
+Walvalin -0.09050000 0.59500000
+Otanuomi -0.27150000 0.47600000
+Vouskiaho -0.12225629 0.84621416
+Otsela 0.02939953 0.74542046
+Uchoshi -0.16524679 0.72746787
+Mastakomon -0.59854587 0.44526267
+Eruka -0.67582183 0.52372689
+Ohkunen -0.36200000 0.47600000
+Obe -0.45250000 0.35700000
+Wirashoda 0.08192543 0.85106593
+Osaa -0.66159983 0.34467617
+LZ-6SU 0.09050000 0.35700000
+MC6O-F 0.27000000 0.43000000
+U54-1L 0.00000000 0.35700000
+B-588R 0.09050000 0.47600000
+NCGR-Q 0.27150000 0.23800000
+G-LOIT 0.18100000 0.47600000
+HE-V4V 0.18100000 0.35700000
+N-HSK0 -0.36200000 0.23800000
+05R-7A -0.45250000 0.23800000
+7-UH4Z -0.54300000 0.11900000
+5ZO-NZ -0.45250000 0.11900000
+FS-RFL -0.36200000 0.35700000
+Y0-BVN -0.54300000 0.00000000
+X97D-W -0.54300000 0.23800000
+0-R5TS 0.00000000 0.47600000
+H-UCD1 0.00000000 0.59500000
+7-K5EL 0.09050000 0.59500000
+H-5GUI 0.54300000 0.35700000
+FH-TTC 0.83673616 -0.17577715
+FMBR-8 0.66193255 -0.34403678
+3HX-DL -0.54300000 -0.23800000
+UH-9ZG -0.27150000 -0.23800000
+NFM-0V -0.36200000 -0.23800000
+YXIB-I -0.18100000 -0.23800000
+MY-T2P -0.54300000 -0.35700000
+FA-DMO -0.45250000 -0.11900000
+GEKJ-9 -0.63350000 -0.11900000
+Q-R3GP -0.45250000 -0.23800000
+N-5QPW -0.36200000 -0.11900000
+XV-8JQ -0.45250000 -0.35700000
+WBR5-R 0.36000000 0.00000000
+4GYV-Q 0.16000000 -0.22000000
+4-HWWF 0.00000000 0.00000000
+YMJG-4 -0.18000000 0.00000000
+8TPX-N 0.16000000 0.22000000
+PM-DWE 0.18000000 0.00000000
+K8X-6B -0.09050000 -0.23800000
+X445-5 -0.09050000 -0.35700000
+KRUN-N -0.27150000 -0.11900000
+9OO-LH -0.18100000 -0.35700000
+V-OJEN -0.45250000 0.00000000
+EIDI-N -0.18100000 -0.11900000
+P3EN-E -0.18100000 0.47600000
+49-0LI -0.36200000 0.11900000
+IPAY-2 0.00000000 0.23800000
+DAYP-G -0.36000000 0.00000000
+IFJ-EL -0.18100000 0.23800000
+47L-J4 -0.27150000 0.23800000
+Q-L07F -0.09050000 0.23800000
+E-D0VZ -0.18100000 0.35700000
+6WW-28 -0.27150000 0.35700000
+A8A-JN -0.27150000 0.11900000
+S-NJBB -0.18100000 0.11900000
+T-GCGL 0.54300000 -0.11900000
+0MV-4W 0.45250000 -0.11900000
+TVN-FM 0.53000000 0.00000000
+V-NL3K 0.54300000 -0.23800000
+AZBR-2 0.27150000 -0.23800000
+Z-8Q65 0.09050000 -0.35700000
+0J3L-V 0.00000000 -0.35700000
+H-NOU5 0.18100000 0.59500000
+KX-2UI 0.36200000 0.35700000
+MO-FIF 0.45250000 0.23800000
+97-M96 0.36200000 0.23800000
+MA-XAP 0.45250000 0.35700000
+C-J7CR 0.36200000 0.47600000
+Q-EHMJ 0.63350000 0.11900000
+XSQ-TF 0.73877214 -0.10359404
+H-1EOH 0.70987717 -0.22932596
+IR-DYY 0.79915724 -0.30392878
+C-DHON 0.93807940 -0.23881173
+F-D49D 0.74450125 -0.42040801
+MQ-O27 0.85406377 -0.04000103
+H-EY0P 0.96232221 -0.10468985
+669-IX 0.36200000 0.11900000
+0R-F2F 0.63350000 0.00000000
+R-P7KL 0.45250000 0.11900000
+2DWM-2 0.54300000 0.11900000
+XF-PWO 0.36200000 -0.11900000
+1N-FJ8 0.54300000 0.23800000
+VI2K-J 0.59895580 -0.44471108
+ZLZ-1Z 0.59773954 -0.61133661
+6Y-WRK 0.44218799 -0.60082093
+RVCZ-C 0.67630122 -0.52310770
+5T-KM3 0.52469607 -0.53029241
+LS9B-9 0.77227248 -0.58362592
+1-GBBP 0.45250000 -0.23800000
+C-FP70 0.45250000 -0.35700000
+T-ZWA1 0.54300000 -0.35700000
+ZA0L-U 0.36200000 -0.35700000
+G96R-F 0.27150000 -0.35700000
+Y-ZXIO 0.18100000 -0.35700000
+B-E3KQ 0.51140759 -0.68519141
+Y5J-EU 0.41933243 -0.74510758
+O-LR1H 0.61008841 -0.75154250
+G5ED-Y 0.51976701 -0.81661879
+8-TFDX 0.42520825 -0.86961022
+E-OGL4 -0.49158885 -0.56112066
+J-GAMP -0.71784795 -0.46445594
+M-OEE8 -0.63752786 -0.38739414
+V0DF-2 -0.65581616 -0.71198958
+FY0W-N -0.73687514 -0.62772528
+F-RT6Q -0.28096775 -0.92632668
+15W-GC -0.36200000 -0.47600000
+N-FK87 -0.18278116 -0.83523413
+C2X-M5 -0.36200000 -0.35700000
+MSHD-4 -0.27150000 -0.47600000
+H-W9TY -0.27150000 -0.35700000
+PNDN-V -0.22231886 -0.71210275
+D7-ZAC -0.09050000 -0.47600000
+SH1-6P -0.18100000 -0.47600000
+TRKN-L -0.18100000 -0.59500000
+O-0ERG -0.09050000 -0.59500000
+WH-JCA 0.00000000 -0.47600000
+Q-CAB2 0.00000000 -0.59500000
+PBD-0G -0.47423156 -0.71142774
+L-1HKR -0.31615876 -0.67569197
+9GI-FB -0.38032232 -0.76575449
+DBT-GB -0.37979290 -0.89038270
+W6VP-Y 0.09050000 -0.47600000
+IMK-K1 0.09050000 -0.59500000
+NJ4X-S 0.18100000 -0.47600000
+F-G7BO 0.27150000 -0.47600000
+2CG-5V 0.36200000 -0.47600000
+QFF-O6 0.35375653 -0.65678940
+3A1P-N 0.02393563 -0.96770403
+G9D-XW 0.22755778 -0.94087271
+Kino -0.69422316 0.67459484
+Vaajaita -0.89618102 0.36590106
+Autaris -0.93783486 0.23977027
+Jan -0.79885384 0.30472535
+Korama -0.77173591 0.58433525
+Ylandoki -0.83989022 0.48125713
+Aakari -0.74409871 0.42112006
+Isseras -0.70964546 0.23004198
+Nalvula -0.59720204 0.61186168
+Otsasai -0.96221257 0.10569277
+Taisy -0.83655475 0.17663848
+Hakonen -0.73866410 0.10436165
+KF1-DU 0.16581744 -0.72733801
+G5J-LH 0.12291576 -0.84611862
+Krirald -0.51908753 0.81705088
+MR4-MY 0.74554238 0.02612580
+SR-KBB 0.72952387 0.15591960
+FDZ4-A 0.84961215 0.09583419
+2E-ZR5 0.82373843 0.22908515
+O1-FTD 0.92077560 0.29865748
+Roua 0.96749903 0.03113873
+M-MD31 0.95334109 0.16782362
+NQ-9IH 0.69241601 0.27762576
+KR-V6G 0.77881640 0.35280309
+AP9-LV 0.71828387 0.46378150
+0-GZX9 0.81010374 0.52986407
+4NGK-F 0.63789452 0.38679009
+Ala 0.07916010 0.96475783
+Konola -0.51082692 0.68562443
+Inoue -0.35321891 0.65707869
+Isaziwa -0.26061436 0.69899653
+Eitu -0.44167973 0.60119466
+Horkkisen -0.52422897 0.53075416
+Erila -0.41872006 0.74545189
+Kausaaja -0.42450205 0.86995518
+Oiniken -0.22329270 0.82532743
+Kaimon -0.32245790 0.79186230
+Ahynada -0.32677864 0.91117491
+Aikoro -0.12539184 0.95984420
+Alikara -0.22681851 0.94105120
+Senda 0.18100883 0.95092576
+Urhinichi -0.02318487 0.96772231
+'''
+
+
 def rings(stars, hub):
-    ly = np.array([dist(s.xyz, hub.xyz) / LY for s in stars])
-    bands = np.searchsorted([0., 6., 8.], ly)
-    vec = np.array([(s.xyz[0] - hub.xyz[0], hub.xyz[2] - s.xyz[2]) for s in stars], float)
-    radius = np.interp(ly, [0., 6., 8., 9.], [0., .68, .90, .97])
-    desired = vec * (radius / np.maximum(1., np.hypot(vec[:, 0], vec[:, 1])))[:, None]
-    # The four actual 4-H exits form three corridors. Keep the WBR5-R
-    # junction between its three incoming gates and reserve a clear central fan.
-    fan = {'4-HWWF': (0., 0.), 'YMJG-4': (-.18, 0.), 'DAYP-G': (-.36, 0.),
-           '4GYV-Q': (.16, -.22), 'PM-DWE': (.18, 0.), '8TPX-N': (.16, .22),
-           'WBR5-R': (.36, 0.), 'TVN-FM': (.53, 0.), 'MC6O-F': (.27, .43)}
-    ids = {s.name: i for i, s in enumerate(stars)}
-    anchors = np.array(list(fan.values()))
-    # Spare seats let routes bypass one another without changing distance bands.
-    for size in range(12, 40):
-        h = round(size * .81)
-        cells = np.array([((x + .5 * (y % 2)) / size, y / h)
-                          for x in range(-size, size + 1) for y in range(-h, h + 1)])
-        r = np.hypot(cells[:, 0], cells[:, 1])
-        gap = (cells[:, None, :] - anchors) * [1.65, 1.]
-        keep = (r <= 1.02) & (r > .18) & ((gap**2).sum(2).min(1) >= .135**2)
-        cells = np.vstack((anchors, cells[keep]))
-        zone = np.searchsorted([0., .68, .90], np.hypot(*cells.T))
-        if np.all(np.bincount(zone, minlength=4) >= np.bincount(bands, minlength=4)):
-            break
-    fixed = {ids[name]: j for j, name in enumerate(fan)}
-    return place(graph(stars), desired, cells, [1.65, 1.], (bands, zone), fixed)
+    seats = {}
+    for line in RING_E.strip().splitlines():
+        name, x, y = line.rsplit(' ', 2)
+        if name in seats:
+            raise ValueError('duplicate ring system: ' + name)
+        seats[name] = float(x), float(y)
+    if set(seats) != {s.name for s in stars}:
+        raise ValueError('4-H membership changed; review RING_E')
+    points = np.array([seats[s.name] for s in stars])
+    for s, (x, y) in zip(stars, points):
+        ly, radius = dist(s.xyz, hub.xyz) / LY, np.hypot(x, y)
+        if ((ly == 0) != (radius == 0) or (ly <= 6) != (radius <= .68)
+                or (ly <= 8) != (radius <= .90) or ((s.trig or s.security > 0) and y <= 0)):
+            raise ValueError('invalid 4-H slot: ' + s.name)
+    return points
 
 
 def records(stars, pts, prefix=''):
     if len(set(map(tuple, pts.round(7)))) != len(stars) or not np.isfinite(pts).all():
         raise ValueError('duplicate or invalid positions: ' + prefix)
-    return [f'{prefix}{s.id}\t{x:.7f}\t{y:.7f}\n' for s, (x, y) in zip(stars, pts)]
+    digits = 8 if prefix == 'ring\t' else 7
+    return [f'{prefix}{s.id}\t{x:.{digits}f}\t{y:.{digits}f}\n' for s, (x, y) in zip(stars, pts)]
 
 
 def fade(stars):

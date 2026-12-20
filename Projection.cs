@@ -485,9 +485,37 @@ namespace LocalWatch
             d.DrawText(title,t);d.DrawText(detail,c);
         }
 
+        internal Rect InnerMarker {get;private set;}
+        internal Rect OuterMarker {get;private set;}
+        Rect DrawRangeRing(DrawingContext d,Point center,double rx,double ry,Brush fill,Pen line,string label,string color)
+        {
+            var text=ChartText(label,12,color);
+            var at=new Point(center.X-rx,center.Y);
+            var gap=new Rect(at.X-text.Width/2-4,at.Y-text.Height/2-3,text.Width+8,text.Height+6);
+            if(!new Rect(RenderSize).Contains(gap) || ry<gap.Height || mapCaptions.Any(r=>r.IntersectsWith(gap))){
+                d.DrawEllipse(fill,line,center,rx,ry);
+                return Rect.Empty;
+            }
+            // Leave the fill intact. End the stroke above/below the label, even
+            // on a very wide ellipse, without cutting through a route or gate.
+            d.DrawEllipse(fill,null,center,rx,ry);
+            double half=gap.Height/2;
+            double left=center.X-rx*Math.Sqrt(1-half*half/(ry*ry));
+            var arc=new StreamGeometry();
+            using(var path=arc.Open()){
+                path.BeginFigure(new Point(left,at.Y-half),false,false);
+                path.ArcTo(new Point(left,at.Y+half),new Size(rx,ry),0,true,SweepDirection.Clockwise,true,false);
+            }
+            arc.Freeze();d.DrawGeometry(null,line,arc);
+            mapCaptions.Add(gap);
+            d.DrawText(text,new Point(at.X-text.Width/2,at.Y-text.Height/2));
+            return gap;
+        }
+
         void DrawBands(DrawingContext d)
         {
             mapCaptions.Clear();
+            InnerMarker=OuterMarker=Rect.Empty;
             ValeCaption=Rect.Empty;
             if(RegionCluster==3){
                 GridPanel(d,"静寂谷","VALE OF THE SILENT   /   121",6,0,16,17,15.5,17);
@@ -531,21 +559,10 @@ namespace LocalWatch
             d.DrawLine(axisPen,new Point(center.X,center.Y-ryEdge),new Point(center.X,center.Y+ryEdge));
             // Outer fringe boundary, 6-8 ly Blops ring and 6 ly Capital/Titan ring.
             d.DrawEllipse(null,PenOf(light?"#3664748B":"#2A647892",1.0,edgeDash),center,rxEdge,ryEdge);
-            d.DrawEllipse(Ink(light?"#147C3AED":"#1E9064EF"),PenOf(light?"#997C3AED":"#B0AA88EF",1.5,DashStyles.Dash),center,rxOuter,ryOuter);
-            d.DrawEllipse(Ink(light?"#160284C7":"#DF0B141E"),PenOf(light?"#B80284C7":"#C054CDFE",1.6),center,rxInner,ryInner);
-            // Inline ring badge pills placed along clean upper-right arcs to avoid star overlap
-            Action<string,double,double,double,string,string,string> ringTag=(label,deg,rx,ry,fg,bg,bd)=>{
-                double ang=deg*Math.PI/180.0;
-                double px=center.X+rx*Math.Cos(ang),py=center.Y+ry*Math.Sin(ang);
-                if(py<6 || py>ActualHeight-24 || px<40 || px>ActualWidth-40)return;
-                var ft=ChartText(label,11,fg);
-                var rect=new Rect(px-ft.Width/2-7,py-ft.Height/2-2,ft.Width+14,ft.Height+4);
-                mapCaptions.Add(rect);
-                d.DrawRoundedRectangle(Ink(bg),PenOf(bd,1),rect,8,8);
-                d.DrawText(ft,new Point(rect.X+7,rect.Y+1.5));
-            };
-            ringTag("≤ 6 ly 旗舰伞",-68,rxInner,ryInner,light?"#0369A1":"#7DD3FC",light?"#EBF0F9FF":"#EA0D2234",light?"#7DD3FC":"#6654CDFE");
-            ringTag("6–8 ly 黑隐伞",-48,rxOuter,ryOuter,light?"#6D28D9":"#D8B4FE",light?"#EBF5F3FF":"#EA1C1633",light?"#C4B5FD":"#77AA88EF");
+            OuterMarker=DrawRangeRing(d,center,rxOuter,ryOuter,Ink(light?"#147C3AED":"#1E9064EF"),
+                PenOf(light?"#997C3AED":"#B0AA88EF",1.5,DashStyles.Dash),"8 光年",light?"#6D28D9":"#D8B4FE");
+            InnerMarker=DrawRangeRing(d,center,rxInner,ryInner,Ink(light?"#160284C7":"#DF0B141E"),
+                PenOf(light?"#B80284C7":"#C054CDFE",1.6),"6 光年",light?"#0369A1":"#7DD3FC");
             // Compact bottom-right mini-legend inside the ring chart
             if(ActualWidth>460 && ActualHeight>240){
                 var items=new[]{

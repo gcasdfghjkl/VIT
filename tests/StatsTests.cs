@@ -24,6 +24,15 @@ namespace LocalWatch
             Check(rank(3,0,3,0)==2 && rank(3,0,2,0)==0 && rank(5,0,1,0)==2 && rank(4,0,1,0)==0,"B3 B4 thresholds");
             Check(rank(0,0,5,0)==1 && rank(0,0,4,0)==0 && rank(3,0,5,0)==2 && rank(0,6,5,0)==3,"firepower only or coexisting");
             var now=new DateTime(2026,12,19,0,0,0,DateTimeKind.Utc);
+            var full=Threat.CheckedSources(sample,true,true,now,DateTime.MinValue);
+            Check(full.Verification=="已核验" && full.RecheckAt==now.AddMinutes(10),"two successful sources cache ten minutes");
+            var incomplete=Threat.CheckedSources(partial,true,true,now,DateTime.MinValue);
+            Check(incomplete.Verification.Contains("字段不全") && !incomplete.BlackKnown,"missing field reported rather than inferred");
+            var failed=Threat.CheckedSources(new Threat.ActivityTags(),false,true,now,DateTime.MinValue);
+            Check(!failed.Known && failed.Verification.Contains("统计失败") && failed.RecheckAt==now.AddMinutes(2),"empty loss page cannot conceal failed stats");
+            Check(Threat.CheckedSources(sample,true,false,now,DateTime.MinValue).Verification.Contains("损失页失败"),"missing loss source is visible");
+            var blocked=Threat.CheckedSources(new Threat.ActivityTags(),false,false,now,now.AddMinutes(5));
+            Check(blocked.Verification.Contains("限流") && blocked.RecheckAt==now.AddMinutes(5),"server retry deadline respected");
             const long pilot=2147483557;
             const string km=@"{""killmail_id"":123,""killmail_time"":""2026-12-18T22:00:00Z"",""victim"":{""character_id"":2147483557,""ship_type_id"":33697,""items"":[{""item_type_id"":28646,""flag"":5}]}}";
             var page="["+String.Join(",",km,km,km.Replace("123","124").Replace("2147483557","321"),km.Replace("123","125").Replace("2026-12","2026-05"),km.Replace("123","126").Replace("33697","12032"),km.Replace("123","127").Replace("2026-12","2027-01"))+"]";

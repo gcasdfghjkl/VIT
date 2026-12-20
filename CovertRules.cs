@@ -132,7 +132,10 @@ namespace LocalWatch
                     item.Until=e.Time.AddSeconds(tackle?riskSeconds:rank>=3 || identity>=3?300:rank>0?180:riskSeconds);
                     item.Watch=new PilotWatch{Name=name,Rank=rank,Manual=manual,Latest=e,Evidence=evidence,Until=item.Until,
                         Firepower=firepower,Whaler=Ships.Group(hull)=="Force Recon Ship" && (identity>=2 || firepower),IsTackle=tackle};
-                    if(record!=null)item.Watch.Tags=record.Tags;
+                    if(record!=null){
+                        item.Watch.Tags=record.Tags;
+                        item.Watch.Verification=record.ReviewStatus;
+                    }else item.Watch.Verification="无核验记录";
                 }
             }
             var recent=contacts.Values.Where(c=>c.Until>now.AddSeconds(-300)).ToList();

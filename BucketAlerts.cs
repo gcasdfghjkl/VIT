@@ -55,7 +55,7 @@ namespace LocalWatch
             foreach(var e in history.Where(s=>s.At.Id==system && s.Time<latest && s.Time>=earliest &&
                 s.Kind=="危险" && !s.KillReport && !s.Inferred && !s.Local && !BucketLossReport(s)).OrderByDescending(s=>s.Time)){
                 foreach(var name in e.Targets){
-                    if(Chart.GetTag(name)!=PilotTag.Bucket)continue;
+                    if((Chart.GetTag(name)&PilotTag.Bucket)==0)continue;
                     if(e.Colored && (e.AmberPilots==null || !e.AmberPilots.Contains(name,StringComparer.OrdinalIgnoreCase)))continue;
                     bool direct=e.Observation!=null?e.Observation.Names.Contains(name,StringComparer.OrdinalIgnoreCase):ChannelIntel.ContainsAsciiToken(e.Text,name);
                     if(!direct)continue;
@@ -102,7 +102,7 @@ namespace LocalWatch
                 string pilot=PreviousBucketPilot(history,group.Key,earliest,last.Time,out evidence);
                 // Keep a verified clue across successive windows, never across a break or correction.
                 if(continuing &&
-                    (evidence==null || evidence.Time<bubble.Evidence.Time) && Chart.GetTag(bubble.PreviousPilot)==PilotTag.Bucket &&
+                    (evidence==null || evidence.Time<bubble.Evidence.Time) && (Chart.GetTag(bubble.PreviousPilot)&PilotTag.Bucket)!=0 &&
                     !history.Any(e=>e.BubbleKey==bubble.Evidence.BubbleKey)){
                     pilot=bubble.PreviousPilot;evidence=bubble.Evidence;
                 }

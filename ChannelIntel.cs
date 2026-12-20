@@ -1220,7 +1220,7 @@ namespace LocalWatch
         {
             var droppers=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if(marked!=null)droppers.UnionWith(marked);
-            if(pilotTags!=null)foreach(var kv in pilotTags)if(kv.Value==PilotTag.Dropper)droppers.Add(kv.Key);
+            if(pilotTags!=null)foreach(var kv in pilotTags)if((kv.Value&PilotTag.Dropper)!=0)droppers.Add(kv.Key);
             var frame=new IntelFrame();
             if(records!=null)frame.Records=records;
             int lookback=Math.Max(Math.Max(riskSeconds,watchSeconds),2700);
@@ -1305,8 +1305,14 @@ namespace LocalWatch
                 if(e.Crowd)frame.Crowds.Add(e.At.Id);
                 if(e.HighValue)frame.Valuable.Add(e.At.Id);
                 bool watched=frame.Watches.Any(w=>w.Latest.At==e.At);
-                bool harmless=pilotTags!=null && e.Targets.Length>0 && e.Targets.All(n=>{PilotTag pt;return pilotTags.TryGetValue(n,out pt)&&pt==PilotTag.Harmless;});
-                if(!e.Crowd && !e.HighValue && !watched){
+                bool harmless=e.Targets.Length>0,threat=false;
+                foreach(var name in e.Targets){
+                    var tags=PilotTag.None;
+                    if(pilotTags!=null)pilotTags.TryGetValue(name,out tags);
+                    if(tags!=PilotTag.Harmless)harmless=false;
+                    if((tags&~PilotTag.Harmless)!=0 || droppers.Contains(name))threat=true;
+                }
+                if(!e.Crowd && !e.HighValue && !watched && !threat){
                     if(e.IsShuttle)frame.Shuttles.Add(e.At.Id);
                     if(e.IsShuttle || harmless)frame.LowPriority.Add(e.At.Id);
                 }

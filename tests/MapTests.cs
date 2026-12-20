@@ -51,7 +51,19 @@ namespace LocalWatch
             chart.Topology=true;chart.FitRegion(hub);snapshot("vale");
             chart.FitProjection(hub);snapshot("ring");
             var ringStars=atlas.Stars.Values.Where(chart.InProjection).ToArray();
-            Check(ringStars.Length==199 && chart.DrawnGateCount==237,"classic ring projection and gates");
+            Check(ringStars.Length==199 && chart.DrawnGateCount==237,"4-H E projection and gates");
+            var south=ringStars.Where(s=>s.IsHighSec || s.IsLowSec || s.IsTriglavian).ToArray();
+            Check(south.Length==58 && south.All(s=>chart.ActiveSlots[s.Id].Y>0),"empire and Triglavian systems south of 4-H");
+            Action rangeMarkers=()=>{
+                var c=chart.Project(hub);
+                var gaps=new[]{chart.InnerMarker,chart.OuterMarker};
+                Check(!gaps[0].IntersectsWith(gaps[1]) && gaps.Select((r,i)=>!r.IsEmpty &&
+                    Math.Abs(r.Top+r.Height/2-c.Y)<.01 && Math.Abs(r.Left+r.Width/2-c.X+(size.Width/2-39)*(i==0?.68:.90))<.01 &&
+                    !names.Values.Any(b=>r.IntersectsWith(b)) && !ringStars.Any(s=>r.Contains(chart.Project(s)))).All(ok=>ok),"left range gaps stay clear: "+size);
+            };
+            rangeMarkers();
+            size=new System.Windows.Size(886,870);snapshot("ring-round");rangeMarkers();
+            size=new System.Windows.Size(1440,870);snapshot("ring");
             Check(chart.DrawnGateCount>4 && chart.DrawnGateCount==ringStars.Sum(a=>a.Gates.Count(id=>id>a.Id && chart.ActiveSlots.ContainsKey(id))),"ring draws every internal gate without hover");
             Check(hub.Gates.Length==4 && hub.Gates.All(id=>(chart.Project(atlas.Stars[id])-chart.Project(hub)).Length>110),"four 4-H gates have room around the hub");
             Check(chart.ActiveSlots[hub.Id]==new System.Windows.Point() && chart.ActiveSlots.All(entry=>{

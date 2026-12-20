@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- Title="Vale Intel Tool · 本次更新" Tag="2.10.5" Width="770" Height="706" MinWidth="400" MinHeight="330"
+ Title="Vale Intel Tool · 本次更新" Tag="2.10.6" Width="770" Height="706" MinWidth="400" MinHeight="330"
  WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource CanvasBg}"
  Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}" FontSize="14"
  TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
@@ -19,8 +19,8 @@
    <StackPanel>
     <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="6" Padding="15,12">
      <StackPanel>
-       <TextBlock Text="右下角「角色标记 → 标记管理」可查看来源，旁边是「特别关注」。" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
-       <TextBlock Text="升级时一次性清除旧自动标记，保留手动标记与特别关注。早期来源不明的投子请在「待核对」中确认。&#10;新增「踢桶人」。同星系 5 分钟内连续损失 MTU 时续显气泡，历史预警仅供参考。桌面浮条大小可调至 75%–150%。&#10;使用增强频道识别请禁用游戏频道的「浅色背景」。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
+       <TextBlock Text="4-HWWF 伞图重新布局，角色身份支持多选" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+       <TextBlock Text="内圈支线横纵排列，外圈沿弧分布。6 光年和 8 光年标记嵌在左侧圈线上。&#10;气泡和「标记管理」可同时选中捕鲸者、踢桶人等身份。再点一次只移除该项。&#10;气泡和「近期目击」显示隐投核验进度、缺失字段和限流。核验失败不代表安全。&#10;使用增强频道识别请禁用游戏频道的「浅色背景」。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
        <TextBlock Text="请勿下载任何他人/群提供/分享给你的VIT版本，仅使用Github Release和反馈群提供的最新版本。" Foreground="{DynamicResource InkWarn}" FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="21" Margin="0,7,0,0"/>
      </StackPanel>
     </Border>

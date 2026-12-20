@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Web.Script.Serialization;
+using System.Windows.Controls;
 namespace LocalWatch
 {
     partial class Tests
@@ -17,8 +18,21 @@ namespace LocalWatch
             var frame=IntelFrame.Build(rows,now,75,true,150,600,null,null,null,config.Covert);
             t.UpdateLedger(frame,rows,now);
             var r=config.Covert[name];
+            config.Covert["Other"]=new CovertRecord{SeenTicks=now.Ticks,UntilTicks=now.AddMinutes(1).Ticks};
+            r.PilotId=123;
+            Check(r.ReviewStatus=="排队核验" && t.Candidates().First()==name,"prioritize direct evidence even with known ID");
+            config.Covert.Remove("Other");
+            r.Verification="zKB 核验中";
+            Check(IntelFrame.Build(rows,now,75,true,150,600,null,null,null,config.Covert).Watches.Single().Detail.Contains("zKB 核验中"),"in-progress state reaches the active watch");
+            r.Verification="部分核验 · 统计失败";r.CheckUntil=now.AddMinutes(2);
+            Check(!t.Candidates().Any() && IntelFrame.Build(rows,now,75,true,150,600,null,null,null,config.Covert).Watches.Single().Verification==r.Verification,"partial result reaches watch and defers retry");
+            r.ResetReview();r.DismissedTicks=now.Ticks;
+            Check(!t.Candidates().Any() && r.ReviewStatus=="","dismissal prevents stale requests");
+            r.DismissedTicks=0;
             Check(!t.ObservePilots(rows,now.AddSeconds(20)) && r.UntilTicks==now.AddSeconds(300).Ticks,"replay cannot renew");
             r.Merge(new Threat.ActivityTags{BlackKnown=true,Black=7,Known=true,Rank=3});
+            r.Merge(new Threat.ActivityTags{BlopsKnown=true,Blops=2,Known=true,StatsOk=true});
+            Check(r.Counters.Contains("上次") && r.Counters.Contains("黑：7") && r.Tags.Rank==0 && r.Tags.Black==0,"last known counts visible but excluded from fresh classification");
             var js=new JavaScriptSerializer();var json=js.Serialize(config);
             Check(!json.Contains("PRIVATE REPORT"),"ledger excludes chat");
             var restored=js.Deserialize<Settings>(json);CovertRecord.Normalize(restored,now.AddMinutes(6));
@@ -36,20 +50,56 @@ namespace LocalWatch
                 Covert=new{Explicit=new CovertRecord{Manual=true,Rank=3,Source="手动确认"},Auto=new CovertRecord{Rank=3,Source="现场掘金者"}},Favorites=new{Auto="123",Old="456"}}));
             Check(legacy.UnverifiedMarks.Single()=="Old" && legacy.MarkedDroppers.Single()=="Explicit" && legacy.PilotTags["Scout"]=="Solo" && !legacy.Covert.ContainsKey("Auto"),"separate legacy, manual and automatic identities");
             Check(legacy.Favorites["Auto"]=="123" && legacy.Favorites["Old"]=="456","same-name favorites survive one-time reset");
+            var ordinals=Settings.Parse(js.Serialize(new{Version=3,AutoMarksSince=0,PilotTags=new{A=1,B="2",C=3,D="4",E=5,F="gAng, wHalEr",Invalid="64"}}));
+            Check(ordinals.PilotTags.Count==6 && ordinals.PilotTags["A"]=="Dropper" && ordinals.PilotTags["B"]=="Solo" && ordinals.PilotTags["C"]=="Gang" &&
+                ordinals.PilotTags["D"]=="Harmless" && ordinals.PilotTags["E"]=="Bucket" && ordinals.PilotTags["F"]=="Gang, Whaler","legacy numeric ordinals never interpreted as bit masks; names canonicalized");
             var migrated=new Dashboard(legacy,false,atlas);var mt=migrated.Tactical;
+            mt.SetPilotTag("Explicit",PilotTag.Whaler);mt.SetPilotTag("Explicit",PilotTag.Gang);
+            Check(legacy.Covert["Explicit"].Rank==3 && legacy.Covert["Explicit"].Source=="手动确认" && legacy.MarkedDroppers.Single()=="Explicit" &&
+                mt.ManagedMarks().Count(x=>x.Name=="Explicit")==3,"adding independent tags preserves confirmed manual dropper and shows one row per identity");
+            mt.EditMark(mt.ManagedMarks().Single(x=>x.Name=="Explicit" && x.Tag==PilotTag.Gang),PilotTag.None);
+            Check(mt.Chart.GetTag("Explicit")== (PilotTag.Dropper|PilotTag.Whaler) && legacy.Covert["Explicit"].Rank==3,"remove only selected manual identity");
+            mt.SetPilotTag("Old",PilotTag.Solo);
+            Check(legacy.UnverifiedMarks.Single()=="Old" && !legacy.Covert.ContainsKey("Old"),"unrelated toggle neither confirms nor dismisses pending identity");
+            mt.SetPilotTag(name,PilotTag.Whaler);
+            Check(!legacy.Covert.ContainsKey(name),"manual whaler creates no covert evidence");
             mt.ObservePilots(rows,now);
             Check(!legacy.Covert.ContainsKey(name),"pre-upgrade log cannot reapply old auto tag");
             var signal=e.Clone();signal.Time=DateTime.UtcNow;signal.Hull="";signal.Text=name+" 踢桶";
             mt.ObservePilots(new[]{signal},signal.Time);
-            Check(mt.ManagedMarks().Any(x=>x.Name==name && x.Automatic && x.Tag==PilotTag.Bucket),"bucket marked automatically");
+            Check(mt.ManagedMarks().Any(x=>x.Name==name && x.Automatic && x.Tag==PilotTag.Bucket) && mt.ManagedMarks().Any(x=>x.Name==name && !x.Automatic && x.Tag==PilotTag.Whaler),"bucket marked automatically beside manual tag");
+            mt.SetPilotTag(name,PilotTag.Gang);mt.SetPilotTag(name,PilotTag.Gang);
             var roundtrip=Settings.Parse(js.Serialize(legacy));
-            Check(roundtrip.AutoBuckets.ContainsKey(name) && roundtrip.UnverifiedMarks.Count==1,"no second migration");
-            var dialog=mt.CreateTagManager();Render(dialog,"marks");dialog.Close();
-            mt.RetractPilots(new[]{signal});Check(mt.Chart.GetTag(name)==PilotTag.None,"white correction withdraws bucket tag");
+            Check(roundtrip.AutoBuckets.ContainsKey(name) && roundtrip.PilotTags[name]=="Bucket, Whaler" && roundtrip.UnverifiedMarks.Count==1 &&
+                roundtrip.MarkedDroppers.Single()=="Explicit" && roundtrip.Covert["Explicit"].Rank==3,"mixed tags and sources survive round trip without second migration");
+            var dialog=mt.CreateTagManager();Render(dialog,"marks");
+            var controls=((DockPanel)dialog.Content).Children;
+            var list=controls.OfType<ListBox>().Single();
+            var options=controls.OfType<WrapPanel>().Single().Children.OfType<CheckBox>().ToArray();
+            list.SelectedIndex=0; // Explicit: confirmed dropper + manual whaler.
+            Check(options.Length==6 && options.Where(o=>o.IsChecked==true).Select(o=>(PilotTag)o.Tag).SequenceEqual(new[]{PilotTag.Dropper,PilotTag.Whaler}),"manager checks every manual identity independently");
+            var gang=options.Single(o=>(PilotTag)o.Tag==PilotTag.Gang);
+            gang.RaiseEvent(new System.Windows.RoutedEventArgs(CheckBox.ClickEvent));
+            Check(gang.IsChecked==true && legacy.Covert["Explicit"].Rank==3 && options.Count(o=>o.IsChecked==true)==3,"manager adds an independent identity without replacing selection");
+            gang.RaiseEvent(new System.Windows.RoutedEventArgs(CheckBox.ClickEvent));
+            Check(gang.IsChecked==false && options.Count(o=>o.IsChecked==true)==2,"manager toggle removes only its own identity");
+            dialog.Close();
+            mt.EditMark(mt.ManagedMarks().Single(x=>x.Pending),PilotTag.None);
+            Check(!legacy.UnverifiedMarks.Any() && mt.Chart.GetTag("Old")==PilotTag.Solo,"declining a pending mark preserves same-name manual identity");
+            mt.RetractPilots(new[]{signal});Check(mt.Chart.GetTag(name)==PilotTag.Whaler,"white correction withdraws only automatic bucket tag");
             mt.ObservePilots(new[]{signal},signal.Time);
-            mt.EditMark(mt.ManagedMarks().Single(x=>x.Name==name),PilotTag.Bucket);
+            mt.EditMark(mt.ManagedMarks().Single(x=>x.Name==name && x.Automatic),PilotTag.None);
+            mt.ObservePilots(new[]{signal},signal.Time);
+            Check(mt.Chart.GetTag(name)==PilotTag.Whaler && !legacy.AutoBuckets.ContainsKey(name) && legacy.Covert[name].DismissedTicks==0,"cancelling auto bucket blocks replay without dismissing covert evidence");
+            signal.Time=DateTime.UtcNow.AddSeconds(1);
+            mt.ObservePilots(new[]{signal},signal.Time);
+            mt.EditMark(mt.ManagedMarks().Single(x=>x.Name==name && x.Automatic),PilotTag.Bucket);
+            var explicitBucket=signal.Clone();explicitBucket.Targets=new[]{"Explicit"};explicitBucket.Text="Explicit 踢桶";
+            mt.ObservePilots(new[]{explicitBucket},signal.Time);
+            Check(legacy.AutoBuckets.ContainsKey("Explicit") && !legacy.AutoBuckets.ContainsKey(name),"independent conversion only affects selected bucket");
             mt.ClearAutomaticMarks();
-            Check(mt.Chart.GetTag(name)==PilotTag.Bucket && legacy.Favorites.Count==2 && legacy.Covert["Explicit"].Rank==3,"converted tag and explicit favorites survive bulk cleanup");
+            Check(mt.Chart.GetTag(name)==(PilotTag.Bucket|PilotTag.Whaler) && legacy.Favorites.Count==2 && legacy.Covert["Explicit"].Rank==3 &&
+                mt.Chart.GetTag("Explicit")== (PilotTag.Dropper|PilotTag.Whaler),"bulk cleanup removes only automatic bits; converted tag and explicit favorites survive");
             migrated.Main.Close();
             board.Main.Close();
         }

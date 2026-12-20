@@ -39,7 +39,7 @@ namespace LocalWatch
                 }
                 if(chart.HistoryMarks.Count==2){
                     var box=chart.CloseButtons.Single().Item1;
-                    var crop=new CroppedBitmap(image,new Int32Rect((int)box.Right-310,(int)box.Top-5,316,146));
+                    var crop=new CroppedBitmap(image,new Int32Rect((int)box.Right-362,(int)box.Top-5,368,245));
                     var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(crop));
                     using(var file=File.Create("check/pilot-rows.png"))png.Save(file);
                 }
@@ -47,16 +47,25 @@ namespace LocalWatch
             render();Check(chart.HistoryMarks.Count==0,"area evidence does not identify a pilot");
             a.Tags=new Threat.ActivityTags{Blops=2};render();
             Check(chart.HistoryMarks.Single().Item2.StartsWith("Vex Marlow\n",StringComparison.Ordinal) && chart.RowHistory(report,"Vex Marlow II")==null,"exact pilot only");
+            chart.PilotTags["Vex Marlow"]=PilotTag.Whaler|PilotTag.Bucket|PilotTag.Dropper;
+            frame.Records["Vex Marlow"]=new CovertRecord{SeenTicks=now.Ticks,UntilTicks=now.AddMinutes(2).Ticks,Verification="已核验"};
+            frame.Records["Atlas Scout"]=new CovertRecord{SeenTicks=now.Ticks,UntilTicks=now.AddMinutes(2).Ticks,Verification="部分核验 · 统计失败"};
+            frame.Records["Vex Marlow II"]=new CovertRecord{SeenTicks=now.Ticks,UntilTicks=now.AddMinutes(2).Ticks};
             b.Tags=new Threat.ActivityTags{Cyno=1};render();
-            Check(chart.HistoryMarks.Count==2 && chart.TagButtons.Count==15,"independent histories and tags");
-            Check(StarChart.TagName(PilotTag.Bucket)=="踢桶人","bucket tag caption");
+            Check(chart.HistoryMarks.Any(h=>h.Item2.Contains("部分核验 · 统计失败")),"per-pilot verification detail rendered");
+            Check(chart.HistoryMarks.Count==2 && chart.TagButtons.Count==18,"independent histories and tags");
+            Check(StarChart.TagName(PilotTag.Bucket)=="踢桶人" && StarChart.TagName(PilotTag.Whaler)=="捕鲸者","bucket and whaler tag captions");
             foreach(var link in chart.PilotLinks){
                 var buttons=chart.TagButtons.Where(k=>k.Item2==link.Item2).ToArray();
-                var bucket=buttons.Single(k=>k.Item3==PilotTag.Bucket).Item1;
-                var center=new Point(bucket.X+bucket.Width/2,bucket.Y+bucket.Height/2);
-                var hit=chart.TagAt(center);
-                Check(hit!=null && hit.Item1==link.Item2 && hit.Item2==PilotTag.Bucket && chart.PilotAt(center)==null &&
-                    buttons.Min(k=>k.Item1.Left)>link.Item1.Right && bucket.Right<=chart.CloseButtons.Single().Item1.Right,"bucket hit target within row: "+link.Item2);
+                Check(buttons.Select(k=>k.Item3).SequenceEqual(PilotTagSet.Items),"six independent buttons: "+link.Item2);
+                foreach(var button in buttons){
+                    var r=button.Item1;
+                    var center=new Point(r.X+r.Width/2,r.Y+r.Height/2);
+                    var hit=chart.TagAt(center);
+                    Check(hit!=null && hit.Item1==link.Item2 && hit.Item2==button.Item3 && chart.PilotAt(center)==null &&
+                        !chart.PilotLinks.Any(k=>k.Item1.IntersectsWith(r)) && !chart.HistoryMarks.Any(k=>k.Item1.IntersectsWith(r)) &&
+                        chart.TagButtons.Count(k=>k.Item1.IntersectsWith(r))==1 && r.Right<=chart.CloseButtons.Single().Item1.Right,"isolated hit: "+link.Item2+" "+button.Item3);
+                }
             }
             foreach(var mark in chart.HistoryMarks){
                 var point=new Point(mark.Item1.X+10,mark.Item1.Y+9);
@@ -71,7 +80,7 @@ namespace LocalWatch
             chart.SetIntel(normal,75);chart.InvalidateVisual();chart.UpdateLayout();
             var bitmap=new RenderTargetBitmap(1100,680,96,96,System.Windows.Media.PixelFormats.Pbgra32);
             bitmap.Render(chart);
-            Check(chart.PilotLinks.Count==2 && chart.TagButtons.Count==10 && !normal.LowPriority.Contains(at.Id),"mixed bubble keeps both pilots and normal priority");
+            Check(chart.PilotLinks.Count==2 && chart.TagButtons.Count==12 && !normal.LowPriority.Contains(at.Id),"mixed bubble keeps both pilots and normal priority");
             foreach(var link in chart.PilotLinks){
                 var r=link.Item1;var pixel=new byte[4];
                 bitmap.CopyPixels(new Int32Rect((int)r.X-1,(int)r.Y+6,1,1),pixel,4,0);
@@ -79,7 +88,7 @@ namespace LocalWatch
                 Check(grey==(link.Item2=="Vex Marlow"),"shuttle background only on matching row: "+link.Item2);
             }
             var close=chart.CloseButtons.Single().Item1;
-            var preview=new CroppedBitmap(bitmap,new Int32Rect((int)close.Right-310,(int)close.Top-5,316,104));
+            var preview=new CroppedBitmap(bitmap,new Int32Rect((int)close.Right-362,(int)close.Top-5,368,138));
             var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(preview));
             using(var file=File.Create("check/shuttle-rows.png"))encoder.Save(file);
         }

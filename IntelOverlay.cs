@@ -264,7 +264,7 @@ namespace LocalWatch
                 if(focus && item.SpecialTag.StartsWith("前往 ",StringComparison.Ordinal))row+=" · "+item.SpecialTag;
                 var bridge=item.BridgeHint(BridgeEndpoints);
                 if(bridge!="")row=bridge+" · "+row;
-                double width=Math.Min(ActualWidth-15,scan?360:clear?224:ess?268:missing?248:pilots.Length>0?344:crowd?272:focus||track!=null?264:lowPri?242:loss?250:254);
+                double width=Math.Min(ActualWidth-15,scan?360:clear?224:ess?268:missing?248:pilots.Length>0?360:crowd?272:focus||track!=null?264:lowPri?242:loss?250:254);
                 if(jumpTag!="")width=Math.Min(ActualWidth-15,width+(item.ShowOutbound?105:28));
                 double pilotHeight=pilots.Sum(name=>PilotRowHeight(item,name));
                 double height=clear?32:33+pilotHeight+20*((row!=""?1:0)+(detail!=""?1:0)+(scan?1:0));
