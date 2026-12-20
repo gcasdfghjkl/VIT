@@ -12,6 +12,8 @@ namespace LocalWatch
         internal Action<string> ToggleFavorite;
         // Same order and length as PilotTagSet.Items, so the six identity buttons stay in step with the enum.
         static readonly PilotTag[] AllTags=PilotTagSet.Items;
+        static readonly double[] TagWidths={26,26,26,37,37,37};
+        static readonly double TagBarWidth=TagWidths.Sum();
         static readonly string[] TagBg={"#863969","#854D0E","#991B1B","#065F46","#155E75","#7C2D12"};
         static readonly string[] TagFg={"#FFE1F4","#FEF08A","#FECACA","#A7F3D0","#CFFAFE","#FED7AA"};
         // Match the report and the entire pilot ID, not the first watch for this system.
@@ -60,7 +62,50 @@ namespace LocalWatch
         double PilotRowHeight(Signal report,string name)
         {
             var watch=RowWatch(report,name);var record=RowRecord(name);
-            return watch!=null && watch.Whaler || RowMeta(watch,record)!=""?54:38;
+            return watch!=null && watch.Whaler || RowMeta(watch,record)!=""?34:20;
+        }
+        internal string PilotHover(string name)
+        {
+            var record=RowRecord(name);
+            string status=record==null?"":record.ReviewStatus;
+            return name+(status==""?"":"  ·  "+status)+"  ·  左键打开 zKillboard  ·  右键"+(IsFavorite(name)?"取消":"添加")+"特别关注";
+        }
+        static string ShortReview(string status)
+        {
+            if(status=="已核验")return "已核";
+            if(status=="排队核验")return "排队";
+            if(status.Contains("限流"))return "限流";
+            if(status.Contains("字段不全"))return "缺项";
+            if(status.Contains("部分核验"))return "部分";
+            if(status.Contains("核验中"))return "核中";
+            if(status.Contains("未匹配"))return "未配";
+            return "失败";
+        }
+        double DrawTagBar(DrawingContext d,string name,Point at,double width)
+        {
+            // The smallest supported chart still reserves space for name and history.
+            double scale=Math.Min(1,(width-68)/TagBarWidth);
+            double barWidth=TagBarWidth*scale;
+            var bar=new Rect(at.X+width-barWidth,at.Y-1,barWidth,18);
+            d.DrawRoundedRectangle(Ink("#18181C"),PenOf("#3F3F46",0.8),bar,3,3);
+            var activeTags=GetTag(name);
+            double x=bar.Left;
+            var divider=PenOf("#2E2E36",0.8);
+            for(int i=0;i<AllTags.Length;i++){
+                double w=TagWidths[i]*scale;
+                var seg=new Rect(x,bar.Y,w,bar.Height);
+                bool active=(activeTags&AllTags[i])!=0;
+                if(active)d.DrawRoundedRectangle(Ink(TagBg[i]),null,new Rect(x+0.5,seg.Y+0.5,w-1,seg.Height-1),2.5,2.5);
+                if(i>0)d.DrawLine(divider,new Point(x,bar.Y+2),new Point(x,bar.Bottom-2));
+                var label=Note(TagName(AllTags[i]),active?TagFg[i]:"#A1A1AA",11*scale,w-2);
+                d.DrawText(label,new Point(x+Math.Max(1,(w-label.Width)/2),bar.Y+(bar.Height-label.Height)/2));
+                // Leave the divider itself outside the adjacent hit rectangles.
+                var hit=new Rect(x+0.5,seg.Y,w-1,seg.Height);
+                TagButtons.Add(Tuple.Create(hit,name,AllTags[i]));
+                if(AllTags[i]==PilotTag.Dropper)MarkButtons.Add(Tuple.Create(hit,name));
+                x+=w;
+            }
+            return barWidth;
         }
         void DrawHistoryMark(DrawingContext d,Point center,string color,string help)
         {
@@ -74,12 +119,12 @@ namespace LocalWatch
             var watch=RowWatch(report,name);var record=RowRecord(name);
             string meta=RowMeta(watch,record);
             bool whaler=watch!=null && watch.Whaler;
-            double height=whaler || meta!=""?54:38;
+            double height=whaler || meta!=""?34:20;
             double fullWidth=width;
+            width-=DrawTagBar(d,name,at,width)+7;
             bool hasHistory=HasHistory(watch,record) && !(report.Targets.Length==1 && watch!=null && watch.Confirmed);
             string fill=watch==null || watch.Rank==0?hasHistory?"#65316F":"":watch.Rank==5?"#71351F":watch.Rank>=4?"#7F1D2D":watch.Rank==3?"#64233D":watch.Rank==2?"#4C285F":"#493720";
-            // Row background first so the identity buttons below stay readable on top of it.
-            if(fill!="")d.DrawRoundedRectangle(Ink(fill),null,new Rect(at.X-3,at.Y-1,fullWidth+6,height-2),4,4);
+            if(fill!="")d.DrawRoundedRectangle(Ink(fill),null,new Rect(at.X-3,at.Y-1,width+6,18),4,4);
             if(hasHistory){
                 DrawHistoryMark(d,new Point(at.X+width-8,at.Y+8),watch!=null && watch.Rank>=4?"#FFD36A":"#FFE1FA",HistoryHelp(name,watch,record));
                 width-=21;
@@ -87,10 +132,10 @@ namespace LocalWatch
                 d.DrawRoundedRectangle(Ink("#45454F"),null,new Rect(at.X-3,at.Y-1,width+6,18),4,4);
             }
             // A single focused contact already has a status footer.
-            if(record!=null && (watch==null || report.Targets.Length>1 || watch.Interdictor!=null) && width>145){
+            if(record!=null && (watch==null || report.Targets.Length>1 || watch.Interdictor!=null) && width>=72){
                 string status=record.ReviewStatus;
                 if(status!=""){
-                    var review=Note(status,status=="已核验"?"#B7CDDE":"#F4CF92",10.5,Math.Min(width*0.5,145));
+                    var review=Note(ShortReview(status),status=="已核验"?"#B7CDDE":"#F4CF92",10,24);
                     d.DrawText(review,new Point(at.X+width-review.Width,at.Y+2));
                     width-=review.Width+6;
                 }
@@ -101,31 +146,15 @@ namespace LocalWatch
             d.DrawText(text,at);
             d.DrawLine(PenOf("#7893DBFF",1),hit.BottomLeft,hit.BottomRight);
             PilotLinks.Add(Tuple.Create(hit,name));
-            // Six independent identity buttons on their own line: no overlap with the name or each other.
-            var activeTags=GetTag(name);
-            const double gap=2;
-            double buttonWidth=(fullWidth-gap*(AllTags.Length-1))/AllTags.Length;
-            double x=at.X;
-            for(int i=0;i<AllTags.Length;i++){
-                double w=i==AllTags.Length-1?at.X+fullWidth-x:buttonWidth;
-                var seg=new Rect(x,at.Y+19,w,16);
-                bool active=(activeTags&AllTags[i])!=0;
-                d.DrawRoundedRectangle(Ink(active?TagBg[i]:"#18181C"),PenOf(active?TagFg[i]:"#3F3F46",0.8),seg,3,3);
-                var lbl=Note(TagName(AllTags[i]),active?TagFg[i]:"#A1A1AA",10,w-4);
-                d.DrawText(lbl,new Point(x+Math.Max(2,(w-lbl.Width)/2),seg.Y+1));
-                TagButtons.Add(Tuple.Create(seg,name,AllTags[i]));
-                if(AllTags[i]==PilotTag.Dropper)MarkButtons.Add(Tuple.Create(seg,name));
-                x+=w+gap;
-            }
-            if(height>38){
+            if(height>20){
                 double labelX=at.X;
                 if(whaler){
-                    var badge=new Rect(labelX,at.Y+38,80,14);
+                    var badge=new Rect(labelX,at.Y+18,80,14);
                     d.DrawRoundedRectangle(Ink("#8F291D"),PenOf("#E7A43B",0.8),badge,3,3);
                     var label=Note("自动捕鲸提示","#FFD36A",10.5,74);
-                    d.DrawText(label,new Point(labelX+5,at.Y+37));labelX+=85;
+                    d.DrawText(label,new Point(labelX+5,at.Y+17));labelX+=85;
                 }
-                if(meta!="")d.DrawText(Note(meta,"#F5C67A",10.5,Math.Max(20,at.X+fullWidth-labelX)),new Point(labelX,at.Y+38));
+                if(meta!="")d.DrawText(Note(meta,"#F5C67A",10.5,Math.Max(20,at.X+fullWidth-labelX)),new Point(labelX,at.Y+18));
             }
             return height;
         }

@@ -159,7 +159,7 @@ namespace LocalWatch
                         Hover(tag.Item1+"  ·  "+(same?"移除":"添加")+"「"+TagName(tag.Item2)+"」  ·  身份可多选");return;
                     }
                     string link=PilotAt(point);
-                    if(link!=null){ClearHover();overPilot=link;Hover(link+"  ·  左键打开 zKillboard  ·  右键"+(IsFavorite(link)?"取消":"添加")+"特别关注");return;}
+                    if(link!=null){ClearHover();overPilot=link;Hover(PilotHover(link));return;}
                     if(overPilot!=null){overPilot=null;RefreshHover();}
                     var found=Closest(point);
                     Cursor=IsUnclickable(found)?Cursors.No:Cursors.Hand;

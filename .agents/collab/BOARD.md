@@ -3,6 +3,7 @@
 > Updated by DSH Coordinator / `fast-worker`. Shared-file locks (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) must be recorded here before editing.
 
 ## Active Locks
+- None. 2.10.7: ui106 reviewed compact layout, docs106 synced docs. Lead restored inline multi-select bar, 20/34 px rows and verification hover, including minimum-width hit checks. Staged Overlay 98, Covert 132, Map 908, Integration 677, Welcome 65 passed (1880). No XAML key changes.
 - None. 2.10.6: tags106 multi-identity storage and management, ui106 six buttons, docs106 release docs, verify106 public history probes. audit106 returned HTTP 400 twice; lead reviewed tag semantics, integrated scheme E, left range gaps and per-pilot verification/retry. No XAML key changes. Staged Covert 131, Overlay 92, Threat 23, Intel 151, OCR 101, Favorites 28, Welcome 64, Map 908, Integration 677 passed (2175). Both map sizes: 199 names, 237 gates.
 - None. 2.10.5 audit105/ui105/edge105/mtu105/manage105/docs105 handoffs complete. Staged Covert 110, Intel 148, Overlay 73, Edge 42, Favorites 28, Workspace 39, Welcome 63, OCR 101, Threat 22, Integration 671 passed. No XAML contract changes.
 

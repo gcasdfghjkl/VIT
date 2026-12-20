@@ -39,7 +39,7 @@ namespace LocalWatch
                 }
                 if(chart.HistoryMarks.Count==2){
                     var box=chart.CloseButtons.Single().Item1;
-                    var crop=new CroppedBitmap(image,new Int32Rect((int)box.Right-362,(int)box.Top-5,368,245));
+                    var crop=new CroppedBitmap(image,new Int32Rect((int)box.Right-347,(int)box.Top-5,352,142));
                     var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(crop));
                     using(var file=File.Create("check/pilot-rows.png"))png.Save(file);
                 }
@@ -53,11 +53,15 @@ namespace LocalWatch
             frame.Records["Vex Marlow II"]=new CovertRecord{SeenTicks=now.Ticks,UntilTicks=now.AddMinutes(2).Ticks};
             b.Tags=new Threat.ActivityTags{Cyno=1};render();
             Check(chart.HistoryMarks.Any(h=>h.Item2.Contains("部分核验 · 统计失败")),"per-pilot verification detail rendered");
+            Check(chart.PilotHover("Atlas Scout").Contains("部分核验 · 统计失败") && chart.PilotHover("Vex Marlow II").Contains("排队核验"),"compact rows preserve full verification on name hover");
+            Check(chart.PilotLinks.Last().Item1.Top-chart.PilotLinks.First().Item1.Top==40,"three normal pilots at 20px pitch");
             Check(chart.HistoryMarks.Count==2 && chart.TagButtons.Count==18,"independent histories and tags");
             Check(StarChart.TagName(PilotTag.Bucket)=="踢桶人" && StarChart.TagName(PilotTag.Whaler)=="捕鲸者","bucket and whaler tag captions");
             foreach(var link in chart.PilotLinks){
                 var buttons=chart.TagButtons.Where(k=>k.Item2==link.Item2).ToArray();
                 Check(buttons.Select(k=>k.Item3).SequenceEqual(PilotTagSet.Items),"six independent buttons: "+link.Item2);
+                Check(buttons.All(k=>k.Item1.Top==link.Item1.Top-1 && k.Item1.Height==18 && k.Item1.Left>link.Item1.Right) &&
+                      buttons.Last().Item1.Right-buttons.First().Item1.Left==188,"compact bar shares name line: "+link.Item2);
                 foreach(var button in buttons){
                     var r=button.Item1;
                     var center=new Point(r.X+r.Width/2,r.Y+r.Height/2);
@@ -72,6 +76,12 @@ namespace LocalWatch
                 Check(chart.HistoryAt(point)==mark.Item2 && chart.PilotAt(point)==null && chart.TagAt(point)==null,"help hit target isolated");
             }
             Check(chart.RowHistory(report.Clone(),"Atlas Scout")==null,"same system different report");
+            var narrow=new Size(260,680);
+            chart.Measure(narrow);chart.Arrange(new Rect(narrow));chart.InvalidateVisual();chart.UpdateLayout();
+            new RenderTargetBitmap(260,680,96,96,System.Windows.Media.PixelFormats.Pbgra32).Render(chart);
+            Check(chart.TagButtons.Count==18 && chart.TagButtons.All(k=>k.Item1.Left>0 && k.Item1.Right<260 &&
+                !chart.PilotLinks.Any(l=>l.Item1.IntersectsWith(k.Item1)) && !chart.HistoryMarks.Any(h=>h.Item1.IntersectsWith(k.Item1))),"minimum chart width preserves compact tag and pilot targets");
+            chart.Measure(size);chart.Arrange(new Rect(size));
             frame.Watches.Remove(area);frame.Watches.Remove(b);report.Targets=new[]{"Vex Marlow"};render();
             Check(chart.HistoryMarks.Single().Item1.Top<chart.PilotLinks.Single().Item1.Top,"single pilot keeps header help");
             var mixed=new Signal{Time=now,Text="4-HWWF Vex Marlow Shuttle, PilotTwo nv"};
@@ -88,7 +98,7 @@ namespace LocalWatch
                 Check(grey==(link.Item2=="Vex Marlow"),"shuttle background only on matching row: "+link.Item2);
             }
             var close=chart.CloseButtons.Single().Item1;
-            var preview=new CroppedBitmap(bitmap,new Int32Rect((int)close.Right-362,(int)close.Top-5,368,138));
+            var preview=new CroppedBitmap(bitmap,new Int32Rect((int)close.Right-347,(int)close.Top-5,352,103));
             var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(preview));
             using(var file=File.Create("check/shuttle-rows.png"))encoder.Save(file);
         }
@@ -120,6 +130,7 @@ namespace LocalWatch
             var image=new RenderTargetBitmap(1100,680,96,96,System.Windows.Media.PixelFormats.Pbgra32);
             image.Render(chart);
             Check(chart.PilotLinks.Count==3 && chart.HistoryMarks.Count>=1,"three pilot rows render, history marks present");
+            Check(chart.PilotLinks[1].Item1.Top-chart.PilotLinks[0].Item1.Top==34 && chart.PilotLinks[2].Item1.Top-chart.PilotLinks[1].Item1.Top==20,"automatic whaler and metadata fit a single extra 14px line");
             Func<string,byte[]> sample=name=>{
                 var r=chart.PilotLinks.First(k=>k.Item2==name).Item1;var pixel=new byte[4];
                 image.CopyPixels(new Int32Rect((int)r.X-1,(int)r.Y+6,1,1),pixel,4,0);return pixel;
