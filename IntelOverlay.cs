@@ -339,7 +339,8 @@ namespace LocalWatch
                 string row=bucket!=null?(pilots.Length==0?bucket.Summary:"此前预警的踢桶人 · 非击毁归因"):ess?essCountdown:missing?"四跳及同星座 · 还需 "+(int)Math.Ceiling(left)+"s":loss?item.Brief:soloFocus?(hull==""?watch.Label:hull):
                     pilots.Length==0?item.Brief:ChannelIntel.PilotRow(item);
 
-                string detail=ess?(hull!=""?hull:(item.Quantity!=""?item.Quantity+"人":"")):focus?(watch.Interdictor!=null?watch.Label+" · 轻拦 "+watch.Interdictor.Place:watch.Name==""?"星系线索":(item.Targets.Length>1?watch.Name+" ":"")+watch.Verification)+"  "+(int)Math.Ceiling(left)+"s":
+                string reviewLabel=!ess && soloFocus && watch.Interdictor==null && watch.Name!=""?ShortReview(watch.Verification,watch,RowRecord(watch.Name)):null;
+                string detail=ess?(hull!=""?hull:(item.Quantity!=""?item.Quantity+"人":"")):focus?(watch.Interdictor!=null?watch.Label+" · 轻拦 "+watch.Interdictor.Place:watch.Name==""?"星系线索":(item.Targets.Length>1?watch.Name+" ":"")+(reviewLabel??watch.Verification))+"  "+(int)Math.Ceiling(left)+"s":
                     track!=null?String.Join(" → ",track.Stops.Select(s=>s.At.Name)):"";
                 bool scan=item.Scan!=null && !clear && !missing && !loss;
                 if(focus && !soloFocus){
@@ -352,15 +353,20 @@ namespace LocalWatch
                 var bridge=item.BridgeHint(BridgeEndpoints);
                 if(bridge!="")row=bridge+" · "+row;
                 if(notice!=null)row=notice.Line;
-                double width=Math.Min(ActualWidth-15,scan?360:clear?224:pilots.Length>0?344:ess?268:missing?248:crowd?272:focus||track!=null?264:lowPri?242:loss?250:254);
-                if(notice!=null)width=Math.Min(ActualWidth-15,344);
-                if(jumpTag!="")width=Math.Min(ActualWidth-15,width+(item.ShowOutbound?105:28));
-                double pilotHeight=pilots.Sum(name=>PilotRowHeight(item,name));
+                var pilotRows=pilots.Select(name=>MeasurePilot(item,name)).ToArray();
+                bool explain=soloFocus && watch.Confirmed && statusTitle==watch.Level;
+                double headerReserve=explain?98:77;
+                // Distances are part of the heading, not extra columns on every pilot row.
+                double preferred=notice!=null?344:scan?360:clear?224:pilotRows.Length>0?Math.Max(252,20+pilotRows.Max(r=>r.PreferredWidth)):
+                    ess?268:missing?248:crowd?272:focus||track!=null?264:lowPri?242:loss?250:254;
+                if(jumpTag!="" || pilotRows.Length>0)preferred=Math.Max(preferred,headerReserve+Note(title,accent,13,344).Width);
+                double width=Math.Min(ActualWidth-15,Math.Min(scan?360:344,Math.Ceiling(preferred)));
+                double pilotHeight=pilotRows.Sum(r=>r.Height);
                 double height=clear?32:33+pilotHeight+20*((row!=""?1:0)+(detail!=""?1:0)+(scan?1:0));
                 Rect box=ChooseBox(p,width,height,taken,points);
                 // Prioritize a requested event over labels, but never over the distance HUD.
                 if(box.IsEmpty && notice!=null){
-                    pilots=new string[0];height=53;
+                    pilotRows=new PilotLayout[0];height=53;
                     double bottom=hud.IsEmpty?ActualHeight:hud.Top;
                     box=new Rect(Math.Max(6,Math.Min(ActualWidth-width-6,p.X-width/2)),p.Y<bottom/2?Math.Max(6,bottom-height-9):6,width,height);
                     if(box.IntersectsWith(hud) || (notice!=replay && replay!=null && taken.Any(b=>b.IntersectsWith(box))))continue;
@@ -376,11 +382,10 @@ namespace LocalWatch
                 d.DrawLine(line,p+dir*12,edge);
                 d.DrawRoundedRectangle(Ink("#96030810"),null,new Rect(box.X+2,box.Y+3,width,height),8,8);
                 d.DrawRoundedRectangle(Ink(ess?"#FC2A1E08":crowd?"#FC6E0D22":valuable?"#FC2E2410":soloFocus?"#FC2C1734":loss?"#FA1E1520":clear?"#F80B2B2D":missing?"#F51B1810":lowPri?"#EB141418":track!=null?"#FB241E1D":"#FB271B24"),line,box,7,7);
-                bool explain=soloFocus && watch.Confirmed && statusTitle==watch.Level;
-                var heading=Note(title,accent,13,width-(explain?98:77));
+                var heading=Note(title,accent,13,width-headerReserve);
                 d.DrawText(heading,new Point(box.X+10,box.Y+6));
                 if(explain){
-                    var center=new Point(box.X+10+heading.Width+12,box.Y+14);
+                    var center=new Point(box.X+10+Math.Min(heading.Width,width-headerReserve)+12,box.Y+14);
                     DrawHistoryMark(d,center,accent,watch.Help);
                 }
                 d.DrawText(Note(item.ShortTime,"#C1C6CD",11,40),new Point(box.Right-63,box.Y+8));
@@ -391,12 +396,12 @@ namespace LocalWatch
                 d.DrawLine(cross,new Point(close.X+16,close.Y+9),new Point(close.X+8,close.Y+17));
                 if(!clear){
                     double top=box.Y+27;
-                    foreach(string name in pilots)top+=DrawPilot(d,item,name,new Point(box.X+10,top),width-20);
+                    foreach(var pilot in pilotRows)top+=DrawPilot(d,item,pilot,new Point(box.X+10,top),width-20);
                     if(scan){d.DrawText(Note("DScan  "+item.Scan.Summary,"#67E8F9",12,width-20),new Point(box.X+10,top));top+=20;}
                     if(row!=""){d.DrawText(Note(row,ess?"#FDE68A":valuable?"#FFDF6A":lowPri?"#A1A1AA":missing?"#FDE68A":"#F6F2E9",13,width-20),new Point(box.X+10,top));top+=20;}
                     if(detail!=""){
-                        d.DrawText(Note(detail,accent,11.5,width-20),new Point(box.X+10,top));
-                        if(soloFocus && watch.Interdictor==null && watch.Name!="")DrawReviewHit(watch.Name,watch.Verification,new Point(box.X+10,top),11.5,width-20);
+                        d.DrawText(Note(detail,reviewLabel==null?accent:ReviewColor(reviewLabel),11.5,width-20),new Point(box.X+10,top));
+                        if(reviewLabel!=null)DrawReviewHit(watch.Name,watch.Verification,reviewLabel,new Point(box.X+10,top),11.5,width-20);
                     }
                 }
                 d.Pop();

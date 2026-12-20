@@ -25,6 +25,7 @@ namespace LocalWatch
             var area=add("");area.Interdictor=report;
             var a=add("vex marlow");var b=add("Atlas Scout");
             chart.SetIntel(frame,75);
+            Func<double> bubbleWidth=()=>chart.CloseButtons.Single().Item1.Right+1-chart.PilotLinks.First().Item1.Left+10;
             Action render=()=>{
                 chart.InvalidateVisual();chart.UpdateLayout();
                 var image=new RenderTargetBitmap(1100,680,96,96,System.Windows.Media.PixelFormats.Pbgra32);
@@ -39,7 +40,7 @@ namespace LocalWatch
                 }
                 if(chart.HistoryMarks.Count==2){
                     var box=chart.CloseButtons.Single().Item1;
-                    var crop=new CroppedBitmap(image,new Int32Rect((int)box.Right-347,(int)box.Top-5,352,142));
+                    var crop=new CroppedBitmap(image,new Int32Rect((int)box.Right-(int)bubbleWidth()-3,(int)box.Top-5,(int)bubbleWidth()+8,142));
                     var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(crop));
                     using(var file=File.Create("check/pilot-rows.png"))png.Save(file);
                 }
@@ -56,7 +57,11 @@ namespace LocalWatch
             Check(chart.PilotHover("Atlas Scout").Contains("部分核验 · 统计失败") && chart.PilotHover("Vex Marlow II").Contains("排队核验"),"compact rows preserve full verification on name hover");
             Check(chart.PilotLinks.Last().Item1.Top-chart.PilotLinks.First().Item1.Top==40,"three normal pilots at 20px pitch");
             Check(chart.HistoryMarks.Count==2 && chart.TagButtons.Count==9 && chart.TagMenuButtons.Count==3,"independent histories and tags");
-            Check(StarChart.ShortReview("已核验 · 诱导字段不全")=="已查验" && StarChart.ShortReview("ESI 限流")=="限流中","compact review preserves missing-field and retry distinction");
+            Check(StarChart.ShortReview("已核验 · 诱导字段不全")=="待复核" && StarChart.ShortReview("ESI 限流")=="限流中","compact review preserves missing-field and retry distinction");
+            var verified=new CovertRecord{SeenTicks=now.Ticks,Verification="已核验",Tags=Threat.CheckedSources(new Threat.ActivityTags{WhiteKnown=true,BlackKnown=true},true,true,now,DateTime.MinValue)};
+            Check(StarChart.ShortReview("已核验",null,verified)=="低嫌疑" && StarChart.ShortReview("已核验",new PilotWatch{Rank=2},verified)=="疑隐投","current evidence overrides a complete negative lookup");
+            verified.Rank=3;
+            Check(StarChart.ShortReview("部分核验 · 统计失败",null,verified)=="疑隐投" && StarChart.ReviewColor("疑隐投")!=StarChart.ReviewColor("低嫌疑"),"known risk survives incomplete data and has distinct ink");
             Check(StarChart.TagName(PilotTag.Bucket)=="踢桶人" && StarChart.TagName(PilotTag.Whaler)=="捕鲸者","bucket and whaler tag captions");
             foreach(var link in chart.PilotLinks){
                 var buttons=chart.TagButtons.Where(k=>k.Item2==link.Item2).ToArray();
@@ -80,6 +85,13 @@ namespace LocalWatch
                 Check(chart.HistoryAt(point)==mark.Item2 && chart.PilotAt(point)==null && chart.TagAt(point)==null,"help hit target isolated");
             }
             Check(chart.RowHistory(report.Clone(),"Atlas Scout")==null,"same system different report");
+            var pendingPilot=frame.Records["Vex Marlow II"];
+            verified.Rank=0;
+            frame.Records["Vex Marlow II"]=verified;
+            frame.Records["Vex Marlow"].Rank=2;
+            render();
+            frame.Records["Vex Marlow"].Rank=0;
+            frame.Records["Vex Marlow II"]=pendingPilot;
             report.Colored=true;
             var noFields=Threat.CheckedSources(new Threat.ActivityTags{BlopsKnown=true},true,true,now,DateTime.MinValue);
             frame.Records["Vex Marlow"].Merge(noFields);
@@ -114,6 +126,15 @@ namespace LocalWatch
             frame.Watches.Remove(area);frame.Watches.Remove(b);report.Targets=new[]{"Vex Marlow"};a.Verification=noFields.Verification;render();
             Check(chart.HistoryMarks.Single().Item1.Top<chart.PilotLinks.Single().Item1.Top,"single pilot keeps header help");
             Check(chart.ReviewMarks.Single().Item1.Top>chart.PilotLinks.Single().Item1.Bottom && chart.ReviewMarks.Single().Item2.Contains("cyno.covert"),"solo review uses footer rather than duplicating a badge");
+            frame.Watches.Clear();report.Colored=false;report.Targets=new[]{"Ada"};render();
+            double shortWidth=bubbleWidth();
+            Check(shortWidth<=275 && chart.TagMenuButtons.Single().Item1.Right-chart.TagButtons.First().Item1.Left==121,"short name saves at least 20 percent without shrinking tag controls");
+            report.Jumps=7;report.Outbound=9;report.ShowOutbound=true;render();
+            Check(bubbleWidth()<=344 && bubbleWidth()>=shortWidth,"two distances share header space instead of adding 105 pixels");
+            report.SpecialWatch=true;report.SpecialTag=new string('长',60);report.Targets=new[]{new string('W',60)};render();
+            var longLink=chart.PilotLinks.Single().Item1;var cross=chart.CloseButtons.Single().Item1;
+            Check(bubbleWidth()==344 && longLink.Right<chart.TagButtons.First().Item1.Left && chart.PilotAt(new Point(longLink.X+5,longLink.Y+5))==report.Targets[0] &&
+                chart.CloseAt(new Point(cross.X+12,cross.Y+12))==report.BubbleKey,"long name and title are bounded while full ID and close remain clickable");
             var mixed=new Signal{Time=now,Text="4-HWWF Vex Marlow Shuttle, PilotTwo nv"};
             ChannelIntel.Analyze(atlas,mixed,false,null,new string[0]);
             var normal=IntelFrame.Build(new[]{mixed},now,75,true);
@@ -129,19 +150,20 @@ namespace LocalWatch
                 Check(grey==(link.Item2=="Vex Marlow"),"shuttle background only on matching row: "+link.Item2);
             }
             var close=chart.CloseButtons.Single().Item1;
-            var preview=new CroppedBitmap(bitmap,new Int32Rect((int)close.Right-347,(int)close.Top-5,352,103));
+            double mixedWidth=bubbleWidth();
+            var preview=new CroppedBitmap(bitmap,new Int32Rect((int)close.Right-(int)mixedWidth-3,(int)close.Top-5,(int)mixedWidth+8,103));
             var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(preview));
             using(var file=File.Create("check/shuttle-rows.png"))encoder.Save(file);
             // Put the actual sibling HUD over the previously preferred card.
             var host=new System.Windows.Controls.Grid();host.Children.Add(chart);
             var hud=new System.Windows.Controls.Border{Width=220,Height=26,HorizontalAlignment=HorizontalAlignment.Left,
-                VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(close.Right-286,close.Top+28,0,0)};
+                VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(close.Right-mixedWidth+16,close.Top+28,0,0)};
             host.Children.Add(hud);chart.DistanceHud=hud;
             host.Measure(size);host.Arrange(new Rect(size));host.UpdateLayout();
             chart.InvalidateVisual();host.UpdateLayout();bitmap.Render(host);
             var relocated=chart.CloseButtons.Single().Item1;
-            Check(chart.DistanceBounds.IntersectsWith(new Rect(close.Right-343,close.Top-1,344,93)) &&
-                !chart.DistanceBounds.IntersectsWith(new Rect(relocated.Right-343,relocated.Top-1,344,93)),"live bubble avoids a real overlapping HUD");
+            Check(chart.DistanceBounds.IntersectsWith(new Rect(close.Right+1-mixedWidth,close.Top-1,mixedWidth,93)) &&
+                !chart.DistanceBounds.IntersectsWith(new Rect(relocated.Right+1-mixedWidth,relocated.Top-1,mixedWidth,93)),"live bubble avoids a real overlapping HUD");
             hud.Visibility=Visibility.Collapsed;
             Check(chart.DistanceBounds.IsEmpty,"hidden distance bar reserves no space");
         }

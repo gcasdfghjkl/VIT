@@ -1,4 +1,4 @@
-## Vale Intel Tool 2.11.1 · 正式版
+## Vale Intel Tool 2.11.2 · 正式版
 
 > [!IMPORTANT]
 > **使用前请完整阅读 [《VIT 使用前风险须知》（2.9.2 定稿原文）](https://github.com/gcasdfghjkl/VIT/blob/v2.9.2/.agents/collab/risk-notice.md)。** 原文含中文正文与未翻译的英文 Author’s Ramblings，本页与 README 仅为关键摘要，不能替代原文。发布 ZIP 根目录附带同版 `risk-notice.md`；全新安装首次启动的教程会展示全文，**关于** 和 **本次更新** 也可点「风险须知」查看。**本版不改写定稿原文。账号绑定、私有位置与私有建筑查询自 2.10.8 起已彻底移除；公开且无需登录的 ESI 角色名／ID、KM 等核验继续保留，风险提示照旧。**
@@ -20,27 +20,25 @@
 
 > **使用增强频道识别时，请禁用游戏频道的「浅色背景」。**
 
-- **提示音调整**：远档预警与普通事件提示改用中档提醒的首音 784Hz，带轻微短回响。中档、近档与其余专用提示音保持不变。霍尔吉森活动报告的原旋律每遍 0.8 秒，播放一遍后短停顿，再播放一遍，共两遍完整旋律；两遍之间保留间隔，不是三遍连续拼接。静音、声音设置与现有冷却照旧。
-- **气泡身份标签**：气泡主条显示「投子」「小队」「无威胁」，箭头菜单显示「单浪」「踢桶人」「捕鲸者」「堵门党」。七种身份可独立多选并分别保存，可在「标记管理」中统一查看和管理。「堵门党」只作手动描述标签，不根据堵门词汇或场景自动推断。手动或自动标签都只是线索，不代表实际意图、在场、实际能力或安全。
-- **三字核验短标记**：气泡核验状态改为三字短标记，例如「已查验」。「已查验」不表示字段齐全、全部核验成功或结果安全，缺项、部分失败或限流仍可能存在；悬停可查看实际缺失字段与来源失败原因，悬停角色名可查看完整状态。缺字段不当作零，核验未命中、失败或限流都不等于安全。
-- **ID 核验记忆**：仅成功的角色名↔角色 ID 对应关系在本机跨重启缓存 3 天，有效期内复用；到期后重新向 ESI 核验，失败不缓存，也不延长 zKillboard 统计、损失证据或威胁结果的周期。缓存仅含角色名、角色 ID 与验证时间，仅在本机保存；请勿分享配置、数据文件或日志。
-- **频道历史回看**：**全部发言** 与 **只看情报** 都可回看最近 1 小时的消息，历史仅保留在内存中，各最多显示 4096 条。最近 400 条预警仍参与实时分析，1 小时回看仅用于历史显示，不延长声音、活跃危险标记或气泡的时效。
-- **报告排版对齐**：统一频道报告的对齐与间距，让多行报告更易读。
-- **保留的边界**：2.9.2 完整风险须知原文、关键风险提示与公开 ESI／zKillboard 核验继续保留；无 ID 的击毁匹配仍可能向 ESI 提交受害者名，不提交聊天正文。「启用本地预警功能（灰度）」对新安装默认关闭，账号风险不因界面调整、移除账号绑定或关闭本地预警而降低。
+- **频道行排版统一**：频道情报列表的来源色标、星系、星域标记与正文使用统一行高与对齐，星域标记与正文对齐；来源色标与星域标记仍按原规则显示。频道气泡、最近警报、桌面滑条与事件记录仍按原规则显示「距我 / 我到」，其他预警、声音档位与距离计算不变。
+- **地图气泡收窄**：星图气泡按实际内容收紧宽度，减少多余留白。
+- **底部状态栏留白**：地图底栏的状态文字与「特别关注」按钮之间留出 12 DIP 间距，状态文字保留。
+- 橙红「疑隐投」表示已有隐投线索；青绿「低嫌疑」表示两路核验成功、黑白诱导字段齐全且未见隐投预警线索，不代表安全；琥珀「待复核」表示缺项或部分失败。悬停查看核验详情。
+- **保留的边界**：2.9.2 完整风险须知原文与醒目关键风险提示继续保留，本版不改写定稿原文；**关于** 和 **本次更新** 的「风险须知」入口、新安装默认关闭与首次开启的两次确认规则继续保留。账号风险不因界面调整或关闭本地预警而降低；公开且无需登录的 ESI、zKillboard 等核验仍会按需联网。手动或自动标签、核验结果与提示都只是线索，不代表实际意图、在场、实际能力或安全。
 
-「启用本地预警功能（灰度）」对新安装默认关闭；账号风险不因本次功能变化或关闭本地预警而降低。完整风险原文、边界与示例见 [VIT 使用前风险须知（2.9.2 定稿）](https://github.com/gcasdfghjkl/VIT/blob/v2.9.2/.agents/collab/risk-notice.md)、[README](https://github.com/gcasdfghjkl/VIT/blob/v2.11.1/README.md) 与 [HELP](https://github.com/gcasdfghjkl/VIT/blob/v2.11.1/HELP.md)。
+「启用本地预警功能（灰度）」对新安装默认关闭；账号风险不因本次功能变化或关闭本地预警而降低。完整风险原文、边界与示例见 [VIT 使用前风险须知（2.9.2 定稿）](https://github.com/gcasdfghjkl/VIT/blob/v2.9.2/.agents/collab/risk-notice.md)、[README](https://github.com/gcasdfghjkl/VIT/blob/v2.11.2/README.md) 与 [HELP](https://github.com/gcasdfghjkl/VIT/blob/v2.11.2/HELP.md)。
 
 ### 升级提示
 
-- **2.8.0.9 及更早版本可直接手动安装 2.11.1**：下载完整 ZIP 并核对发布页同名 `.sha256`，退出旧版并备份自行修改过的 `JumpBridges.txt`，完整解压到独立目录后运行 `VIT.exe`。需要 Windows 10 / 11 x64、.NET Framework 4.8 和 Windows 英语 OCR；程序未签名。发布 ZIP 包含 `VIT.exe`、`JumpBridges.txt`、`risk-notice.md`、`QuickStart.txt`、`FEEDBACK.txt`、`README.md` 和内嵌同版手册的 `HELP.md`。
+- **2.8.0.9 及更早版本可直接手动安装 2.11.2**：下载完整 ZIP 并核对发布页同名 `.sha256`，退出旧版并备份自行修改过的 `JumpBridges.txt`，完整解压到独立目录后运行 `VIT.exe`。需要 Windows 10 / 11 x64、.NET Framework 4.8 和 Windows 英语 OCR；程序未签名。发布 ZIP 包含 `VIT.exe`、`JumpBridges.txt`、`risk-notice.md`、`QuickStart.txt`、`FEEDBACK.txt`、`README.md` 和内嵌同版手册的 `HELP.md`。
 - 2.10.1 及更新版本会按三级来源在每次启动时后台检查并自动下载、核验，仍需你确认才替换 `VIT.exe` 并重启；也可在顶栏合并按钮或 **关于** 手动检查与重试。失败可加入反馈群 **1134050509** 求助，或到 [GitHub Releases](https://github.com/gcasdfghjkl/VIT/releases) 手动下载完整 ZIP 并核对 `.sha256`。更新不会覆盖设置和个人 `JumpBridges.txt`。
 - 升级沿用旧版配置、选区与本地监控状态，但旧令牌、Client ID 等账号授权信息不再迁入或保存；仅全新安装首次运行显示启动教程并展示完整风险须知全文，安装更新后首次启动的本次更新提示可在 **关于 → 本次更新** 重看，**关于** 与 **本次更新** 均可点「风险须知」。旧版已完成风险确认者升级不再重复提示。
 - **请勿下载任何他人/群提供/分享给你的VIT版本，仅使用Github Release和反馈群提供的最新版本。**
 
 ### 下载与反馈
 
-- [下载 VIT 2.11.1 Windows x64 正式版](https://github.com/gcasdfghjkl/VIT/releases/download/v2.11.1/VIT-2.11.1-win-x64.zip)
-- [查看 v2.11.1 发布页与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.11.1) · [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
-- 欢迎加入反馈群 1134050509，分享使用感受、反馈 BUG。反馈请注明版本 2.11.1、复现步骤与相关设置；请勿附上配置、数据文件、原始聊天日志、真实扫描链接或私人信息。表单见 [FEEDBACK.txt](https://github.com/gcasdfghjkl/VIT/blob/v2.11.1/FEEDBACK.txt)。提交前请阅读 [《VIT 使用前风险须知》](https://github.com/gcasdfghjkl/VIT/blob/v2.9.2/.agents/collab/risk-notice.md)、[README](https://github.com/gcasdfghjkl/VIT/blob/v2.11.1/README.md) 与离线 [使用手册](https://github.com/gcasdfghjkl/VIT/blob/v2.11.1/HELP.md) 的风险和隐私说明。
+- [下载 VIT 2.11.2 Windows x64 正式版](https://github.com/gcasdfghjkl/VIT/releases/download/v2.11.2/VIT-2.11.2-win-x64.zip)
+- [查看 v2.11.2 发布页与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v2.11.2) · [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
+- 欢迎加入反馈群 1134050509，分享使用感受、反馈 BUG。反馈请注明版本 2.11.2、复现步骤与相关设置；请勿附上配置、数据文件、原始聊天日志、真实扫描链接或私人信息。表单见 [FEEDBACK.txt](https://github.com/gcasdfghjkl/VIT/blob/v2.11.2/FEEDBACK.txt)。提交前请阅读 [《VIT 使用前风险须知》](https://github.com/gcasdfghjkl/VIT/blob/v2.9.2/.agents/collab/risk-notice.md)、[README](https://github.com/gcasdfghjkl/VIT/blob/v2.11.2/README.md) 与离线 [使用手册](https://github.com/gcasdfghjkl/VIT/blob/v2.11.2/HELP.md) 的风险和隐私说明。
 
 升级请从 GitHub Release 下载完整 ZIP，并核对发布页同名 `.sha256` 文件中的校验值；若旧版未提示更新，可直接手动下载完整 ZIP。若本页链接尚打不开，表示该正式版尚未发布，请勿在非官方来源寻找安装包。

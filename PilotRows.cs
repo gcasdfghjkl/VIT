@@ -16,10 +16,10 @@ namespace LocalWatch
             foreach(var mark in ReviewMarks)if(mark.Item1.Contains(point))return mark.Item2;
             return null;
         }
-        void DrawReviewHit(string name,string status,Point at,double size,double width)
+        void DrawReviewHit(string name,string status,string label,Point at,double size,double width)
         {
             if(String.IsNullOrEmpty(status))return;
-            var text=Note(status,"#F4CF92",size,width);
+            var text=Note(label,ReviewColor(label),size,width);
             AddReviewHit(name,status,new Rect(at.X,at.Y,text.Width,text.Height));
         }
         void AddReviewHit(string name,string status,Rect hit)
@@ -76,10 +76,35 @@ namespace LocalWatch
             if(watch!=null && watch.Rank==5 && watch.Partners.Length>0)parts.Add("搭档 "+String.Join("、",watch.Partners));
             return String.Join(" · ",parts.Distinct());
         }
-        double PilotRowHeight(Signal report,string name)
+        const double TagGap=7;
+        sealed class PilotLayout
+        {
+            internal string Name,Caption,Status,Meta,Color;
+            internal PilotWatch Watch;
+            internal CovertRecord Record;
+            internal bool History,Whaler;
+            internal FormattedText Review,Enhanced;
+            internal double Reserve,PreferredWidth,Height;
+        }
+        PilotLayout MeasurePilot(Signal report,string name)
         {
             var watch=RowWatch(report,name);var record=RowRecord(name);
-            return watch!=null && watch.Whaler || RowMeta(watch,record)!=""?34:20;
+            var p=new PilotLayout{Name=name,Watch=watch,Record=record,Meta=RowMeta(watch,record),Whaler=watch!=null && watch.Whaler};
+            p.Height=p.Whaler || p.Meta!=""?34:20;
+            p.History=HasHistory(watch,record) && !(report.Targets.Length==1 && watch!=null && watch.Confirmed);
+            // A single focused contact already has a status footer.
+            p.Status=record!=null && (watch==null || report.Targets.Length>1 || watch.Interdictor!=null)?record.ReviewStatus:"";
+            if(p.Status!=""){
+                string label=ShortReview(p.Status,watch,record);
+                p.Review=Note(label,ReviewColor(label),11,36);
+            }
+            if(report.Colored)p.Enhanced=Note("[增]","#67E8F9",11,26);
+            bool favorite=IsFavorite(name);
+            p.Caption=favorite?"★ "+name:name;
+            p.Color=favorite?"#FFE081":p.History?"#FFF4FF":"#93DBFF";
+            p.Reserve=TagGap+(p.History?21:0)+(p.Review==null?0:p.Review.Width+6)+(p.Enhanced==null?0:p.Enhanced.Width+6);
+            p.PreferredWidth=TagBarWidth+p.Reserve+Math.Max(20,Note(p.Caption,p.Color,13,344).Width);
+            return p;
         }
         internal string PilotHover(string name)
         {
@@ -87,12 +112,19 @@ namespace LocalWatch
             string status=record==null?"":record.ReviewStatus;
             return name+(status==""?"":"  ·  "+status)+"  ·  左键打开 zKillboard  ·  右键"+(IsFavorite(name)?"取消":"添加")+"特别关注";
         }
-        internal static string ShortReview(string status)
+        internal static string ReviewColor(string label)
         {
-            if(status=="已核验")return "已核验";
+            return label=="疑隐投"?"#FF967A":label=="低嫌疑"?"#76E8C4":
+                label=="待核验" || label=="核验中"?"#D1D5DB":"#FFD479";
+        }
+        internal static string ShortReview(string status,PilotWatch watch=null,CovertRecord record=null)
+        {
+            // Verification describes source coverage; use the existing evidence ranks for risk.
+            if((watch!=null && watch.Rank>0 && !watch.IsTackle) || (record!=null && record.Rank>=2))return "疑隐投";
+            if(status=="已核验")return record!=null && record.ReviewStatus==status && record.Tags.Verification==status && record.Tags.Rank<2?"低嫌疑":"待复核";
             if(status=="排队核验" || status=="等待核验")return "待核验";
             if(status.Contains("限流"))return "限流中";
-            if(status.Contains("字段不全"))return "已查验";
+            if(status.Contains("字段不全"))return "待复核";
             if(status.Contains("部分核验"))return "待复核";
             if(status.Contains("核验中"))return "核验中";
             if(status.Contains("未匹配"))return "未匹配";
@@ -142,20 +174,15 @@ namespace LocalWatch
             d.DrawText(question,new Point(center.X-question.Width/2,center.Y-question.Height/2));
             HistoryMarks.Add(Tuple.Create(new Rect(center.X-10,center.Y-9,20,18),help));
         }
-        double DrawPilot(DrawingContext d,Signal report,string name,Point at,double width)
+        double DrawPilot(DrawingContext d,Signal report,PilotLayout pilot,Point at,double width)
         {
-            var watch=RowWatch(report,name);var record=RowRecord(name);
-            string meta=RowMeta(watch,record);
-            bool whaler=watch!=null && watch.Whaler;
-            double height=whaler || meta!=""?34:20;
+            var watch=pilot.Watch;var record=pilot.Record;
+            string name=pilot.Name,meta=pilot.Meta;
+            bool whaler=pilot.Whaler,hasHistory=pilot.History;
+            double height=pilot.Height;
             double fullWidth=width;
-            bool hasHistory=HasHistory(watch,record) && !(report.Targets.Length==1 && watch!=null && watch.Confirmed);
-            // A single focused contact already has a status footer.
-            string status=record!=null && (watch==null || report.Targets.Length>1 || watch.Interdictor!=null)?record.ReviewStatus:"";
-            var review=status==""?null:Note(ShortReview(status),status=="已核验"?"#B7CDDE":"#F4CF92",10,36);
-            var enhanced=report.Colored?Note("[增]","#67E8F9",11,26):null;
-            double reserve=20+7+(hasHistory?21:0)+(review==null?0:review.Width+6)+(enhanced==null?0:enhanced.Width+6);
-            width-=DrawTagBar(d,name,at,width,reserve)+7;
+            var review=pilot.Review;var enhanced=pilot.Enhanced;
+            width-=DrawTagBar(d,name,at,width,20+pilot.Reserve)+TagGap;
             string fill=watch==null || watch.Rank==0?hasHistory?"#65316F":"":watch.Rank==5?"#71351F":watch.Rank>=4?"#7F1D2D":watch.Rank==3?"#64233D":watch.Rank==2?"#4C285F":"#493720";
             if(fill!="")d.DrawRoundedRectangle(Ink(fill),null,new Rect(at.X-3,at.Y-1,width+6,18),4,4);
             if(hasHistory){
@@ -167,12 +194,11 @@ namespace LocalWatch
             if(review!=null){
                 double left=at.X+width-review.Width;
                 d.DrawText(review,new Point(left,at.Y+2));
-                AddReviewHit(name,status,new Rect(left-2,at.Y-1,review.Width+4,18));
+                AddReviewHit(name,pilot.Status,new Rect(left-2,at.Y-1,review.Width+4,18));
                 width-=review.Width+6;
             }
             if(enhanced!=null)width-=enhanced.Width+6;
-            bool favorite=IsFavorite(name);
-            var text=Note(favorite?"★ "+name:name,favorite?"#FFE081":hasHistory?"#FFF4FF":"#93DBFF",13,Math.Max(20,width));
+            var text=Note(pilot.Caption,pilot.Color,13,Math.Max(20,width));
             var hit=new Rect(at.X,at.Y,Math.Min(Math.Max(20,width),text.Width),18);
             d.DrawText(text,at);
             if(enhanced!=null)d.DrawText(enhanced,new Point(hit.Right+3,at.Y+1));
