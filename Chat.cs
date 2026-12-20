@@ -51,7 +51,8 @@ namespace LocalWatch
         public string SourceTint {get{return ChannelBadges.Tint(SourceColor);}}
         public string RegionLabel {get{return At==null?"":At.Region;}}
         public string RegionInk {get{return Tactical.RegionBadgeTint(RegionLabel);}}
-        public string RowHint {get{return (Colored?"频道日志 + 彩色增强":Local?"本地日志":"频道日志")+(At==null?"":"  ·  "+RegionLabel)+"\n"+Describe(false);}}
+        public bool IsExpired {get;internal set;}
+        public string RowHint {get{return (IsExpired?"已失效 · ":"")+(Colored?"频道日志 + 彩色增强":Local?"本地日志":"频道日志")+(At==null?"":"  ·  "+RegionLabel)+"\n"+Describe(false);}}
         public string Channel="",Tags="",Summary="",Hull="",Quantity="",WatchReason="";
         static readonly Regex bridgeTerm=new Regex(@"(?<![a-z0-9_])(?:ansi|ansiblex)(?![a-z0-9_])|跳桥",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
         static readonly Regex lightTackle=new Regex(@"(?<![a-z0-9_])(?:inter)?dictors?(?![a-z0-9_])|轻拦|轻型拦截舰",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
@@ -122,7 +123,7 @@ namespace LocalWatch
         string Describe(bool distance){return Channel+"  "+DisplayTime.Both(Time)+(distance?"  "+JumpBadge:"")+"\n"+(Summary==""?Kind:Summary)+(Inferred?"  星系根据上下文推断":"")+"\n"+Detail+
             (HullMemoryAt==DateTime.MinValue?"":"\n舰型记忆 · 同频道原报 "+DisplayTime.Both(HullMemoryAt))+
             (Scan==null?"":"\nDScan  "+Scan.Summary+"\n"+Scan.Detail+"\n扫描艘数不等于敌对人数");}
-        public string Brief {get{return (Colored?"[增] ":"")+(Scan==null?"":"DScan "+Scan.Summary+" · ")+(Summary==""?Detail:Summary);}}
+        public string Brief {get{return (IsExpired?"已失效 · ":"")+(Colored?"[增] ":"")+(Scan==null?"":"DScan "+Scan.Summary+" · ")+(Summary==""?Detail:Summary);}}
         public string Kind {get;set;}
         public bool PendingClear {get{return Kind=="去向不明" || Kind=="离开本地";}}
         public string ShortTime {get{return DisplayTime.Convert(Time).ToString("HH:mm");}}
@@ -131,6 +132,7 @@ namespace LocalWatch
         public string Detail {get{return Pilot+"  "+Text;}}
         public string Tint {get{
             bool l=Themes.Current.Light;
+            if(IsExpired)return l?"#475569":"#94A3B8";
             if(Kind=="战报" && KillReport)return OwnLoss?(l?"#B45309":"#FFB962"):(l?"#1D4ED8":"#8BC7FF");
             if(Kind=="虫洞")return l?"#0E7490":"#57E1D9";
             return EssTheft?(l?"#B45309":"#F59E0B"):SpecialWatch && Kind=="危险"?(l?"#A21CAF":"#FF6BF5"):Kind=="危险" && Crowd?(l?"#9F1239":"#FF697F"):Kind=="危险" && HighValue?(l?"#92400E":"#FFDA67"):WatchReason!="" && Kind=="危险"?(l?"#A21CAF":"#F098E8"):Kind=="危险" && IsShuttle?(l?"#475569":"#94A3B8"):PendingClear?(l?"#A16207":"#EAB308"):Kind=="移动"?(l?"#047857":"#6BE8C5"):Kind=="危险"?(l?"#C2410C":"#FF9178"):Kind=="安全"?(l?"#047857":"#6AE6C5"):(l?"#334155":"#ABBED7");}}
@@ -147,6 +149,8 @@ namespace LocalWatch
     // Chat logs contain channel transitions and messages, not a membership roster.
     class LogBook
     {
+        internal const int DisplaySeconds=3600;
+        const int DisplayLimit=4096;
         static readonly Regex listenerHeader=new Regex(@"^\s*(Listener|收听者|监听者)\s*[:：]\s*(.+)$",RegexOptions.IgnoreCase|RegexOptions.Compiled);
         static readonly Regex filePattern=new Regex(@"^(?<channel>.+)_(?<day>\d{8})_(?<time>\d{6})(?:_(?<id>\d+))?\.txt$",RegexOptions.IgnoreCase|RegexOptions.Compiled);
         static readonly Regex message=new Regex(@"^\s*\[\s*(?<date>\d{4}\.\d\d\.\d\d \d\d:\d\d:\d\d)\s*\]\s*(?<who>[^>]+?)\s*>\s*(?<text>.*)$",RegexOptions.Compiled);
@@ -158,6 +162,7 @@ namespace LocalWatch
         readonly Dictionary<string,Session> sessions=new Dictionary<string,Session>(StringComparer.OrdinalIgnoreCase);
         public List<Signal> Events=new List<Signal>();
         public List<Signal> Intel=new List<Signal>();
+        internal List<Signal> ReportHistory=new List<Signal>();
         internal readonly List<Signal> Retracted=new List<Signal>();
         internal List<Signal> ClearOverflow=new List<Signal>();
         internal List<Signal> ScanRows=new List<Signal>();
@@ -173,9 +178,14 @@ namespace LocalWatch
             public List<Signal> Entries=new List<Signal>();
             public List<Signal> RecentHulls=new List<Signal>();
             public List<Signal> RecentIntel=new List<Signal>();
+            public List<Signal> Archive=new List<Signal>();
             public void Trim(int count)
             {
                 var now=DateTime.UtcNow;
+                // Display only: never extend the parser, scan, alert or quiet-period inputs.
+                var since=now.AddSeconds(-DisplaySeconds);
+                Archive.AddRange(Entries.Take(count).Where(e=>e.Time>since && e.Time<=now));
+                if(Archive.Count>DisplayLimit)Archive.RemoveRange(0,Archive.Count-DisplayLimit);
                 RecentHulls.AddRange(Entries.Take(count).Where(e=>e.Observation!=null && e.Observation.Hull!="" && HullMemory.Live(e.Time,now)));
                 var cutoff=now.AddSeconds(-IntelFrame.ClearHistorySeconds);
                 RecentIntel.AddRange(Entries.Take(count).Where(e=>e.AffectsQuietPeriod && e.Time>cutoff));
@@ -360,7 +370,7 @@ namespace LocalWatch
             }
             var keys=ChannelIntel.Terms(extra);
             var dir=new DirectoryInfo(path);
-            if(!dir.Exists){scanAfter=DateTime.MinValue;ScreenMatches=new Signal[0];Status="未找到日志目录";Positions=new List<Signal>();Events=new List<Signal>();Intel=new List<Signal>();ClearOverflow=new List<Signal>();ScanRows=new List<Signal>();sessions.Clear();return;}
+            if(!dir.Exists){scanAfter=DateTime.MinValue;ScreenMatches=new Signal[0];Status="未找到日志目录";Positions=new List<Signal>();Events=new List<Signal>();Intel=new List<Signal>();ReportHistory=new List<Signal>();ClearOverflow=new List<Signal>();ScanRows=new List<Signal>();sessions.Clear();return;}
             // Check byte lengths between directory scans. New channels or a rotated log force rediscovery.
             if(!changed && DateTime.UtcNow<scanAfter && directoryTime==dir.LastWriteTimeUtc &&
                 sessions.All(p=>SameSize(p.Key,p.Value.Offset)))return;
@@ -412,6 +422,7 @@ namespace LocalWatch
                         // A duplicate can already be beyond another client's 400-row boundary.
                         session.RecentHulls.RemoveAll(e=>!e.Local && updates.Contains(Key(e)));
                         session.RecentIntel.RemoveAll(e=>!e.Local && updates.Contains(Key(e)));
+                        session.Archive.RemoveAll(e=>!e.Local && updates.Contains(Key(e)));
                     }
                     var unique=Retracted.GroupBy(r=>new{Message=Key(r),r.At,r.Kind}).Select(g=>{
                         var copy=g.First();copy.Targets=g.SelectMany(r=>r.Targets).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();return copy;
@@ -434,11 +445,18 @@ namespace LocalWatch
                     events[i]=memory.Fill(e,true);
                 }
             }
-            Events=events.Take(150).ToList();
             ScanRows=events.Where(e=>!e.Local && (e.Kind=="危险" || e.Kind=="安全" || e.ScanId!=null) && ChannelIntel.MatchAny(e.Channel,keys)).Take(800).ToList();
-            var matching=events.Where(e=>(keys.Length==0?e.Local:ChannelIntel.MatchAny(e.Channel,keys)) &&
-                (e.Kind=="危险"||e.Kind=="安全"||e.PartialDeparture||e.KillReport||e.Wormhole)).ToList();
+            Func<Signal,bool> isReport=e=>(keys.Length==0?e.Local:ChannelIntel.MatchAny(e.Channel,keys)) &&
+                (e.Kind=="危险"||e.Kind=="安全"||e.PartialDeparture||e.KillReport||e.Wormhole);
+            var matching=events.Where(isReport).ToList();
             Intel=matching.Take(400).ToList();
+            var since=now.AddSeconds(-DisplaySeconds);
+            foreach(var session in sessions.Values)session.Archive.RemoveAll(e=>e.Time<=since);
+            // Prefer the current, corrected row over an archived copy from another client.
+            var display=events.Concat(sessions.Values.SelectMany(s=>s.Archive)).GroupBy(e=>new{Identity=Key(e),e.At})
+                .Select(g=>g.First()).OrderByDescending(e=>e.Time).ToList();
+            Events=display.Take(DisplayLimit).ToList();
+            ReportHistory=display.Where(isReport).Take(DisplayLimit).ToList();
             // Avoid losing evidence at either 400-row cap without changing visible reports.
             var cutoff=now.AddSeconds(-IntelFrame.ClearHistorySeconds);
             foreach(var session in sessions.Values)session.RecentIntel.RemoveAll(e=>e.Time<=cutoff);

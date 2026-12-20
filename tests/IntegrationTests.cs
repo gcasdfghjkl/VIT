@@ -532,6 +532,7 @@ namespace LocalWatch
             Check(Settings.Parse(codec.Serialize(settings)).ShowOutbound && board.Main.Get<ListBox>("ChannelLog").Items.Cast<Signal>().Single().JumpBadge=="距我"+distances[tama.Id]+"跳 / 我到1跳","enable and save both distances");
             var intelList=board.Main.Get<ListBox>("ChannelLog");
             var intelRow=(Grid)intelList.ItemTemplate.LoadContent();
+            Check(intelRow.ColumnDefinitions.Take(4).All(c=>c.Width.IsAbsolute),"time, channel, system and region use stable columns across reports");
             var intelSignal=(Signal)intelList.Items[0];
             Check(intelRow.ColumnDefinitions.Count==6 && intelRow.ColumnDefinitions[4].Width.IsStar && intelRow.ColumnDefinitions[5].Width.IsAuto && !intelSignal.RowHint.Contains("距我") && !intelSignal.RowHint.Contains("我到") && intelSignal.Explanation.Contains(intelSignal.JumpBadge),"channel row and tooltip omit hops while other alerts retain both");
             settings.UseBridges=false;tactical.RebuildRoutes();
@@ -800,7 +801,7 @@ namespace LocalWatch
             var link=chart.PilotLinks.First(k=>k.Item2=="Vex Marlow");
             Check(chart.PilotAt(new System.Windows.Point(link.Item1.Left+1,link.Item1.Top+1))=="Vex Marlow" && chart.PilotAt(new System.Windows.Point(1,1))==null,"bubble name bounds");
             Check(chart.Intel.Crowds.Contains(h5.Id) && chart.Intel.Valuable.Contains(h5.Id),"simultaneous high value and large group");
-            Check(chart.TagButtons.Count(k=>k.Item2=="Vex Marlow")==6,"six pilot identity toggles rendered");
+            Check(chart.TagButtons.Count(k=>k.Item2=="Vex Marlow")==3 && chart.TagMenuButtons.Count(k=>k.Item2=="Vex Marlow")==1,"three pilot identity toggles and one menu rendered");
             var mark=chart.MarkButtons.Single(k=>k.Item2=="Vex Marlow");
             var hit=new System.Windows.Point(mark.Item1.Left+3,mark.Item1.Top+3);
             Check(chart.MarkAt(hit)=="Vex Marlow" && chart.TagAt(hit).Item2==PilotTag.Dropper && chart.PilotAt(hit)==null,"tag hit area separate from zKB");
@@ -831,10 +832,11 @@ namespace LocalWatch
             chart.SetPilotTag("Vex Marlow",PilotTag.Whaler);
             chart.SetPilotTag("Vex Marlow",PilotTag.Bucket);
             chart.SetPilotTag("Vex Marlow",PilotTag.Harmless);
-            var combined=PilotTag.Dropper|PilotTag.Solo|PilotTag.Gang|PilotTag.Whaler|PilotTag.Bucket|PilotTag.Harmless;
+            chart.SetPilotTag("Vex Marlow",PilotTag.GateCamper);
+            var combined=PilotTag.Dropper|PilotTag.Solo|PilotTag.Gang|PilotTag.Whaler|PilotTag.Bucket|PilotTag.Harmless|PilotTag.GateCamper;
             Check(chart.GetTag("vEx Marlow")==combined && !chart.Intel.LowPriority.Contains(nfm.Id) && chart.Intel.Watches.Single().Manual,"multiple identities never mute a dropper");
             Check(PilotTagSet.Parse(Settings.Parse(codec.Serialize(settings)).PilotTags["Vex Marlow"])==combined,"all identities persist on restart");
-            foreach(var tag in new[]{PilotTag.Gang,PilotTag.Solo,PilotTag.Whaler,PilotTag.Bucket,PilotTag.Dropper}){
+            foreach(var tag in new[]{PilotTag.Gang,PilotTag.Solo,PilotTag.Whaler,PilotTag.Bucket,PilotTag.Dropper,PilotTag.GateCamper}){
                 chart.SetPilotTag("Vex Marlow",tag);combined&=~tag;
                 Check(chart.GetTag("Vex Marlow")==combined,"toggle removes only "+tag);
             }

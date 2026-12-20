@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- Title="Vale Intel Tool · 本次更新" Tag="2.10.8" Width="770" Height="736" MinWidth="400" MinHeight="330"
+ Title="Vale Intel Tool · 本次更新" Tag="2.11.1" Width="770" Height="736" MinWidth="400" MinHeight="330"
  WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource CanvasBg}"
  Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}" FontSize="14"
  TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
@@ -19,11 +19,12 @@
    <StackPanel>
     <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="6" Padding="15,12">
      <StackPanel>
-       <TextBlock Text="事件回放与击毁报告" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
-       <TextBlock Text="关闭「启用本地预警功能（灰度）」时收起监控面板，保留快速预警编辑和复制。&#10;点事件记录的星系名回放气泡。霍尔吉森活动在 4-H 伞图提示，气泡避开左下光年距离条。&#10;频道击毁消息可打开 zKB；缺少 ID 时可能向 ESI 核对受害者名，等战报到达后再匹配。&#10;使用增强频道识别请禁用游戏频道的「浅色背景」。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
-        <TextBlock Text="增强识别会复核白字，撤销误认的角色。点相机下方的「识别字段」查看本帧结果。[增] 跟在角色名后，悬停「缺项」「部分」可查看原因。" TextWrapping="Wrap" LineHeight="21" Margin="0,5,0,0"/>
+        <TextBlock Text="提示音、身份菜单与 ID 记忆" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock Text="远距离预警与普通事件使用中距离首音，带轻微短回声。霍尔吉森原旋律播放两遍，中间停顿 200 毫秒。&#10;身份栏保留投子、小队、无威胁。箭头菜单提供单浪、踢桶人、捕鲸者和新增的堵门党，均可独立多选。&#10;成功的角色名与 ID 对应关系在本机记忆 3 天，跨重启复用，不延长 zKB 证据刷新周期。&#10;使用增强频道识别请禁用游戏频道的「浅色背景」。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
+         <TextBlock Text="气泡核验短状态统一为三个字。「已查验」不代表字段齐全或安全，悬停可查看实际缺项和失败原因。堵门党只作手动描述，不自动推断。" TextWrapping="Wrap" LineHeight="21" Margin="0,5,0,0"/>
         <TextBlock Text="已移除账号 ESI 绑定、登录授权和令牌保存。公开身份和击毁核验仍使用无需登录的 ESI；跳桥保留个人、手动、作者和在线订阅来源。" TextWrapping="Wrap" LineHeight="21" Margin="0,5,0,0"/>
-        <TextBlock Text="4-H 伞图加入 AW1-2I 外围跳桥端点，启用跳桥时显示 MSHD-4 连线。霍尔吉森新活动触发星点闪光，所有定位入口统一前往 4-H 伞图。" TextWrapping="Wrap" LineHeight="21" Margin="0,5,0,0"/>
+        <TextBlock Text="频道报告按时间、来源、星系和星域对齐。只看情报与全部发言均可回看最近 1 小时，内存历史最多 4096 条。旧报告显示已失效，不延长声音、危险标记或气泡时效。" TextWrapping="Wrap" LineHeight="21" Margin="0,5,0,0"/>
+        <TextBlock Text="「启用本地预警功能（灰度）」默认关闭，不影响快速预警。核对无 ID 的击毁消息时，受害者名可能提交给 ESI。" TextWrapping="Wrap" LineHeight="21" Margin="0,5,0,0"/>
        <TextBlock Text="请勿下载任何他人/群提供/分享给你的VIT版本，仅使用Github Release和反馈群提供的最新版本。" Foreground="{DynamicResource InkWarn}" FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="21" Margin="0,7,0,0"/>
      </StackPanel>
     </Border>

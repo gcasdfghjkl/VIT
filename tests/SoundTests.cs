@@ -238,10 +238,15 @@ namespace LocalWatch
                 var ordinary=Chime.Wave(1,30,Cue.KillReport).Skip(44).ToArray();
                 Check(pcm(Cue.Details).Take(ordinary.Length).SequenceEqual(ordinary) && pcm(Cue.MassEntry).Take(pcm(Cue.Local).Length).SequenceEqual(pcm(Cue.Local)),"two motif families");
                 Check(new[]{Cue.Confirmed,Cue.Horkkisen}.All(c=>pcm(c).Take(17640).SequenceEqual(pcm(Cue.Suspected).Take(17640))),"covert shared opening");
-                var horkPcm=pcm(Cue.Horkkisen);int part=horkPcm.Length/3;
-                Check(Chime.Duration(3,Cue.Horkkisen)==2400 && horkPcm.Take(part).SequenceEqual(horkPcm.Skip(part).Take(part)) &&
-                    horkPcm.Take(part).SequenceEqual(horkPcm.Skip(2*part)),"Horkkisen activity plays exactly three complete identical motifs");
-                Check(Chime.Duration(1,Cue.KillReport)==220 && Chime.Duration(1,Cue.Initial)==400 && pcm(Cue.OwnLoss).SequenceEqual(pcm(Cue.Initial)),"far sustained note separate from ordinary KM");
+                var horkPcm=pcm(Cue.Horkkisen);int part=22050*800/1000*2,gap=22050*200/1000*2;
+                Check(Chime.Duration(3,Cue.Horkkisen)==1800 && horkPcm.Length==part*2+gap &&
+                    horkPcm.Take(part).SequenceEqual(horkPcm.Skip(part+gap)) && horkPcm.Skip(part).Take(gap).All(b=>b==0),
+                    "Horkkisen original motif plays twice with a 200ms silent pause");
+                Check(Chime.Duration(1,Cue.Initial)==280 && Chime.Wave(1,30).Skip(44).SequenceEqual(ordinary) &&
+                    new[]{Cue.OwnLoss,Cue.BattleReport,Cue.NotablePilot,Cue.FavoritePilot}.All(c=>pcm(c).SequenceEqual(ordinary)),
+                    "far and ordinary events share the same echoed middle opening tone");
+                Check(ordinary.Take(22050*80/1000*2).SequenceEqual(pcm(Cue.Initial).Take(22050*80/1000*2)) &&
+                    ordinary.Skip(22050*120/1000*2).Any(b=>b!=0),"ordinary tone preserves the middle opening and has an audible quiet echo tail");
                 Check(Chime.Duration(1,Cue.Clear)==500 && Chime.Duration(1,Cue.Wormhole)==480,"three clear notes and tighter wormhole sweeps");
                 File.WriteAllBytes("check/local-entry.wav",Chime.Wave(3,Settings.DefaultVolume,Cue.Local));
                 var near=Chime.Wave(3,30).Skip(44).ToArray();

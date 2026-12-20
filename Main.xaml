@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Vale Intel Tool  VIT  2.10.8  EVE 本地预警" Width="1618" Height="960" MinWidth="1000" MinHeight="640" WindowStartupLocation="CenterScreen"
+ Title="Vale Intel Tool  VIT  2.11.1  EVE 本地预警" Width="1618" Height="960" MinWidth="1000" MinHeight="640" WindowStartupLocation="CenterScreen"
  WindowStyle="None" ResizeMode="CanResize"
  Background="{DynamicResource CanvasBg}" Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}" FontSize="14" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
  <WindowChrome.WindowChrome>
@@ -332,7 +332,7 @@
       <Image Name="TitleLogo" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
       <TextBlock Text="Vale Intel Tool" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
       <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="3" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-        <TextBlock Name="TitleVersion" Text="2.10.8" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource AccentSoft}"/>
+        <TextBlock Name="TitleVersion" Text="2.11.1" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource AccentSoft}"/>
       </Border>
       <TextBlock Text="EVE Online 本地预警 星图战术情报" FontSize="11.5" Foreground="{DynamicResource Dim}" Margin="10,0,0,0" VerticalAlignment="Center"/>
      </StackPanel>
@@ -600,11 +600,11 @@
          <Grid>
           <ListBox Name="ChannelLog" ItemContainerStyle="{StaticResource Compact}" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
            <ListBox.ItemTemplate><DataTemplate>
-            <Grid ToolTip="{Binding RowHint}" Height="23">
-             <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid ToolTip="{Binding RowHint}" Height="25" UseLayoutRounding="True">
+             <Grid.ColumnDefinitions><ColumnDefinition Width="37"/><ColumnDefinition Width="55"/><ColumnDefinition Width="67"/><ColumnDefinition Width="54"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
              <TextBlock Text="{Binding ShortTime}" FontFamily="Consolas" Foreground="{DynamicResource Dim}" FontSize="11"/>
              <Border Grid.Column="1" BorderBrush="{Binding SourceTint}" BorderThickness="2,0,0,0" Background="{DynamicResource RaisedBg}" CornerRadius="2" Padding="4,0" Margin="0,0,5,0" VerticalAlignment="Center" Height="17">
-              <TextBlock Text="{Binding SourceTag}" Foreground="{Binding SourceTint}" FontFamily="Consolas, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold"/>
+              <TextBlock Text="{Binding SourceTag}" TextTrimming="CharacterEllipsis" TextAlignment="Center" VerticalAlignment="Center" Foreground="{Binding SourceTint}" FontFamily="Consolas, Microsoft YaHei UI" FontSize="11" FontWeight="SemiBold"/>
              </Border>
              <TextBlock Grid.Column="2" MaxWidth="74" Text="{Binding Place}" Margin="0,0,3,0" TextTrimming="CharacterEllipsis" Foreground="{Binding Tint}" FontSize="12" FontWeight="SemiBold"/>
              <TextBlock Grid.Column="3" MaxWidth="52" Text="{Binding RegionLabel}" Margin="0,0,5,0" TextTrimming="CharacterEllipsis" Foreground="{Binding RegionInk}" FontSize="10.5"/>
@@ -881,7 +881,7 @@
       <WrapPanel Orientation="Horizontal">
          <TextBlock Text="音量" Foreground="{DynamicResource SubText}"/><Slider Name="Vol" Minimum="1" Maximum="100" Width="84" Margin="8,0,2,0" VerticalAlignment="Center" TickFrequency="1" IsSnapToTickEnabled="True"/><TextBlock Name="VolLabel" Width="42" TextAlignment="Center" Foreground="{DynamicResource SubText}" FontSize="12" FontFamily="Consolas"/>
          <TextBlock Text="试听" Margin="0,0,7,0" Foreground="{DynamicResource SubText}"/>
-         <Button Name="TestWhite" Content="远" Width="36" Padding="0" ToolTip="远距离预警 · 长单音"/>
+         <Button Name="TestWhite" Content="远" Width="36" Padding="0" ToolTip="远距离预警 · 中距首音与轻微回声"/>
          <Button Name="TestOrange" Content="中" Width="36" Background="{DynamicResource WarnBg}" BorderBrush="{DynamicResource WarnLine}" Foreground="{DynamicResource WarnFg}" Margin="4,0" Padding="0" ToolTip="中距离预警"/>
          <Button Name="TestRed" Content="近" Width="36" Background="{DynamicResource DangerBg}" BorderBrush="{DynamicResource DangerLine}" Foreground="{DynamicResource DangerFg}" Padding="0" ToolTip="近距离预警"/>
          <Button Name="TestDetails" Content="补充" FontSize="12" Padding="7,0" Margin="5,0,0,0" ToolTip="新舰型、人数增加等信息更新 · 单音后追加一音"/>
@@ -891,7 +891,7 @@
          <Button Name="TestBurst" Content="激增" FontSize="12" Padding="7,0" Margin="4,0,0,0" Foreground="{DynamicResource WarnFg}" Background="{DynamicResource WarnBg}" BorderBrush="{DynamicResource WarnLine}" ToolTip="外围区域大量 KM 提示音"/>
          <Button Name="TestLocal" Content="本地进人" FontSize="12" Padding="7,0" Margin="4,0,0,0" Foreground="{DynamicResource DangerFg}" Background="{DynamicResource DangerBg}" BorderBrush="{DynamicResource DangerLine}" ToolTip="试听本地进人 · 两组三连音，并预览滑条"/>
          <Button Name="TestSpike" Content="大量进人" FontSize="12" Padding="7,0" Margin="4,0,0,0" Foreground="{DynamicResource DangerFg}" Background="{DynamicResource DangerBg}" BorderBrush="{DynamicResource DangerLine}" ToolTip="试听大量进人 · 三组三连音，并预览滑条"/>
-          <Button Name="TestHork" Content="霍尔" FontSize="12" Padding="7,0" Margin="4,0,0,0" Foreground="{DynamicResource WatchFg}" Background="{DynamicResource WatchBg}" BorderBrush="{DynamicResource WatchLine}" ToolTip="霍尔吉森活动报告（隐投出发 / 加人）连续三遍提示音"/>
+          <Button Name="TestHork" Content="霍尔" FontSize="12" Padding="7,0" Margin="4,0,0,0" Foreground="{DynamicResource WatchFg}" Background="{DynamicResource WatchBg}" BorderBrush="{DynamicResource WatchLine}" ToolTip="霍尔吉森活动报告（隐投出发 / 加人）原提示音播放两遍，中间短暂停顿"/>
          <TextBlock Text="二次提醒" Foreground="{DynamicResource SubText}" ToolTip="同一星系持续报点只补响一次。设为 0 可关闭补响，新增情报及隐投升级单独提示。" Margin="14,0,8,0"/>
          <Button Name="Less" Content="−" Width="30" Padding="0"/>
          <TextBlock Name="Delay" Text="15 秒" Width="56" TextAlignment="Center" FontWeight="SemiBold"/>

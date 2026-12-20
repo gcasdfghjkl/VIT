@@ -54,6 +54,14 @@ namespace LocalWatch
             Check(ordinals.PilotTags.Count==6 && ordinals.PilotTags["A"]=="Dropper" && ordinals.PilotTags["B"]=="Solo" && ordinals.PilotTags["C"]=="Gang" &&
                 ordinals.PilotTags["D"]=="Harmless" && ordinals.PilotTags["E"]=="Bucket" && ordinals.PilotTags["F"]=="Gang, Whaler","legacy numeric ordinals never interpreted as bit masks; names canonicalized");
             var migrated=new Dashboard(legacy,false,atlas);var mt=migrated.Tactical;
+            var menu=mt.Chart.CreatePilotTagMenu("Scout");
+            var items=menu.Items.Cast<MenuItem>().ToArray();
+            Check(items.Select(i=>(string)i.Header).SequenceEqual(new[]{"单浪","踢桶人","捕鲸者","堵门党"}) &&
+                items.All(i=>i.IsCheckable && i.StaysOpenOnClick) && (PilotTag)items.Single(i=>i.IsChecked).Tag==PilotTag.Solo,"more identities uses current checks and keeps the menu open for multiple choices");
+            var gate=items.Single(i=>(PilotTag)i.Tag==PilotTag.GateCamper);
+            gate.RaiseEvent(new System.Windows.RoutedEventArgs(MenuItem.ClickEvent));
+            Check(gate.IsChecked && mt.Chart.GetTag("Scout")== (PilotTag.Solo|PilotTag.GateCamper) && !legacy.Covert.ContainsKey("Scout") &&
+                mt.ManagedMarks().Any(x=>x.Name=="Scout" && !x.Automatic && x.Label=="堵门党"),"manual gate camper coexists with solo without covert evidence");
             mt.SetPilotTag("Explicit",PilotTag.Whaler);mt.SetPilotTag("Explicit",PilotTag.Gang);
             Check(legacy.Covert["Explicit"].Rank==3 && legacy.Covert["Explicit"].Source=="手动确认" && legacy.MarkedDroppers.Single()=="Explicit" &&
                 mt.ManagedMarks().Count(x=>x.Name=="Explicit")==3,"adding independent tags preserves confirmed manual dropper and shows one row per identity");
@@ -70,6 +78,7 @@ namespace LocalWatch
             Check(mt.ManagedMarks().Any(x=>x.Name==name && x.Automatic && x.Tag==PilotTag.Bucket) && mt.ManagedMarks().Any(x=>x.Name==name && !x.Automatic && x.Tag==PilotTag.Whaler),"bucket marked automatically beside manual tag");
             mt.SetPilotTag(name,PilotTag.Gang);mt.SetPilotTag(name,PilotTag.Gang);
             var roundtrip=Settings.Parse(js.Serialize(legacy));
+            Check(roundtrip.PilotTags["Scout"]=="Solo, GateCamper" && PilotTagSet.Parse(roundtrip.PilotTags["Scout"])==(PilotTag.Solo|PilotTag.GateCamper),"gate camper survives save and reload as named flags beside legacy solo");
             Check(roundtrip.AutoBuckets.ContainsKey(name) && roundtrip.PilotTags[name]=="Bucket, Whaler" && roundtrip.UnverifiedMarks.Count==1 &&
                 roundtrip.MarkedDroppers.Single()=="Explicit" && roundtrip.Covert["Explicit"].Rank==3,"mixed tags and sources survive round trip without second migration");
             var dialog=mt.CreateTagManager();Render(dialog,"marks");
@@ -77,7 +86,7 @@ namespace LocalWatch
             var list=controls.OfType<ListBox>().Single();
             var options=controls.OfType<WrapPanel>().Single().Children.OfType<CheckBox>().ToArray();
             list.SelectedIndex=0; // Explicit: confirmed dropper + manual whaler.
-            Check(options.Length==6 && options.Where(o=>o.IsChecked==true).Select(o=>(PilotTag)o.Tag).SequenceEqual(new[]{PilotTag.Dropper,PilotTag.Whaler}),"manager checks every manual identity independently");
+            Check(options.Length==7 && options.Where(o=>o.IsChecked==true).Select(o=>(PilotTag)o.Tag).SequenceEqual(new[]{PilotTag.Dropper,PilotTag.Whaler}),"manager checks every manual identity independently");
             var gang=options.Single(o=>(PilotTag)o.Tag==PilotTag.Gang);
             gang.RaiseEvent(new System.Windows.RoutedEventArgs(CheckBox.ClickEvent));
             Check(gang.IsChecked==true && legacy.Covert["Explicit"].Rank==3 && options.Count(o=>o.IsChecked==true)==3,"manager adds an independent identity without replacing selection");
@@ -98,6 +107,10 @@ namespace LocalWatch
             mt.ObservePilots(new[]{explicitBucket},signal.Time);
             Check(legacy.AutoBuckets.ContainsKey("Explicit") && !legacy.AutoBuckets.ContainsKey(name),"independent conversion only affects selected bucket");
             mt.ClearAutomaticMarks();
+            var reopened=mt.Chart.CreatePilotTagMenu("Scout").Items.Cast<MenuItem>().Single(i=>(PilotTag)i.Tag==PilotTag.GateCamper);
+            Check(reopened.IsChecked,"manual gate camper survives automatic cleanup and menu reopening");
+            reopened.RaiseEvent(new System.Windows.RoutedEventArgs(MenuItem.ClickEvent));
+            Check(!reopened.IsChecked && mt.Chart.GetTag("Scout")==PilotTag.Solo,"menu removal preserves sibling identity");
             Check(mt.Chart.GetTag(name)==(PilotTag.Bucket|PilotTag.Whaler) && legacy.Favorites.Count==2 && legacy.Covert["Explicit"].Rank==3 &&
                 mt.Chart.GetTag("Explicit")== (PilotTag.Dropper|PilotTag.Whaler),"bulk cleanup removes only automatic bits; converted tag and explicit favorites survive");
             migrated.Main.Close();

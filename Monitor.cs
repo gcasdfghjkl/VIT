@@ -39,11 +39,11 @@ namespace LocalWatch
     }
 
     [Flags]
-    public enum PilotTag { None = 0, Dropper = 1, Solo = 2, Gang = 4, Harmless = 8, Bucket = 16, Whaler = 32 }
+    public enum PilotTag { None = 0, Dropper = 1, Solo = 2, Gang = 4, Harmless = 8, Bucket = 16, Whaler = 32, GateCamper = 64 }
 
     internal static class PilotTagSet
     {
-        internal static readonly PilotTag[] Items={PilotTag.Dropper,PilotTag.Solo,PilotTag.Gang,PilotTag.Harmless,PilotTag.Bucket,PilotTag.Whaler};
+        internal static readonly PilotTag[] Items={PilotTag.Dropper,PilotTag.Solo,PilotTag.Gang,PilotTag.Harmless,PilotTag.Bucket,PilotTag.Whaler,PilotTag.GateCamper};
         internal static PilotTag Parse(string value)
         {
             // Numeric values are legacy single-choice ordinals, never a bit mask.
@@ -51,7 +51,7 @@ namespace LocalWatch
             if(Int32.TryParse(value,NumberStyles.Integer,CultureInfo.InvariantCulture,out ordinal))
                 return ordinal>=1 && ordinal<=5?Items[ordinal-1]:PilotTag.None;
             PilotTag result;
-            return Enum.TryParse(value,true,out result) && (result & ~(PilotTag.Dropper|PilotTag.Solo|PilotTag.Gang|PilotTag.Harmless|PilotTag.Bucket|PilotTag.Whaler))==0
+            return Enum.TryParse(value,true,out result) && (result & ~(PilotTag.Dropper|PilotTag.Solo|PilotTag.Gang|PilotTag.Harmless|PilotTag.Bucket|PilotTag.Whaler|PilotTag.GateCamper))==0
                 ?result:PilotTag.None;
         }
     }
@@ -79,6 +79,7 @@ namespace LocalWatch
         public List<string> MarkedDroppers=new List<string>();
         public Dictionary<string,HullReview> HullReviews=new Dictionary<string,HullReview>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string,string> PilotTags=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        public VerifiedPilot[] VerifiedPilots=new VerifiedPilot[0];
         public long AutoMarksSince;
         public Dictionary<string,long> AutoBuckets=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
         public List<string> UnverifiedMarks=new List<string>();
@@ -154,6 +155,10 @@ namespace LocalWatch
         {
             var codec = new System.Web.Script.Serialization.JavaScriptSerializer();
             var fields=codec.Deserialize<Dictionary<string,object>>(json);
+            // A damaged optional cache must not prevent loading the user's settings.
+            object verified;
+            fields.TryGetValue("VerifiedPilots",out verified);
+            fields.Remove("VerifiedPilots");
             var s=codec.ConvertToType<Settings>(fields);
             if(!fields.ContainsKey("LocalPreview") && s.LocalRiskAccepted && s.FirstRunSeen)
                 s.LocalPreview=s.PreviewAccepted=true;
@@ -182,6 +187,19 @@ namespace LocalWatch
             }
             s.PilotTags=normalizedTags;
             var utc=DateTime.UtcNow;
+            var rows=verified as System.Collections.IList;
+            if(rows!=null){
+                var accepted=new List<VerifiedPilot>();
+                foreach(var row in rows){
+                    var data=row as Dictionary<string,object>;
+                    object name,id,time;long number,ticks;
+                    if(data!=null && data.TryGetValue("Name",out name) && data.TryGetValue("Id",out id) && data.TryGetValue("VerifiedTicks",out time) &&
+                        Int64.TryParse(Convert.ToString(id,CultureInfo.InvariantCulture),NumberStyles.None,CultureInfo.InvariantCulture,out number) &&
+                        Int64.TryParse(Convert.ToString(time,CultureInfo.InvariantCulture),NumberStyles.None,CultureInfo.InvariantCulture,out ticks))
+                        accepted.Add(new VerifiedPilot{Name=name as string,Id=number,VerifiedTicks=ticks});
+                }
+                s.VerifiedPilots=Lookup.Normalize(accepted.ToArray(),utc);
+            }
             CovertRecord.Normalize(s,utc);
             s.UnverifiedMarks=(s.UnverifiedMarks??new List<string>()).Where(n=>!String.IsNullOrWhiteSpace(n)&&n.Length<=37).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if(!fields.ContainsKey("AutoMarksSince")){
@@ -544,7 +562,7 @@ namespace LocalWatch
     {
         SoundPlayer player;
         const int rate=22050;
-        enum Voice { Tone, Classic, Burst, Gentle }
+        enum Voice { Tone, Classic, Burst, Echo }
         struct Note
         {
             public readonly int Hz,Samples,Slide;
@@ -566,7 +584,7 @@ namespace LocalWatch
             if(cue==Cue.Confirmed)return Classic(10,880,659,440,0,988,1319,988);
             if(cue==Cue.Horkkisen){
                 var call=Classic(10,880,659,440,0,740,1175,1568,1760);
-                return call.Concat(call).Concat(call).ToArray();
+                return call.Concat(new[]{new Note(0,200)}).Concat(call).ToArray();
             }
             if(cue==Cue.Clear)return Classic(6,523,659,784);
 
@@ -583,13 +601,21 @@ namespace LocalWatch
             if(cue==Cue.Wormhole)return new[]{new Note(310,140,780),new Note(0,20),new Note(1470,60,-940),
                 new Note(620,60,430),new Note(0,40),new Note(910,160,-720)};
 
-            if(cue==Cue.Initial&&level==1)return new[]{new Note(Voice.Gentle,523,rate*2/5)};
-            var single=new Note(523,220);
+            // The middle-distance opening note, with two quiet, short reflections.
+            var single=new Note(Voice.Echo,784,rate*280/1000);
             if(cue==Cue.Details)return new[]{single,new Note(0,80),new Note(659,220)};
-            if(level<=1)return new[]{single};
+            if(cue!=Cue.Initial || level<=1)return new[]{single};
             if(level==2)return new[]{new Note(784,120),new Note(988,120)};
             var pair=new[]{new Note(1175,80),new Note(1568,80)};
             return pair.Concat(new[]{new Note(0,60)}).Concat(pair).ToArray();
+        }
+        static double ToneAt(int hz,int slide,int index,int samples)
+        {
+            if(index<0 || index>=samples)return 0;
+            double progress=(double)index/samples;
+            double envelope=Math.Min(1,index/132.0)*Math.Min(1,(samples-1-index)/882.0);
+            double phase=2*Math.PI*index/rate*(hz+0.5*slide*progress);
+            return envelope*(Math.Sin(phase)+(1-progress)*(0.20*Math.Sin(2*phase)+0.08*Math.Sin(3*phase)));
         }
         // Low-pass the seeded crackle, leaving the falling bass thump intact.
         static void Firework(BinaryWriter bw,int samples,double gain)
@@ -638,11 +664,11 @@ namespace LocalWatch
                     }
                     for(int i=0;i<note.Samples;i++)
                     {
-                        if(note.Sound==Voice.Gentle)
+                        if(note.Sound==Voice.Echo)
                         {
-                            // Round the attack and let the distant bell trail off smoothly.
-                            double a=Math.Min(1,i/441.0)*Math.Min(1,(note.Samples-1-i)/4410.0);
-                            bw.Write((short)(gain*0.72*a*Math.Sin(2*Math.PI*i*note.Hz/rate)));
+                            int dry=rate*120/1000,delay=rate*80/1000;
+                            double echo=ToneAt(note.Hz,0,i,dry)+0.16*ToneAt(note.Hz,0,i-delay,dry)+0.06*ToneAt(note.Hz,0,i-2*delay,dry);
+                            bw.Write((short)(gain*echo));
                             continue;
                         }
                         if(note.Sound==Voice.Classic)
@@ -652,12 +678,7 @@ namespace LocalWatch
                             bw.Write((short)(gain*a*(Math.Sin(t)+0.22*Math.Sin(t*2))));
                             continue;
                         }
-                        double progress=(double)i/note.Samples;
-                        double envelope=Math.Min(1,i/132.0)*Math.Min(1,(note.Samples-1-i)/882.0);
-                        // Integrate the linear pitch ramp; soften overtones as each note decays.
-                        double phase=2*Math.PI*i/rate*(note.Hz+0.5*note.Slide*progress);
-                        double tone=Math.Sin(phase)+(1-progress)*(0.20*Math.Sin(2*phase)+0.08*Math.Sin(3*phase));
-                        bw.Write((short)(gain*envelope*tone));
+                        bw.Write((short)(gain*ToneAt(note.Hz,note.Slide,i,note.Samples)));
                     }
                 }
                 return stream.ToArray();

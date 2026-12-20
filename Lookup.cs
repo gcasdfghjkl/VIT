@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.Concurrent;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
@@ -30,13 +29,95 @@ namespace LocalWatch
         public string Link() {return "https://zkillboard.com/character/"+Number+"/";}
     }
     public class EsiReply {public Pilot[] characters {get;set;}}
+    public sealed class VerifiedPilot
+    {
+        public string Name;
+        public long Id,VerifiedTicks;
+    }
     static class Lookup
     {
         static readonly Regex nameShape=new Regex(@"^[\p{L}\p{M}\p{Nd} ._'\-]{1,37}$",RegexOptions.Compiled);
         static Lookup() {NetConfig.Init();}
         static readonly HttpClient client=new HttpClient(new HttpClientHandler{AutomaticDecompression=NetConfig.Compression}){
             Timeout=TimeSpan.FromSeconds(14),MaxResponseContentBufferSize=2*1024*1024};
-        static readonly ConcurrentDictionary<string,Pilot> cache=new ConcurrentDictionary<string,Pilot>(StringComparer.OrdinalIgnoreCase);
+        const long Lifetime=3*TimeSpan.TicksPerDay;
+        static volatile Memory memory=new Memory(new Settings(),null,()=>DateTime.UtcNow);
+        internal static void ConfigureMemory(Settings settings,Action save)
+        {
+            memory=new Memory(settings,save,()=>DateTime.UtcNow);
+        }
+        static bool Fresh(VerifiedPilot p,long now)
+        {
+            return p.VerifiedTicks>0 && p.VerifiedTicks<=now && now-p.VerifiedTicks<Lifetime;
+        }
+        static bool ValidName(string name)
+        {
+            return !String.IsNullOrEmpty(name) && name==name.Trim() && nameShape.IsMatch(name) && name.Any(Char.IsLetterOrDigit);
+        }
+        internal static VerifiedPilot[] Normalize(VerifiedPilot[] rows,DateTime utc)
+        {
+            return (rows??new VerifiedPilot[0]).Where(p=>p!=null && p.Id>0 && Fresh(p,utc.Ticks) && ValidName(p.Name))
+                .GroupBy(p=>p.Name,StringComparer.OrdinalIgnoreCase).Where(g=>g.All(p=>p.Id==g.First().Id))
+                .Select(g=>g.OrderByDescending(p=>p.VerifiedTicks).First()).OrderByDescending(p=>p.VerifiedTicks).Take(5000).ToArray();
+        }
+        internal sealed class Memory
+        {
+            readonly Settings settings;
+            readonly Action save;
+            readonly Func<DateTime> clock;
+            readonly Dictionary<string,VerifiedPilot> cache;
+            internal Memory(Settings settings,Action save,Func<DateTime> clock)
+            {
+                this.settings=settings;this.save=save;this.clock=clock;
+                settings.VerifiedPilots=Normalize(settings.VerifiedPilots,clock());
+                cache=settings.VerifiedPilots.ToDictionary(p=>p.Name,StringComparer.OrdinalIgnoreCase);
+            }
+            internal async Task<List<Pilot>> Resolve(string[] names,Func<string[],Task<Pilot[]>> fetch)
+            {
+                var found=new Dictionary<string,VerifiedPilot>(StringComparer.OrdinalIgnoreCase);
+                lock(cache){
+                    long now=clock().Ticks;
+                    foreach(string name in names){
+                        VerifiedPilot hit;
+                        if(cache.TryGetValue(name,out hit) && Fresh(hit,now))found[name]=hit;
+                    }
+                }
+                var pending=names.Where(n=>!found.ContainsKey(n)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                bool changed=false;
+                try{
+                    for(int i=0;i<pending.Length;i+=500){
+                        var batch=pending.Skip(i).Take(500).ToArray();
+                        var requested=new HashSet<string>(batch,StringComparer.OrdinalIgnoreCase);
+                        var reply=await fetch(batch);
+                        long verified=clock().Ticks;
+                        var accepted=reply.Where(p=>p!=null && p.Found && requested.Contains(p.Name) && ValidName(p.Name))
+                            .GroupBy(p=>p.Name,StringComparer.OrdinalIgnoreCase).Where(g=>g.All(p=>p.Id==g.First().Id)).Select(g=>g.First());
+                        lock(cache){
+                            foreach(var pilot in accepted){
+                                var entry=new VerifiedPilot{Name=pilot.Name,Id=pilot.Id,VerifiedTicks=verified};
+                                found[entry.Name]=entry;
+                                VerifiedPilot prior;
+                                if(cache.TryGetValue(entry.Name,out prior) && Fresh(prior,verified))continue;
+                                cache[entry.Name]=entry;changed=true;
+                            }
+                            if(cache.Count>5000)Trim(verified);
+                        }
+                    }
+                }finally{
+                    if(changed){
+                        // Publish a new snapshot; Settings.Save may still be serializing the previous array.
+                        lock(cache){Trim(clock().Ticks);settings.VerifiedPilots=cache.Values.ToArray();}
+                        if(save!=null)save();
+                    }
+                }
+                return names.Select(n=>{VerifiedPilot p;return found.TryGetValue(n,out p)?new Pilot{Name=p.Name,Id=p.Id}:new Pilot{Name=n};}).ToList();
+            }
+            void Trim(long now)
+            {
+                foreach(var p in cache.Values.Where(p=>!Fresh(p,now)).ToArray())cache.Remove(p.Name);
+                if(cache.Count>5000)foreach(var p in cache.Values.OrderBy(p=>p.VerifiedTicks).Take(cache.Count-5000).ToArray())cache.Remove(p.Name);
+            }
+        }
         public static string[] Names(string raw)
         {
             if (raw==null || raw.Length>200000) throw new ArgumentException("请粘贴有效的 EVE 成员名单");
@@ -59,29 +140,24 @@ namespace LocalWatch
             var payload=new JavaScriptSerializer().Deserialize<EsiReply>(json);
             return payload.characters??new Pilot[0];
         }
-        public static async Task<List<Pilot>> Resolve(string[] names)
+        public static Task<List<Pilot>> Resolve(string[] names)
         {
-            var pending=names.Where(n=>!cache.ContainsKey(n)).ToArray();
-            for(int i=0;i<pending.Length;i+=500)
+            return memory.Resolve(names,Fetch);
+        }
+        static async Task<Pilot[]> Fetch(string[] batch)
+        {
+            string body=new JavaScriptSerializer().Serialize(batch);
+            using(var request=new HttpRequestMessage(HttpMethod.Post,"https://esi.evetech.net/universe/ids"))
             {
-                var batch=pending.Skip(i).Take(500).ToArray();
-                var requested=new HashSet<string>(batch,StringComparer.OrdinalIgnoreCase);
-                string body=new JavaScriptSerializer().Serialize(batch);
-                using(var request=new HttpRequestMessage(HttpMethod.Post,"https://esi.evetech.net/universe/ids"))
+                request.Headers.Add("User-Agent",Brand.Agent);
+                request.Headers.Add("X-Compatibility-Date","2025-09-30");
+                request.Content=new StringContent(body,Encoding.UTF8,"application/json");
+                using(var response=await client.SendAsync(request))
                 {
-                    request.Headers.Add("User-Agent",Brand.Agent);
-                    request.Headers.Add("X-Compatibility-Date","2025-09-30");
-                    request.Content=new StringContent(body,Encoding.UTF8,"application/json");
-                    using(var response=await client.SendAsync(request))
-                    {
-                        if(!response.IsSuccessStatusCode) throw new InvalidOperationException("ESI 返回 "+(int)response.StatusCode+"，请检查名单或稍后重试");
-                        foreach(var pilot in Parse(await response.Content.ReadAsStringAsync()))
-                            if(pilot.Found && !String.IsNullOrWhiteSpace(pilot.Name) &&
-                               requested.Contains(pilot.Name)) cache[pilot.Name]=pilot;
-                    }
+                    if(!response.IsSuccessStatusCode) throw new InvalidOperationException("ESI 返回 "+(int)response.StatusCode+"，请检查名单或稍后重试");
+                    return Parse(await response.Content.ReadAsStringAsync());
                 }
             }
-            return names.Select(n=>{Pilot pilot;return cache.TryGetValue(n,out pilot)?pilot:new Pilot{Name=n};}).ToList();
         }
     }
 }

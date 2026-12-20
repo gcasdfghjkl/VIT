@@ -88,6 +88,9 @@ namespace LocalWatch
             tags["Vex Marlow"]|=PilotTag.Dropper;
             var dropper=IntelFrame.Build(new[]{sighting},now,75,true,pilotTags:tags).Watches.Single();
             Check(dropper.Manual && !dropper.Whaler,"mixed dropper works without parallel marked list; whaler evidence remains independent");
+            tags["Vex Marlow"]=PilotTag.GateCamper;
+            var camper=IntelFrame.Build(new[]{sighting},now,75,true,pilotTags:tags);
+            Check(!camper.LowPriority.Contains(sighting.At.Id) && !camper.Watches.Any(),"manual gate camper stays ordinary without inventing a covert watch");
             mixed(new[]{solo,parse(1,"4-HWWF PilotTwo nv")});
             mixed(new[]{parse(10,"4-HWWF PilotTwo nv"),parse(1,"4-HWWF Vex Marlow Shuttle")});
             var follow=parse(1,"PilotTwo nv");ChannelIntel.Context(follow,new[]{solo}.ToList(),atlas);
@@ -183,6 +186,8 @@ namespace LocalWatch
             File.WriteAllLines(Path.Combine(folder,"Scout_20261217_000000.txt"),new[]{line(1791,repeat.Text)});
             var book=new LogBook(atlas);book.Update(folder,"Fleet\r\nScout");
             Check(book.Intel.Count==2 && book.Intel.Single(e=>e.Channel=="Fleet").Hull==source.Hull && book.Intel.Single(e=>e.Channel=="Scout").Hull=="","multiple channel logs retain separate facts past the 400-line display limit");
+            Check(book.Events.Count==423 && book.ReportHistory.Count==3 && book.ReportHistory.Last().Text==source.Text,
+                "display archive preserves reports beyond the rolling parser window without injecting them into live intel");
         }
         static void CheckWhiteCorrections(Universe atlas)
         {
@@ -275,8 +280,38 @@ namespace LocalWatch
             update(plain);
             Check(book.Retracted.Count==0 && book.ScreenMatches.Length==1,"cached preview does not repeat a withdrawal");
         }
+        static void CheckChannelHistory(Universe atlas)
+        {
+            var folder=Directory.CreateDirectory("check/channel-history").FullName;
+            var start=DateTime.UtcNow.AddMinutes(-58);
+            Func<int,string,string> line=(sec,text)=>"[ "+start.AddSeconds(sec).ToString("yyyy.MM.dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)+" ] Scout > "+text;
+            var lines=new[]{line(0,"T-ZWA1* Grey Veil nv"),line(1,"WH")}.Concat(Enumerable.Range(2,425).Select(i=>line(i,"loc status")))
+                .Concat(new[]{line(3475,"4-HWWF* +1 nv"),line(3476,"虫洞")}).ToArray();
+            foreach(string id in new[]{"111","222"})File.WriteAllLines(Path.Combine(folder,"Fleet_20261218_010000_"+id+".txt"),lines);
+            var book=new LogBook(atlas);book.Update(folder,"Fleet");
+            Check(book.Events.Count==429 && book.ReportHistory.Count==4 && book.Intel.Count==2,"deduplicated archive is separate from active parsing and sound input");
+            var board=new Dashboard(new Settings(),false,atlas);var ui=board.Tactical;
+            var list=board.Main.Get<ListBox>("ChannelLog");
+            ui.SetScanSource(book);ui.DisplayReports();
+            var oldest=book.ReportHistory.Last();var clock=oldest.Time.AddSeconds(3599);
+            ui.UpdateOverlay(clock);
+            Check(list.Items.Count==4 && list.Items.Cast<Signal>().Last().Brief.StartsWith("已失效") && !oldest.IsExpired &&
+                !ui.Chart.Intel.ActiveReports.ContainsKey(oldest.At.Id) && !ui.Chart.Intel.Bubbles.Any(e=>e.At==oldest.At) &&
+                ui.Chart.Intel.ActiveReports.ContainsKey(atlas.Find("4-HWWF").Id),"59:59 keeps an expired report without renewing old map risk or suppressing new intel");
+            int notices=board.History.Count;
+            board.Main.Get<Button>("Filter").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ui.UpdateOverlay(clock);
+            Check(list.Items.Count==429 && list.Items.Cast<Signal>().Last().IsExpired,"all messages show the same hour of history");
+            ui.UpdateOverlay(clock.AddSeconds(1));
+            Check(list.Items.Count==428 && list.Items.Cast<Signal>().All(r=>r.Time>oldest.Time),"exactly 60:00 removes the report without a log append");
+            board.Main.Get<Button>("Filter").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ui.DisplayReports();ui.UpdateOverlay(clock.AddSeconds(1));
+            Check(list.Items.Count==3 && board.History.Count==notices,"reopening the report filter and replaying the snapshot cannot repeat channel events");
+            board.Main.Close();
+        }
         static void VerifyChannelEvents(Universe atlas)
         {
+            CheckChannelHistory(atlas);
             CheckWhiteCorrections(atlas);
             var book=new LogBook(atlas);
             var now=DateTime.UtcNow;

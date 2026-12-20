@@ -134,11 +134,17 @@ namespace LocalWatch
             Unloaded+=delegate{HideHistoryTip();StopZoom();};
             MouseRightButtonUp+=(s,e)=>{
                 var at=e.GetPosition(this);
+                if(TagMenuAt(at)!=null){e.Handled=true;return;}
                 var pilot=PilotAt(at);
                 if(pilot!=null && ToggleFavorite!=null && !down.HasValue && HelpAt(at)==null){ToggleFavorite(pilot);e.Handled=true;}
                 else if(CancelAt(at))e.Handled=true;
             };
-            MouseLeftButtonDown+=(s,e)=>{StopZoom();down=e.GetPosition(this);pressedClose=CloseAt(down.Value);pressPilot=PilotAt(down.Value);pressTag=TagAt(down.Value);sx=x;sy=y;moved=false;CaptureMouse();};
+            MouseLeftButtonDown+=(s,e)=>{
+                StopZoom();down=e.GetPosition(this);pressedClose=CloseAt(down.Value);pressPilot=PilotAt(down.Value);
+                pressTag=TagAt(down.Value);pressTagMenu=TagMenuAt(down.Value);
+                if(pressTagMenu!=null)e.Handled=true;
+                sx=x;sy=y;moved=false;CaptureMouse();
+            };
             MouseMove+=(s,e)=>{
                 var point=e.GetPosition(this);
                 var help=HelpAt(point);
@@ -149,10 +155,17 @@ namespace LocalWatch
                 HideHistoryTip();
                 if(down.HasValue){
                     Vector delta=point-down.Value;
+                    if(pressTagMenu!=null){if(delta.Length>3)moved=true;return;}
                     if(!moved && delta.Length>3){moved=true;Manual();ClearHover();}
                     if(moved){x=sx-delta.X/zoom;y=sy-delta.Y/zoom;InvalidateVisual();}
                 }else{
                     if(CloseAt(point)!=null){ClearHover();overPilot="";Hover("关闭这条气泡，保留地图标记和声音预警");return;}
+                    var menuPilot=TagMenuAt(point);
+                    if(menuPilot!=null){
+                        ClearHover();Cursor=Cursors.Hand;overPilot=menuPilot;
+                        if(Hover!=null)Hover(menuPilot+"  ·  更多身份（可多选）："+String.Join("、",MenuTags.Select(TagName)));
+                        return;
+                    }
                     var tag=TagAt(point);
                     if(tag!=null){
                         ClearHover();overPilot=tag.Item1;
@@ -170,7 +183,14 @@ namespace LocalWatch
                 }
             };
             MouseLeftButtonUp+=(s,e)=>{
+                var pressedMenu=pressTagMenu;
                 bool click=down.HasValue && !moved && HelpAt(down.Value)==null;down=null;ReleaseMouseCapture();
+                var menuPilot=TagMenuAt(e.GetPosition(this));
+                if(pressedMenu!=null || menuPilot!=null){
+                    e.Handled=true;
+                    if(click && menuPilot!=null && menuPilot==pressedMenu)CreatePilotTagMenu(menuPilot).IsOpen=true;
+                    return;
+                }
                 if(click){
                     var at=e.GetPosition(this);var link=PilotAt(at);
                     if(HelpAt(at)!=null)return;
@@ -188,12 +208,12 @@ namespace LocalWatch
                     var found=Closest(at);if(found!=null && !IsUnclickable(found))Chosen(found);
                 }
             };
-            LostMouseCapture+=delegate{down=null;};
+            LostMouseCapture+=delegate{down=null;pressTagMenu=null;};
             ApplyTheme(Themes.Current);
         }
         internal bool CancelAt(Point at)
         {
-            if(Selected==null || down.HasValue || HelpAt(at)!=null || CloseAt(at)!=null || PilotAt(at)!=null || TagAt(at)!=null || Closest(at)==null)return false;
+            if(Selected==null || down.HasValue || HelpAt(at)!=null || CloseAt(at)!=null || PilotAt(at)!=null || TagAt(at)!=null || TagMenuAt(at)!=null || Closest(at)==null)return false;
             ClearHover();Chosen(null);return true;
         }
         void RefreshHover()
@@ -422,7 +442,7 @@ namespace LocalWatch
         protected override void OnRender(DrawingContext d)
         {
             renderDpi=VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            PilotLinks.Clear();MarkButtons.Clear();TagButtons.Clear();CloseButtons.Clear();HistoryMarks.Clear();ReviewMarks.Clear();
+            PilotLinks.Clear();MarkButtons.Clear();TagButtons.Clear();TagMenuButtons.Clear();CloseButtons.Clear();HistoryMarks.Clear();ReviewMarks.Clear();
             d.PushTransform(new ScaleTransform(ActualWidth/1100,ActualHeight/650));
             if(!InClusterView)d.DrawDrawing(sky);
             else d.DrawRectangle(Ink(Themes.Current.ChartSky),null,new Rect(0,0,1100,650));

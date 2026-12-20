@@ -55,13 +55,17 @@ namespace LocalWatch
             Check(chart.HistoryMarks.Any(h=>h.Item2.Contains("部分核验 · 统计失败")),"per-pilot verification detail rendered");
             Check(chart.PilotHover("Atlas Scout").Contains("部分核验 · 统计失败") && chart.PilotHover("Vex Marlow II").Contains("排队核验"),"compact rows preserve full verification on name hover");
             Check(chart.PilotLinks.Last().Item1.Top-chart.PilotLinks.First().Item1.Top==40,"three normal pilots at 20px pitch");
-            Check(chart.HistoryMarks.Count==2 && chart.TagButtons.Count==18,"independent histories and tags");
+            Check(chart.HistoryMarks.Count==2 && chart.TagButtons.Count==9 && chart.TagMenuButtons.Count==3,"independent histories and tags");
+            Check(StarChart.ShortReview("已核验 · 诱导字段不全")=="已查验" && StarChart.ShortReview("ESI 限流")=="限流中","compact review preserves missing-field and retry distinction");
             Check(StarChart.TagName(PilotTag.Bucket)=="踢桶人" && StarChart.TagName(PilotTag.Whaler)=="捕鲸者","bucket and whaler tag captions");
             foreach(var link in chart.PilotLinks){
                 var buttons=chart.TagButtons.Where(k=>k.Item2==link.Item2).ToArray();
-                Check(buttons.Select(k=>k.Item3).SequenceEqual(PilotTagSet.Items),"six independent buttons: "+link.Item2);
+                Check(buttons.Select(k=>k.Item3).SequenceEqual(new[]{PilotTag.Dropper,PilotTag.Gang,PilotTag.Harmless}),"three main buttons: "+link.Item2);
+                var arrow=chart.TagMenuButtons.Single(k=>k.Item2==link.Item2).Item1;
+                var pointMenu=new Point(arrow.X+arrow.Width/2,arrow.Y+9);
+                Check(chart.TagMenuAt(pointMenu)==link.Item2 && chart.TagAt(pointMenu)==null && chart.PilotAt(pointMenu)==null && chart.ReviewAt(pointMenu)==null && chart.HistoryAt(pointMenu)==null && arrow.Left>buttons.Last().Item1.Right,"isolated arrow: "+link.Item2);
                 Check(buttons.All(k=>k.Item1.Top==link.Item1.Top-1 && k.Item1.Height==18 && k.Item1.Left>link.Item1.Right) &&
-                      buttons.Last().Item1.Right-buttons.First().Item1.Left==188,"compact bar shares name line: "+link.Item2);
+                      arrow.Right-buttons.First().Item1.Left==121,"compact bar shares name line: "+link.Item2);
                 foreach(var button in buttons){
                     var r=button.Item1;
                     var center=new Point(r.X+r.Width/2,r.Y+r.Height/2);
@@ -104,7 +108,7 @@ namespace LocalWatch
             chart.Measure(narrow);chart.Arrange(new Rect(narrow));chart.InvalidateVisual();chart.UpdateLayout();
             var compact=new RenderTargetBitmap(260,680,96,96,System.Windows.Media.PixelFormats.Pbgra32);
             compact.Render(chart);checkEnhanced(compact);
-            Check(chart.TagButtons.Count==18 && chart.TagButtons.All(k=>k.Item1.Left>0 && k.Item1.Right<260 &&
+            Check(chart.TagMenuButtons.Count==3 && chart.TagMenuButtons.All(k=>k.Item1.Right<260 && !chart.TagButtons.Any(t=>t.Item1.IntersectsWith(k.Item1))) && chart.TagButtons.Count==9 && chart.TagButtons.All(k=>k.Item1.Left>0 && k.Item1.Right<260 &&
                 !chart.PilotLinks.Any(l=>l.Item1.IntersectsWith(k.Item1)) && !chart.HistoryMarks.Any(h=>h.Item1.IntersectsWith(k.Item1))),"minimum chart width preserves compact tag and pilot targets");
             chart.Measure(size);chart.Arrange(new Rect(size));
             frame.Watches.Remove(area);frame.Watches.Remove(b);report.Targets=new[]{"Vex Marlow"};a.Verification=noFields.Verification;render();
@@ -117,7 +121,7 @@ namespace LocalWatch
             var bitmap=new RenderTargetBitmap(1100,680,96,96,System.Windows.Media.PixelFormats.Pbgra32);
             bitmap.Render(chart);
             Check(chart.ReviewMarks.Count==0,"redrawing unrelated pilots clears review hits");
-            Check(chart.PilotLinks.Count==2 && chart.TagButtons.Count==12 && !normal.LowPriority.Contains(at.Id),"mixed bubble keeps both pilots and normal priority");
+            Check(chart.PilotLinks.Count==2 && chart.TagButtons.Count==6 && chart.TagMenuButtons.Count==2 && !normal.LowPriority.Contains(at.Id),"mixed bubble keeps both pilots and normal priority");
             foreach(var link in chart.PilotLinks){
                 var r=link.Item1;var pixel=new byte[4];
                 bitmap.CopyPixels(new Int32Rect((int)r.X-1,(int)r.Y+6,1,1),pixel,4,0);

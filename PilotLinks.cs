@@ -3,6 +3,7 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 
 namespace LocalWatch
@@ -92,6 +93,8 @@ namespace LocalWatch
         internal Dictionary<string,PilotTag> PilotTags=new Dictionary<string,PilotTag>(StringComparer.OrdinalIgnoreCase);
         internal readonly List<Tuple<Rect,string>> MarkButtons=new List<Tuple<Rect,string>>();
         internal readonly List<Tuple<Rect,string,PilotTag>> TagButtons=new List<Tuple<Rect,string,PilotTag>>();
+        internal readonly List<Tuple<Rect,string>> TagMenuButtons=new List<Tuple<Rect,string>>();
+        static readonly PilotTag[] MenuTags={PilotTag.Solo,PilotTag.Bucket,PilotTag.Whaler,PilotTag.GateCamper};
         internal static string TagName(PilotTag tag)
         {
             switch(tag){
@@ -101,6 +104,7 @@ namespace LocalWatch
                 case PilotTag.Harmless:return "无威胁";
                 case PilotTag.Bucket:return "踢桶人";
                 case PilotTag.Whaler:return "捕鲸者";
+                case PilotTag.GateCamper:return "堵门党";
                 case PilotTag.None:return "";
                 default:return String.Join("、",PilotTagSet.Items.Where(t=>(tag&t)!=0).Select(TagName));
             }
@@ -121,6 +125,28 @@ namespace LocalWatch
             foreach(var link in TagButtons)if(link.Item1.Contains(at))return Tuple.Create(link.Item2,link.Item3);
             return null;
         }
+        internal string TagMenuAt(Point at)
+        {
+            foreach(var link in TagMenuButtons)if(link.Item1.Contains(at))return link.Item2;
+            return null;
+        }
+        internal ContextMenu CreatePilotTagMenu(string name)
+        {
+            var menu=new ContextMenu{PlacementTarget=this,Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint};
+            var owner=Window.GetWindow(this);
+            if(owner!=null)menu.Resources=owner.Resources;
+            var current=GetTag(name);
+            foreach(var tag in MenuTags){
+                var item=new MenuItem{Header=TagName(tag),Tag=tag,IsCheckable=true,StaysOpenOnClick=true,IsChecked=(current&tag)!=0};
+                item.Click+=delegate{
+                    if(SetPilotTag!=null)SetPilotTag(name,tag);
+                    item.IsChecked=(GetTag(name)&tag)!=0;
+                };
+                menu.Items.Add(item);
+            }
+            return menu;
+        }
+        string pressTagMenu;
         Tuple<string,PilotTag> pressTag;
         internal readonly List<Tuple<Rect,string>> PilotLinks=new List<Tuple<Rect,string>>();
         string pressPilot,overPilot;

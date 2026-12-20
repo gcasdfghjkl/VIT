@@ -28,12 +28,11 @@ namespace LocalWatch
             string help=record==null?status:record.ReviewHelp(status);
             ReviewMarks.Add(Tuple.Create(hit,name+"\n"+help));
         }
-        // Same order and length as PilotTagSet.Items, so the six identity buttons stay in step with the enum.
-        static readonly PilotTag[] AllTags=PilotTagSet.Items;
-        static readonly double[] TagWidths={26,26,26,37,37,37};
-        static readonly double TagBarWidth=TagWidths.Sum();
-        static readonly string[] TagBg={"#863969","#854D0E","#991B1B","#065F46","#155E75","#7C2D12"};
-        static readonly string[] TagFg={"#FFE1F4","#FEF08A","#FECACA","#A7F3D0","#CFFAFE","#FED7AA"};
+        static readonly PilotTag[] AllTags={PilotTag.Dropper,PilotTag.Gang,PilotTag.Harmless};
+        static readonly double[] TagWidths={30,30,42};
+        static readonly double TagBarWidth=TagWidths.Sum()+20;
+        static readonly string[] TagBg={"#863969","#991B1B","#065F46"};
+        static readonly string[] TagFg={"#FFE1F4","#FECACA","#A7F3D0"};
         // Match the report and the entire pilot ID, not the first watch for this system.
         internal PilotWatch RowHistory(Signal report,string name)
         {
@@ -88,16 +87,18 @@ namespace LocalWatch
             string status=record==null?"":record.ReviewStatus;
             return name+(status==""?"":"  ·  "+status)+"  ·  左键打开 zKillboard  ·  右键"+(IsFavorite(name)?"取消":"添加")+"特别关注";
         }
-        static string ShortReview(string status)
+        internal static string ShortReview(string status)
         {
-            if(status=="已核验")return "已核";
-            if(status=="排队核验")return "排队";
-            if(status.Contains("限流"))return "限流";
-            if(status.Contains("字段不全"))return "缺项";
-            if(status.Contains("部分核验"))return "部分";
-            if(status.Contains("核验中"))return "核中";
-            if(status.Contains("未匹配"))return "未配";
-            return "失败";
+            if(status=="已核验")return "已核验";
+            if(status=="排队核验" || status=="等待核验")return "待核验";
+            if(status.Contains("限流"))return "限流中";
+            if(status.Contains("字段不全"))return "已查验";
+            if(status.Contains("部分核验"))return "待复核";
+            if(status.Contains("核验中"))return "核验中";
+            if(status.Contains("未匹配"))return "未匹配";
+            if(status.Contains("不符"))return "不匹配";
+            if(status.Contains("超时"))return "已超时";
+            return "未查成";
         }
         double DrawTagBar(DrawingContext d,string name,Point at,double width,double reserve)
         {
@@ -123,6 +124,15 @@ namespace LocalWatch
                 if(AllTags[i]==PilotTag.Dropper)MarkButtons.Add(Tuple.Create(hit,name));
                 x+=w;
             }
+            var menu=new Rect(x+0.5,bar.Y,20*scale-1,bar.Height);
+            bool selected=MenuTags.Any(tag=>(activeTags&tag)!=0);
+            if(selected)d.DrawRoundedRectangle(Ink("#155E75"),null,menu,2,2);
+            d.DrawLine(divider,new Point(x,bar.Y+2),new Point(x,bar.Bottom-2));
+            double cx=x+10*scale,cy=bar.Y+9;
+            var pen=PenOf(selected?"#CFFAFE":"#D4D4D8",1.5);
+            d.DrawLine(pen,new Point(cx-4*scale,cy-2),new Point(cx,cy+2));
+            d.DrawLine(pen,new Point(cx,cy+2),new Point(cx+4*scale,cy-2));
+            TagMenuButtons.Add(Tuple.Create(menu,name));
             return barWidth;
         }
         void DrawHistoryMark(DrawingContext d,Point center,string color,string help)
@@ -142,7 +152,7 @@ namespace LocalWatch
             bool hasHistory=HasHistory(watch,record) && !(report.Targets.Length==1 && watch!=null && watch.Confirmed);
             // A single focused contact already has a status footer.
             string status=record!=null && (watch==null || report.Targets.Length>1 || watch.Interdictor!=null)?record.ReviewStatus:"";
-            var review=status==""?null:Note(ShortReview(status),status=="已核验"?"#B7CDDE":"#F4CF92",10,24);
+            var review=status==""?null:Note(ShortReview(status),status=="已核验"?"#B7CDDE":"#F4CF92",10,36);
             var enhanced=report.Colored?Note("[增]","#67E8F9",11,26):null;
             double reserve=20+7+(hasHistory?21:0)+(review==null?0:review.Width+6)+(enhanced==null?0:enhanced.Width+6);
             width-=DrawTagBar(d,name,at,width,reserve)+7;

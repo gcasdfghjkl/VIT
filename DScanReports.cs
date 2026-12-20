@@ -50,7 +50,7 @@ namespace LocalWatch
 
     partial class Tactical
     {
-        List<Signal> displayedIntel,displayedEvents;
+        List<Signal> displayedIntel,displayedEvents,displayedHistory;
         string displayedStatus;
         List<ScanBinding> scanBindings=new List<ScanBinding>();
         readonly Dictionary<string,DScan> scanCache=new Dictionary<string,DScan>();
@@ -61,13 +61,14 @@ namespace LocalWatch
         internal void SetScanSource(LogBook source)
         {
             displayedIntel=source.Intel;displayedEvents=source.Events;displayedStatus=source.Status;
+            displayedHistory=source.ReportHistory;
             clearOverflow=source.ClearOverflow;
             scanBindings=config.DScanEnabled?ScanBinding.Match(source.ScanRows,DateTime.UtcNow,config.RiskSeconds):new List<ScanBinding>();
         }
         void ClearScans()
         {
             if(fetchingScan!=null)fetchingScan.Cancel();
-            scanBindings.Clear();scanCache.Clear();scanOrder.Clear();displayedIntel=null;displayedEvents=null;
+            scanBindings.Clear();scanCache.Clear();scanOrder.Clear();displayedIntel=null;displayedEvents=null;displayedHistory=null;
             clearOverflow=new List<Signal>();
         }
         internal void ResetScans()
@@ -87,7 +88,8 @@ namespace LocalWatch
             }
             Func<Signal,Signal> enrich=e=>{Signal copy;return replacements.TryGetValue(e,out copy)?copy:e;};
             ShowLog(replacements.Count==0?displayedEvents:displayedEvents.Select(enrich).ToList(),displayedStatus,
-                replacements.Count==0?displayedIntel:displayedIntel.Select(enrich).ToList());
+                replacements.Count==0?displayedIntel:displayedIntel.Select(enrich).ToList(),
+                replacements.Count==0?displayedHistory:displayedHistory.Select(enrich).ToList());
         }
         async void ReadNextScan()
         {

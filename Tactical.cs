@@ -113,7 +113,7 @@ namespace LocalWatch
         readonly CancellationTokenSource lifetime=new CancellationTokenSource();
         CancellationTokenSource feed;
         Dictionary<int,int> jumps=new Dictionary<int,int>();
-        List<Signal> reports=new List<Signal>(),messages=new List<Signal>();
+        List<Signal> reports=new List<Signal>(),messages=new List<Signal>(),reportHistory=new List<Signal>();
         readonly ChannelBadges channelBadges=new ChannelBadges();
         string logStatus="";
         bool filter=true,reading,resolving,closed,dirty=true,follow=true;
@@ -278,6 +278,7 @@ namespace LocalWatch
                 tick++;if(tick%300==0)SyncBridges();
                 if(tick%15==0 && !reading)ChooseHome(log.Positions,false);
                 if(reports.Count!=0 || clearOverflow.Count!=0 || bucketKills.Count!=0 || bucketBubbles.Count!=0)UpdateOverlay();
+                else if(messages.Count!=0 || reportHistory.Count!=0)RefreshMessages();
                 board.CheckChannelAudio();
                 FlushSlowKbTabs();
                 ExpireBattleProgress(DateTime.UtcNow);
@@ -453,10 +454,11 @@ namespace LocalWatch
             Get<ListBox>("ChannelLog").Items.Refresh();
             UpdateNearest();Chart.InvalidateVisual();dirty=true;
         }
-        internal void ShowLog(List<Signal> entries,string status,List<Signal> alerts=null)
+        internal void ShowLog(List<Signal> entries,string status,List<Signal> alerts=null,List<Signal> history=null)
         {
             messages=entries;logStatus=status;
             reports=alerts??entries.Where(e=>e.Kind=="危险" || e.Kind=="安全" || e.PartialDeparture || e.KillReport || e.Wormhole).ToList();
+            reportHistory=history??reports;
             UpdateOverlay();
         }
         Signal ClearView(Signal e)
@@ -476,22 +478,19 @@ namespace LocalWatch
             var now=clockOverride??DateTime.UtcNow;
             var cleared=reports.Where(c=>c.At!=null && c.Kind=="安全" && c.Time<=now)
                 .GroupBy(c=>c.At).ToDictionary(g=>g.Key,g=>g.Max(c=>c.Time));
-            var sourceRows=(filter?reports.Where(e=>{
-                if(e.Time>now)return false;
-                double age=(now-e.Time).TotalSeconds;
-                if(e.Kind=="战报" || e.Kind=="虫洞")return age<config.RiskSeconds;
-                if(e.Kind=="安全")return ClearView(e)!=null;
-                return age<config.RiskSeconds && (e.At==null || !cleared.ContainsKey(e.At) || cleared[e.At]<=e.Time);
-            }):messages).Take(150).ToArray();
+            var since=now.AddSeconds(-LogBook.DisplaySeconds);
+            var sourceRows=(filter?reportHistory:messages).Where(e=>e.Time>since && e.Time<=now);
+            var current=new HashSet<Signal>(reports);
             var essCounts=ChannelIntel.ActiveEssCounts(reports,now,config.RiskSeconds);
             var rows=sourceRows.Select(e=>{
-                var view=ChannelIntel.EssView(e,essCounts);
-                if(e.Kind=="安全" && e.At!=null && e.Time<=now){
-                    view=ClearView(e);
-                    if(view==null){view=e.Clone();view.Kind=view.Summary=ChannelIntel.ClearState(e);}
-                }
-                string hint=view.BridgeHint(Chart.BridgeEndpoints);
-                if(Chart.Intel.SquadRows.Contains(e.BubbleKey))hint=hint==""?"小队":"小队 · "+hint;
+                bool report=e.Kind=="危险" || e.Kind=="安全" || e.PartialDeparture || e.KillReport || e.Wormhole;
+                var clear=e.Kind=="安全"?ClearView(e):null;
+                bool expired=report && (e.Kind=="安全"?clear==null:!current.Contains(e) || (now-e.Time).TotalSeconds>=config.RiskSeconds ||
+                    (e.Kind!="战报" && e.Kind!="虫洞" && e.At!=null && cleared.ContainsKey(e.At) && cleared[e.At]>e.Time));
+                var view=expired?e.Clone():clear??ChannelIntel.EssView(e,essCounts);
+                if(expired)view.IsExpired=true;
+                string hint=expired?"":view.BridgeHint(Chart.BridgeEndpoints);
+                if(!expired && Chart.Intel.SquadRows.Count!=0 && Chart.Intel.SquadRows.Contains(e.BubbleKey))hint=hint==""?"小队":"小队 · "+hint;
                 if(hint!=""){
                     view=view.Clone();
                     view.Summary=hint+" · "+(view.Summary==""?view.Detail:view.Summary);
@@ -500,9 +499,9 @@ namespace LocalWatch
                 StampJump(view);
                 return view;
             }).ToArray();
-            if(filter && logStatus.Contains("条报告"))Write("Logs","近期报告  "+rows.Length+" 条");
+            if(logStatus.Contains("条报告"))Write("Logs","近 1 小时  "+rows.Length+(filter?" 条报告":" 条发言"));
             var list=Get<ListBox>("ChannelLog");
-            bool same=list.Items.Count==rows.Length && list.Items.Cast<Signal>().Zip(rows,(a,b)=>a.BubbleKey==b.BubbleKey && a.Kind==b.Kind && a.Summary==b.Summary && a.SafeAt==b.SafeAt && a.Scan==b.Scan && a.Jumps==b.Jumps && a.ShowOutbound==b.ShowOutbound && a.Outbound==b.Outbound && a.Colored==b.Colored && a.Channel==b.Channel && a.At==b.At).All(x=>x);
+            bool same=list.Items.Count==rows.Length && list.Items.Cast<Signal>().Zip(rows,(a,b)=>a.IsExpired==b.IsExpired && a.Time==b.Time && a.Pilot==b.Pilot && a.Text==b.Text && a.Kind==b.Kind && a.Summary==b.Summary && a.SafeAt==b.SafeAt && a.Scan==b.Scan && a.Jumps==b.Jumps && a.ShowOutbound==b.ShowOutbound && a.Outbound==b.Outbound && a.Colored==b.Colored && a.Channel==b.Channel && a.At==b.At).All(x=>x);
             if(!same)list.ItemsSource=rows;
             var empty=Get<TextBlock>("NoLog");
             empty.Visibility=rows.Length==0?Visibility.Visible:Visibility.Collapsed;

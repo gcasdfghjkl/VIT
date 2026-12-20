@@ -119,7 +119,7 @@ namespace LocalWatch
                 Check(changesView.ScrollableWidth<1 && changesView.VerticalOffset>=changesView.ScrollableHeight-1 && win.Get<Button>("CloseChanges").ActualHeight>0,"long update guide scrolls to risk and contact while keeping close available");
                 var body=new System.Text.StringBuilder();CollectText((DependencyObject)win.Content,body);
                 Check((string)win.Tag==Updater.CurrentVersion && body.ToString().Contains(Updater.CurrentVersion),"release guide must match this build");
-                foreach(string phrase in new[]{ExpectedSupport,Dashboard.SourceWarning,"启用本地预警功能（灰度）","快速预警","回放气泡","光年距离条","4-H 伞图","受害者名","请禁用游戏频道的「浅色背景」。","风险须知","账号风险","反馈群 1134050509","使用感受","反馈 BUG"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
+                foreach(string phrase in new[]{ExpectedSupport,Dashboard.SourceWarning,"启用本地预警功能（灰度）","快速预警","最近 1 小时","记忆 3 天","堵门党","已查验","播放两遍","受害者名","请禁用游戏频道的「浅色背景」。","风险须知","账号风险","反馈群 1134050509","使用感受","反馈 BUG"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
                 Check(win.Get<Button>("OpenRiskNotice")!=null,"release notes link to full risk notice");
                 win.Get<Button>("CloseChanges").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             };

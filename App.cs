@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.10.8.0")]
-[assembly: AssemblyFileVersion("2.10.8.0")]
-[assembly: AssemblyInformationalVersion("2.10.8")]
+[assembly: AssemblyVersion("2.11.1.0")]
+[assembly: AssemblyFileVersion("2.11.1.0")]
+[assembly: AssemblyInformationalVersion("2.11.1")]
 
 namespace LocalWatch
 {
@@ -349,6 +349,10 @@ namespace LocalWatch
         public Dashboard(Settings initial,bool interactive,Universe atlas=null)
         {
             config=initial;this.interactive=interactive;
+            if(interactive)Lookup.ConfigureMemory(config,delegate{
+                if(Main.Dispatcher.CheckAccess())Save();
+                else Main.Dispatcher.BeginInvoke(new Action(Save));
+            });
             DisplayTime.Local=config.LocalTime;
             Main.Icon=Brand.Mark;Main.Get<Image>("Logo").Source=Brand.Mark;
             Main.Get<Image>("TitleLogo").Source=Brand.Mark;
