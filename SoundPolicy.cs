@@ -317,9 +317,7 @@ namespace LocalWatch
                 string title=ChannelTitle(e);
                 Tactical.StampJump(e);
                 ShowEdge(cue,cue==Cue.OwnLoss?2:1,title,e.Text,distance:e.JumpBadge);
-                string cause=cue==Cue.Wormhole?"虫洞活动":cue==Cue.OwnLoss?"队友自损":"击毁消息";
-                RecordSound(cue==Cue.OwnLoss?2:1,e.Jumps,false,cause,new SoundSite(e.At==null?e.Channel:e.Place,e.Jumps){Report=e},
-                    e.Channel+"  ·  "+e.Detail,hasSystem:e.At!=null,primary:e.ReportKillId>0?new Battle{Id=e.ReportKillId}.Link:null);
+                RecordChannelActivity(e,null,now);
                 if(!muted && config.ChannelSound)channelPending[cue]=key;
             }
             if(muted || !config.ChannelSound){channelPending.Clear();return;}
@@ -339,11 +337,11 @@ namespace LocalWatch
             }
         }
         internal int ClearCuesPlayed,BurstCuesPlayed,SpikeCuesPlayed,HorkCuesPlayed;
-        internal bool NotifyHorkkisen(string title,string detail,long? nowMs=null,bool record=true,string source="本地")
+        internal bool NotifyHorkkisen(string title,string detail,long? nowMs=null,bool record=true,string source="本地",string primary=null)
         {
             long now=nowMs??watch.ElapsedMilliseconds;
             ShowEdge(Cue.Horkkisen,3,title,detail,"h/"+detail);
-            if(record)RecordSound(3,source=="本地"?0:-1,source=="本地",title,new SoundSite("霍尔吉森",-1),"霍尔吉森特别报告 "+detail,source);
+            if(record)RecordSound(3,source=="本地"?0:-1,source=="本地",title,new SoundSite("霍尔吉森",-1),"霍尔吉森活动报告 "+detail,source,primary:primary);
             if(!soundPolicy.CanPlayCue(Cue.Horkkisen,now))return false;
             if(!muted && interactive && !exiting && !editing){
                 if(!Play(3,Cue.Horkkisen))return false;
@@ -351,7 +349,7 @@ namespace LocalWatch
             soundPolicy.RecordCue(Cue.Horkkisen,3,now);
             HorkCuesPlayed++;
             Feedback("霍尔吉森 "+title);
-            Log("[霍尔吉森特别报告] "+detail,true);
+            Log("[霍尔吉森活动报告] "+detail,true);
             return true;
         }
         internal bool IsExcludedSystem(string systemName)

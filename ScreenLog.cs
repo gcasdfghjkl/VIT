@@ -28,6 +28,7 @@ namespace LocalWatch
         static readonly Regex latinLetter=new Regex("[A-Za-z]",RegexOptions.Compiled);
         static long nextSample;
         internal long SampleId=System.Threading.Interlocked.Increment(ref nextSample);
+        internal volatile bool NeedsReview;
         internal readonly DateTime At=DateTime.UtcNow;
         internal readonly List<ScreenWord[]> Rows=new List<ScreenWord[]>();
         static readonly Regex words=new Regex(@"[a-zA-Z0-9'._-]+|[\u4e00-\u9fff]+",RegexOptions.Compiled);
@@ -167,7 +168,7 @@ namespace LocalWatch
         static Signal Analyze(Universe map,Signal source,string[] keywords,ScreenWord[] color,HashSet<string> known)
         {
             string body=source.Text;
-            var mask=body.ToCharArray();var white=body.ToCharArray();var pilots=new List<string>();
+            var mask=body.ToCharArray();var white=body.ToCharArray();var amber=body.ToCharArray();var pilots=new List<string>();
             var plainWords=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int n=0,begin=-1,last=-1,plainBegin=-1,plainLast=-1;LinkInk ink=LinkInk.Plain;
             for(int i=0;i<=body.Length;i++){
@@ -186,6 +187,7 @@ namespace LocalWatch
                 }
                 if(w!=null){
                     ink=w.Ink;
+                    if(ink!=LinkInk.Entity)amber[i]='|';
                     if(ink==LinkInk.Plain){if(plainBegin<0)plainBegin=i;plainLast=i;}
                     else{
                         white[i]='|';
@@ -196,12 +198,13 @@ namespace LocalWatch
             }
             // Only Classify (amber spans) populated pilots. A white occurrence
             // of the same spelling is not evidence against the linked occurrence.
-            var entry=new Signal{Pilot=source.Pilot,Text=body,Time=source.Time,Channel=source.Channel,Colored=true,PlainWords=plainWords.ToArray(),WhiteMask=new string(white)};
+            var entry=new Signal{Pilot=source.Pilot,Text=body,Time=source.Time,Channel=source.Channel,Colored=true,
+                PlainWords=plainWords.ToArray(),WhiteMask=new string(white),AmberMask=new string(amber)};
             // Apply the user's rule to the original text, never to invented OCR words.
             // In enhanced recognition mode, white words are explicitly excluded and only color-verified amber links may become pilot IDs.
             ChannelIntel.Analyze(map,entry,false,null,keywords,new string(mask),pilots.ToArray(),true,plainWords,known);
             // A verified white correction can revoke an earlier keyword exemption (e.g. DU).
-            return ChannelIntel.Accepts(entry,keywords) || source.Kind=="安全" || color.All(w=>w.Ink==LinkInk.Plain)?entry:null;
+            return ChannelIntel.Accepts(entry,keywords) || source.Kind=="安全" || source.DuPilot!=null || color.All(w=>w.Ink==LinkInk.Plain)?entry:null;
         }
         static void Hide(char[] mask,int start,int end){for(int i=start;i<end;i++)mask[i]='|';}
         static void Classify(Universe map,string body,int begin,int end,char[] mask,List<string> pilots,HashSet<string> known)
@@ -262,7 +265,10 @@ namespace LocalWatch
                     int p=pixels[j*width+i];if(((p>>16)&255)<89 && ((p>>8)&255)<89 && (p&255)<89)continue;
                     total++;var ink=Ink(p);if(ink==LinkInk.Entity)gold++;if(ink==LinkInk.Channel)blue++;if(ink==LinkInk.Plain)white++;
                 }
-            if(gold>=3 && gold*2>total)return LinkInk.Entity;
+            // A merged OCR box can span both an amber link and white prose.
+            // Neither foreground is evidence for the other part of that box.
+            if(gold>=3 && white>=3)return LinkInk.Unknown;
+            if(gold>=3 && gold*2>total && white*5<total)return LinkInk.Entity;
             if(blue>=3 && blue*2>total)return LinkInk.Channel;
             return white>=3 && white*2>total && (gold+blue)*5<total?LinkInk.Plain:LinkInk.Unknown;
         }
@@ -273,10 +279,10 @@ namespace LocalWatch
             if(root==IntPtr.Zero || guard.Switching(clock.ElapsedMilliseconds))throw new InvalidOperationException("请保持 EVE 频道可见");
             using(var image=Reader.Capture(zone)){
                 if(guard.Visible(zone)!=root)throw new InvalidOperationException("窗口被遮挡");
-                return ReadImage(image,zone);
+                return ReadImage(image,zone,true);
             }
         }
-        internal ScreenFrame ReadImage(Bitmap image,Zone zone)
+        internal ScreenFrame ReadImage(Bitmap image,Zone zone,bool freshCapture=false)
         {
             int width=image.Width,height=image.Height;
             var data=image.LockBits(new Rectangle(0,0,width,height),ImageLockMode.ReadOnly,PixelFormat.Format32bppRgb);
@@ -291,7 +297,9 @@ namespace LocalWatch
                 if(v>=120)lit++;
                 key=unchecked(key*31+(int)ink+(v>145?4:v>=89?8:0));
             }
-            if(zone!=null && zone==last && cached!=null && hash==key && (DateTime.UtcNow-cached.At).TotalSeconds<15)return cached;
+            // Only an independently captured image may supply a second vote.
+            if(zone!=null && zone==last && cached!=null && hash==key && !(freshCapture && cached.NeedsReview) &&
+                (DateTime.UtcNow-cached.At).TotalSeconds<15)return cached;
             var frame=new ScreenFrame();
             if(links>4 || lit>24){
                 var english=NameOcr.Engine("en-US");
@@ -341,6 +349,7 @@ namespace LocalWatch
         {
             if(screenHint==text)return;
             screenHint=text;
+            RefreshScreenFields(null);
             var button=Get<Button>("ScreenLogButton");
             button.Foreground=UI.Ink(config.LogZone!=null && config.LogZone.Enabled?"#7DD3FC":"#A1A1AA");
             button.ToolTip="彩色频道识别 "+text+"\n"+ScreenBackgroundHint+"\n点击框选、暂停或清除。仅增强已匹配的频道日志。";

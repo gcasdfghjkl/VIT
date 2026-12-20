@@ -21,7 +21,7 @@ namespace LocalWatch
         // Keep transient verification state on the exact record, not on a name
         // that may have been cleared or retracted while the request was running.
         internal DateTime CheckUntil;
-        internal string Verification="";
+        internal string Verification="",VerificationDetail="";
         internal bool ActiveAt(DateTime now){return UntilTicks>now.Ticks && SeenTicks>Math.Max(DeathTicks,DismissedTicks);}
         internal string ReviewStatus {get{
             if(SeenTicks<=DeathTicks || SeenTicks<=DismissedTicks)return "";
@@ -34,7 +34,26 @@ namespace LocalWatch
             if(!White.HasValue && !Black.HasValue)return "";
             return "上次诱导记录：白："+(White.HasValue?White.ToString():"—")+" 黑："+(Black.HasValue?Black.ToString():"—");
         }}
-        internal void ResetReview(){CheckUntil=default(DateTime);Verification="";}
+        internal string ReviewHelp(string status)
+        {
+            string detail;
+            switch(status){
+                case "排队核验":case "等待核验":detail="等待查询角色 ID 和 zKB 历史，本次尚无核验结果。";break;
+                case "ESI 核验中":detail="正在用角色名核对 ESI 角色 ID。";break;
+                case "ESI 未匹配":detail="ESI 未返回匹配的角色 ID，未查询 zKB。";break;
+                case "ESI 身份不符":detail="角色名或 ID 与本机记录不一致，未采用该身份。";break;
+                case "ESI 查询失败":detail="未能取得有效的角色 ID，本次未查询 zKB。";break;
+                case "ESI 限流":detail="ESI 返回 429，暂缓核验角色 ID。";break;
+                case "ESI 查询超时":detail="角色 ID 查询超时，本次未查询 zKB。";break;
+                case "zKB 核验中":detail="角色 ID 已匹配，正在查询 zKB 统计和损失首页。";break;
+                default:
+                    if(status!=Verification)return status;
+                    detail=VerificationDetail!=""?VerificationDetail:status==Tags.Verification?Threat.ReviewDetail(Tags):"";
+                    break;
+            }
+            return detail==""?status:status+"\n"+detail;
+        }
+        internal void ResetReview(){CheckUntil=default(DateTime);Verification="";VerificationDetail="";}
         internal CovertRecord Snapshot()
         {
             var copy=(CovertRecord)MemberwiseClone();

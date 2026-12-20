@@ -11,7 +11,7 @@
      <StackPanel Orientation="Horizontal">
       <TextBlock Text="Vale Intel Tool (VIT)" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
       <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="7,1" Margin="10,0,0,0" VerticalAlignment="Center">
-        <TextBlock Name="WelcomeVersion" Text="2.10.7" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
+        <TextBlock Name="WelcomeVersion" Text="2.10.8" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
       </Border>
      </StackPanel>
      <TextBlock Text="欢迎使用 · 请先阅读风险须知，文末附三步快速上手教程" FontSize="12.5" Foreground="{DynamicResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
@@ -60,7 +60,7 @@
       </DockPanel>
      </Border>
      <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="6" Padding="16,13,16,3" Margin="0,12,0,0">
-      <StackPanel><TextBlock Text="2.10.7 数据说明：隐投名单、角色 ID、最近目击及击毁记录保存在本机。频道核验可向 ESI 提交角色名，向 zKillboard 提交角色或战报 ID，并按需向 ESI 提交战报 ID 和哈希。请勿分享配置。" TextWrapping="Wrap" LineHeight="21" Margin="0,0,0,12"/>
+      <StackPanel><TextBlock Text="2.10.8 数据说明：隐投名单、角色 ID、最近目击及击毁记录保存在本机。频道核验可向 ESI 提交角色名（含击毁消息的受害者名），向 zKillboard 提交角色或战报 ID，并按需向 ESI 提交战报 ID 和哈希。请勿分享配置。" TextWrapping="Wrap" LineHeight="21" Margin="0,0,0,12"/>
       <StackPanel Name="RiskNoticeBody"/></StackPanel>
      </Border>
 
@@ -92,7 +92,7 @@
         </Border>
         <StackPanel Grid.Column="1">
          <TextBlock Text="本地名单选区监控" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0"/>
-         <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"><Run Text="先在齿轮设置开启「本地预警（灰度）」，再到左侧栏"/><Run Text="「选区管理」" Foreground="{DynamicResource TextBrush}"/><Run Text="点"/><Run Text="「新增选区」" Foreground="{DynamicResource TextBrush}"/><Run Text="，框住游戏本地紧凑名单的小人头人数、声望图标与名字列（可先用"/><Run Text="「模拟名单」" Foreground="{DynamicResource TextBrush}"/><Run Text="体验校准）；开启监控后连续看到非友善约 "/><Run Text="2.2 秒" FontWeight="SemiBold" Foreground="{DynamicResource InkWarn}"/><Run Text="响铃，切窗或遮挡自动暂缓，"/><Run Text="人数激增立刻告警" FontWeight="SemiBold" Foreground="{DynamicResource InkDanger}"/><Run Text="。"/></TextBlock>
+         <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"><Run Text="先在齿轮设置勾选「启用本地预警功能（灰度）」，再到左侧栏"/><Run Text="「选区管理」" Foreground="{DynamicResource TextBrush}"/><Run Text="点"/><Run Text="「新增选区」" Foreground="{DynamicResource TextBrush}"/><Run Text="，框住游戏本地紧凑名单的小人头人数、声望图标与名字列（可先用"/><Run Text="「模拟名单」" Foreground="{DynamicResource TextBrush}"/><Run Text="体验校准）；开启监控后连续看到非友善约 "/><Run Text="2.2 秒" FontWeight="SemiBold" Foreground="{DynamicResource InkWarn}"/><Run Text="响铃，切窗或遮挡自动暂缓，"/><Run Text="人数激增立刻告警" FontWeight="SemiBold" Foreground="{DynamicResource InkDanger}"/><Run Text="。"/></TextBlock>
         </StackPanel>
        </Grid>
 

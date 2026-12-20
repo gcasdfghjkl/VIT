@@ -21,6 +21,11 @@ namespace LocalWatch
             config.RosterHeight=Clamp(config.RosterHeight,192,425);
             SizeRoster();
         }
+        void SetRosterSplitter(bool visible)
+        {
+            Main.Get<FrameworkElement>("RosterSize").Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+            Main.Get<Grid>("Modules").RowDefinitions[1].Height=new GridLength(visible?9:0);
+        }
         void SizeRoster()
         {
             var monitor=Main.Get<Grid>("MonitorControls");

@@ -70,7 +70,7 @@ namespace LocalWatch
         public string[] PlainWords=new string[0];
         // Original, position-based screen evidence. Targets is a display list,
         // not a source of links when a log is reanalysed.
-        internal string ColorMask,WhiteMask;
+        internal string ColorMask,WhiteMask,AmberMask;
         internal string[] AmberPilots;
         internal string DuPilot;
         internal bool PartialDeparture {get{return DuPilot!=null && Kind=="去向不明";}}
@@ -92,6 +92,7 @@ namespace LocalWatch
             set {shuttle=value;}
         }
         public bool Wormhole,KillReport,OwnLoss;
+        public bool IsKillMessage {get{return KillReport;}}
         public long ReportKillId;
         public string Victim="";
         internal string ScanId;
@@ -260,7 +261,8 @@ namespace LocalWatch
         {
             try{return new FileInfo(path).Length==offset;}catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
         }
-        internal int MatchedRows;
+        internal Signal[] ScreenMatches=new Signal[0];
+        internal int MatchedRows {get{return ScreenMatches.Length;}}
         // A capture is a vote on a log message, never on each client's copy.
         // Store only the raw colour interpretation; context is session-specific.
         sealed class Evidence
@@ -274,15 +276,20 @@ namespace LocalWatch
         static ReportKey Key(Signal e){return Tuple.Create(e.Channel.ToUpperInvariant(),e.Time,e.Pilot,e.Text);}
         static bool TurnedWhite(Signal before,Signal after,string name)
         {
-            if(before.ColorMask==null || after.WhiteMask==null)return false;
+            if(before.ColorMask==null || before.AmberMask==null || after.WhiteMask==null)return false;
+            bool found=false;
             for(int i=ChannelIntel.TokenIndex(before.Text,name,0);i>=0;i=ChannelIntel.TokenIndex(before.Text,name,i+name.Length)){
-                if(before.ColorMask.Substring(i,name.Length).Trim('|').Length==0 &&
-                    String.CompareOrdinal(after.WhiteMask,i,name,0,name.Length)==0)return true;
+                if(before.ColorMask.Substring(i,name.Length).Trim('|').Length!=0 ||
+                    String.CompareOrdinal(before.AmberMask,i,before.Text,i,name.Length)!=0)continue;
+                // A different occurrence turning white cannot revoke a still-linked name.
+                if(String.CompareOrdinal(after.WhiteMask,i,before.Text,i,name.Length)!=0)return false;
+                found=true;
             }
-            return false;
+            return found;
         }
-        bool Observe(Signal match,long sample)
+        bool Observe(Signal match,ScreenFrame frame)
         {
+            long sample=frame.SampleId;
             var key=Key(match);
             Evidence saved;
             if(!evidence.TryGetValue(key,out saved)){
@@ -296,7 +303,7 @@ namespace LocalWatch
                 // A missing classification or a channel link isn't a white vote.
                 if(!lost.All(name=>TurnedWhite(prior,match,name))){saved.Pending=null;return false;}
                 if(saved.Pending==null || saved.PendingSample!=previousSample || lost.Except(saved.Pending,StringComparer.OrdinalIgnoreCase).Any()){
-                    saved.Pending=lost;saved.PendingSample=sample;return false;
+                    saved.Pending=lost;saved.PendingSample=sample;frame.NeedsReview=true;return false;
                 }
             }
             saved.Pending=null;
@@ -306,7 +313,7 @@ namespace LocalWatch
         Signal Reparse(Signal source,HashSet<string> known)
         {
             var next=new Signal{Time=source.Time,Channel=source.Channel,Pilot=source.Pilot,Text=source.Text,
-                Colored=source.Colored,ColorMask=source.ColorMask,WhiteMask=source.WhiteMask,
+                Colored=source.Colored,ColorMask=source.ColorMask,WhiteMask=source.WhiteMask,AmberMask=source.AmberMask,
                 AmberPilots=source.AmberPilots,PlainWords=source.PlainWords};
             ChannelIntel.Analyze(map,next,false,null,keywords,null,null,false,null,known);
             return next;
@@ -327,8 +334,11 @@ namespace LocalWatch
             // Reconciliation can also rewrite an earlier row; diff only after the full pass.
             for(int i=0;i<history.Count;i++){
                 var old=session.Entries[i];
-                var removed=old.Targets.Except(history[i].Targets,StringComparer.OrdinalIgnoreCase).ToArray();
-                if(removed.Length==0)continue;
+                var next=history[i];
+                var removed=old.Targets.Except(next.Targets,StringComparer.OrdinalIgnoreCase).ToArray();
+                // Anonymous danger and inferred clears also have a BubbleKey to withdraw.
+                if(removed.Length==0 && !((old.Kind=="危险" || old.Kind=="安全" || old.PartialDeparture) &&
+                    (old.Kind!=next.Kind || old.At!=next.At)))continue;
                 var copy=old.Clone();copy.Targets=removed;Retracted.Add(copy);
             }
             session.Entries=history;
@@ -350,7 +360,7 @@ namespace LocalWatch
             }
             var keys=ChannelIntel.Terms(extra);
             var dir=new DirectoryInfo(path);
-            if(!dir.Exists){scanAfter=DateTime.MinValue;MatchedRows=0;Status="未找到日志目录";Positions=new List<Signal>();Events=new List<Signal>();Intel=new List<Signal>();ClearOverflow=new List<Signal>();ScanRows=new List<Signal>();sessions.Clear();return;}
+            if(!dir.Exists){scanAfter=DateTime.MinValue;ScreenMatches=new Signal[0];Status="未找到日志目录";Positions=new List<Signal>();Events=new List<Signal>();Intel=new List<Signal>();ClearOverflow=new List<Signal>();ScanRows=new List<Signal>();sessions.Clear();return;}
             // Check byte lengths between directory scans. New channels or a rotated log force rediscovery.
             if(!changed && DateTime.UtcNow<scanAfter && directoryTime==dir.LastWriteTimeUtc &&
                 sessions.All(p=>SameSize(p.Key,p.Value.Offset)))return;
@@ -375,7 +385,7 @@ namespace LocalWatch
                 catch(IOException){errors++;}catch(UnauthorizedAccessException){errors++;}
             }
             foreach(string key in sessions.Keys.Where(k=>!current.Contains(k)).ToList())sessions.Remove(key);
-            MatchedRows=0;
+            ScreenMatches=new Signal[0];
             var now=DateTime.UtcNow;
             foreach(var expired in evidence.Keys.Where(k=>k.Item2<=now.AddSeconds(-IntelFrame.ClearHistorySeconds)).ToList())evidence.Remove(expired);
             if(frame!=null && keys.Length>0 && frame.SampleId>=newestSample){
@@ -383,8 +393,9 @@ namespace LocalWatch
                 var recent=sessions.Values.SelectMany(s=>s.Entries).Where(e=>!e.Local && e.Time>=frame.At.AddSeconds(-150) &&
                     e.Time<=frame.At.AddSeconds(5) && ChannelIntel.MatchAny(e.Channel,keys)).GroupBy(Key).Select(g=>g.First()).OrderByDescending(e=>e.Time).Take(120).ToArray();
                 var replacements=frame.Match(map,recent,keywords,knownPilots.ToArray());
-                MatchedRows=replacements.Count;
-                var updates=new HashSet<ReportKey>(replacements.Values.Where(m=>Observe(m,frame.SampleId)).Select(Key));
+                // The preview describes this capture, including white rows filtered out of Intel.
+                ScreenMatches=replacements.Values.OrderByDescending(m=>m.Time).ToArray();
+                var updates=new HashSet<ReportKey>(ScreenMatches.Where(m=>Observe(m,frame)).Select(Key));
                 if(updates.Count>0){
                     // Do not feed the provisional display roster (including names
                     // backfilled by context) back into the text splitter on replay.

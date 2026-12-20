@@ -19,6 +19,9 @@ namespace LocalWatch
         }
         internal void ExpireKills(DateTime now)
         {
+            if(horkFlashAt!=default(DateTime) && now>=horkFlashAt.AddSeconds(15)){horkFlashAt=default(DateTime);InvalidateVisual();}
+            if(replay!=null && now>=replay.Until){replay=null;InvalidateVisual();}
+            if(horkNotice!=null && now>=horkNotice.Until){horkNotice=null;InvalidateVisual();}
             if(Losses.RemoveAll(x=>(now-x.Time).TotalSeconds>=lossSeconds)>0){if(hovered!=null)RefreshHover();InvalidateVisual();}
         }
         internal string HoverIntel(Star s)
@@ -136,6 +139,74 @@ namespace LocalWatch
             }
             d.Pop();
         }
+        internal FrameworkElement DistanceHud;
+        internal Rect DistanceBounds {
+            get {
+                var hud=DistanceHud;
+                if(hud==null || hud.Visibility!=Visibility.Visible || hud.ActualWidth<=0 || hud.ActualHeight<=0 ||
+                    FindCommonVisualAncestor(hud)==null)return Rect.Empty;
+                return hud.TransformToVisual(this).TransformBounds(new Rect(hud.RenderSize));
+            }
+        }
+        // Display only: never feed a replay back into risk, sound or the pilot ledger.
+        sealed class EventBubble : Signal
+        {
+            internal DateTime Until;
+            internal SoundEntry Entry;
+            internal string Heading,Line;
+        }
+        EventBubble replay,horkNotice;
+        DateTime horkFlashAt;
+        internal bool HorkFlashing {get{return horkFlashAt!=default(DateTime) && (DateTime.UtcNow-horkFlashAt).TotalSeconds<15;}}
+        internal bool HorkBackdropActive {get{return Projecting && !InClusterView && Rally!=null && Rally.Id==30000240 && HorkFlashing;}}
+        void DrawHorkBackdrop(DrawingContext d)
+        {
+            if(!HorkBackdropActive)return;
+            bool light=Themes.Current.Light;
+            var accent=(Color)ColorConverter.ConvertFromString(Themes.Current.Accent);
+            var warm=light?Color.FromRgb(226,139,143):Color.FromRgb(132,63,79);
+            var tint=Color.FromRgb((byte)((warm.R*3+accent.R)/4),(byte)((warm.G*3+accent.G)/4),(byte)((warm.B*3+accent.B)/4));
+            var wash=new SolidColorBrush(tint){Opacity=light?.12:.18};
+            double age=Math.Max(0,(DateTime.UtcNow-horkFlashAt).TotalSeconds);
+            wash.BeginAnimation(Brush.OpacityProperty,new DoubleAnimation(light?.12:.18,light?.20:.29,new Duration(TimeSpan.FromSeconds(2.5))){
+                AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever,BeginTime=TimeSpan.FromSeconds(-(age%5))});
+            d.DrawRectangle(wash,null,new Rect(RenderSize));
+            var glow=new RadialGradientBrush(Color.FromArgb(light?(byte)38:(byte)45,tint.R,tint.G,tint.B),Colors.Transparent);
+            var star=map.Find("Horkkisen");if(star==null)return;
+            var p=P(star);
+            d.DrawEllipse(glow,null,p,Math.Max(180,ActualWidth*.35),Math.Max(130,ActualHeight*.35));
+            d.DrawRoundedRectangle(null,PenOf(light?"#665E3440":"#667E5365",2),new Rect(2,2,Math.Max(0,ActualWidth-4),Math.Max(0,ActualHeight-4)),6,6);
+        }
+        void DrawHorkFlash(DrawingContext d)
+        {
+            var star=map.Find("Horkkisen");
+            if(!HorkFlashing || !OnMap(star))return;
+            var p=P(star);
+            double age=Math.Max(0,(DateTime.UtcNow-horkFlashAt).TotalSeconds);
+            for(int i=0;i<2;i++){
+                var animation=new DoubleAnimation(8,34,new Duration(TimeSpan.FromSeconds(1.5))){
+                    BeginTime=TimeSpan.FromSeconds(-((age+i*.75)%1.5)),RepeatBehavior=RepeatBehavior.Forever};
+                var radius=animation.CreateClock();
+                d.DrawEllipse(null,PenOf("#DDE8A5FF",2),p,null,8,radius,8,radius);
+            }
+            d.DrawEllipse(Ink("#5AE879FF"),null,p,17,17);
+            d.DrawEllipse(Ink("#FFF0C7FF"),null,p,5.5,5.5);
+        }
+        internal void ShowEvent(Star star,SoundEntry entry,bool history)
+        {
+            var notice=new EventBubble{At=star,Time=entry.Time,Until=DateTime.UtcNow.AddSeconds(history?30:Math.Max(15,duration)),
+                KillKey=(history?"replay/":"hork/")+Guid.NewGuid().ToString("N"),Kind="事件",
+                Heading=(history?"回放 · ":"")+entry.Cause,Line=(entry.Preview??entry.Note??entry.Cause).Replace('\n',' ').Replace('\r',' ').Trim(),
+                Entry=entry,Colored=entry.Enhanced,Targets=entry.Pilots??new string[0]};
+            if(history)replay=notice;else{horkNotice=notice;horkFlashAt=DateTime.UtcNow;}
+            InvalidateVisual();
+        }
+        internal void ClearReplay(){replay=null;InvalidateVisual();}
+        internal void RetractEvent(SoundEntry entry)
+        {
+            if(replay!=null && replay.Entry==entry)ClearReplay();
+            if(horkNotice!=null && horkNotice.Entry==entry){horkNotice=null;horkFlashAt=default(DateTime);InvalidateVisual();}
+        }
         Rect ChooseBox(Point p,double width,double height,List<Rect> taken,List<Point> points)
         {
             Rect best=Rect.Empty;
@@ -186,6 +257,8 @@ namespace LocalWatch
         internal void DismissBubble(string key)
         {
             if(String.IsNullOrEmpty(key))return;
+            if(replay!=null && key==replay.BubbleKey){ClearReplay();return;}
+            if(horkNotice!=null && key==horkNotice.BubbleKey){horkNotice=null;InvalidateVisual();return;}
             dismissed[key]=DateTime.UtcNow.AddHours(1);
             InvalidateVisual();
         }
@@ -205,8 +278,19 @@ namespace LocalWatch
                 .Take(6).Concat(Losses.Where(VisibleBubble).Take(3)).ToList();
             var tracks=Intel.Tracks.Where(t=>OnMap(t.Stops.Last().At)).Take(6).ToList();
             foreach(var track in tracks)Trail(d,track,now);
-            if(shown.Count==0 || (Projecting&&!ShowBubbles))return;
+            if(Projecting&&!ShowBubbles)shown.Clear();
+            else if(Projecting && !InClusterView && horkNotice!=null && horkNotice.Until>now && OnMap(horkNotice.At)){
+                shown.RemoveAll(s=>s.At==horkNotice.At && (s.SpecialWatch || s.Kind=="击毁"));
+                shown.Insert(0,horkNotice);
+            }
+            if(replay!=null && replay.Until>now && Selected==replay.At && OnMap(replay.At)){
+                shown.RemoveAll(s=>s.At==replay.At);
+                shown.Insert(0,replay);
+            }
+            if(shown.Count==0)return;
             var taken=new List<Rect>();
+            var hud=DistanceBounds;
+            if(!hud.IsEmpty)taken.Add(hud);
             var points=(cluster??InBox(x,y,ActualWidth/(2*zoom),ActualHeight/(2*zoom))).Select(P).Where(p=>Inside(p)).ToList();
             foreach(var a in Local.Keys.Select(id=>map.Stars[id]).Concat(new[]{Home,Selected}).Where(OnMap)){
                 var anchor=P(a);
@@ -221,6 +305,7 @@ namespace LocalWatch
                 var dot=P(step.At);taken.Add(new Rect(dot.X-16,dot.Y-14,32,35));
             }
             foreach(var item in shown){
+                var notice=item as EventBubble;
                 var bucket=item as BucketBubble;
                 bool ess=item.EssTheft && essItems.Contains(item);
                 var itemWatches=ess?new List<PilotWatch>():watches.Where(w=>w.Latest==item).OrderByDescending(w=>w.Rank).ToList();
@@ -231,18 +316,20 @@ namespace LocalWatch
                 double left=ess?(item.EssDurationSeconds>0?(item.EssEndUtc-now).TotalSeconds:(Math.Max(duration,360)-age)):
                     focus?(watch.Until-now).TotalSeconds:missing?(item.SafeAt-now).TotalSeconds:
                     clear?(Math.Min(duration,12)-clearAge):(bucket!=null?BucketBubble.Seconds:loss?lossSeconds:duration)-age;
+                if(notice!=null)left=(notice.Until-now).TotalSeconds;
                 if(left<=0)continue;
                 var p=P(item.At);
-                var track=tracks.FirstOrDefault(t=>t.Stops.Last().At==item.At && item.Targets.Contains(t.Target,StringComparer.OrdinalIgnoreCase));
+                var track=notice==null?tracks.FirstOrDefault(t=>t.Stops.Last().At==item.At && item.Targets.Contains(t.Target,StringComparer.OrdinalIgnoreCase)):null;
                 bool crowd=!ess&&!loss&&!clear&&!missing&&item.Crowd,valuable=!ess&&!loss&&!clear&&!missing&&item.HighValue,special=!ess&&!loss&&!clear&&!missing&&item.SpecialWatch;
                 bool lowPri=bucket==null&&!ess&&!loss&&!clear&&!missing&&!focus&&!crowd&&!valuable&&!special&&Intel.LowPriority.Contains(item.At.Id);
                 bool soloFocus=focus && item.Targets.Length<2;
                 string accent=ess?"#FCD34D":special?"#F5D0FE":crowd?"#FFE2E7":valuable?"#FFDE62":soloFocus?"#FFB4EC":loss?"#FFB8A0":clear?"#6AE6C5":missing?"#EAB308":lowPri?"#A1A1AA":track!=null?"#FFD16F":"#FF9486";
                 string border=ess?"#F59E0B":special?"#C026D3":crowd?"#E33652":valuable?"#E9B532":soloFocus?"#E475CA":loss?"#C06651":clear?"#3CA58F":missing?"#854D0E":lowPri?"#52525B":track!=null?"#CD9341":"#CF6859";
                 string jumpTag=item.JumpBadge==""?"":" "+item.JumpBadge;
-                string statusTitle=ess?item.EssTitle:special?(String.IsNullOrEmpty(item.SpecialTag)?"霍尔吉森特别活动":item.SpecialTag):crowd?"大量敌对 "+item.Quantity:focus?watch.Level:valuable?"高价值舰型":loss?"zKB 损失":clear?"星系安全":missing?item.Kind:
+                string statusTitle=ess?item.EssTitle:special?(String.IsNullOrEmpty(item.SpecialTag)?"霍尔吉森活动报告":item.SpecialTag):crowd?"大量敌对 "+item.Quantity:focus?watch.Level:valuable?"高价值舰型":loss?"zKB 损失":clear?"星系安全":missing?item.Kind:
                     lowPri?(item.IsShuttle?"穿梭机 低优":"无威胁 低优"):track!=null?"连续报点":"危险报告";
                 if(bucket!=null)statusTitle=bucket.Kind;
+                if(notice!=null){statusTitle=notice.Heading;accent=notice==replay?"#9FDCFF":"#F5D0FE";border=notice==replay?"#53B6E5":"#C026D3";lowPri=false;}
                 string title=item.Place+jumpTag+"  "+(Intel.SquadRows.Contains(item.BubbleKey)?"小队 · ":"")+statusTitle;
                 string hull=item.Hull;
                 if(focus && hull=="")hull=watch.Evidence.Hull;
@@ -264,11 +351,20 @@ namespace LocalWatch
                 if(focus && item.SpecialTag.StartsWith("前往 ",StringComparison.Ordinal))row+=" · "+item.SpecialTag;
                 var bridge=item.BridgeHint(BridgeEndpoints);
                 if(bridge!="")row=bridge+" · "+row;
+                if(notice!=null)row=notice.Line;
                 double width=Math.Min(ActualWidth-15,scan?360:clear?224:pilots.Length>0?344:ess?268:missing?248:crowd?272:focus||track!=null?264:lowPri?242:loss?250:254);
+                if(notice!=null)width=Math.Min(ActualWidth-15,344);
                 if(jumpTag!="")width=Math.Min(ActualWidth-15,width+(item.ShowOutbound?105:28));
                 double pilotHeight=pilots.Sum(name=>PilotRowHeight(item,name));
                 double height=clear?32:33+pilotHeight+20*((row!=""?1:0)+(detail!=""?1:0)+(scan?1:0));
                 Rect box=ChooseBox(p,width,height,taken,points);
+                // Prioritize a requested event over labels, but never over the distance HUD.
+                if(box.IsEmpty && notice!=null){
+                    pilots=new string[0];height=53;
+                    double bottom=hud.IsEmpty?ActualHeight:hud.Top;
+                    box=new Rect(Math.Max(6,Math.Min(ActualWidth-width-6,p.X-width/2)),p.Y<bottom/2?Math.Max(6,bottom-height-9):6,width,height);
+                    if(box.IntersectsWith(hud) || (notice!=replay && replay!=null && taken.Any(b=>b.IntersectsWith(box))))continue;
+                }
                 if(box.IsEmpty)continue;
                 taken.Add(box);
                 var edge=new Point(Math.Min(box.Right-12,Math.Max(box.Left+12,p.X)),p.Y<box.Top?box.Top:box.Bottom);
@@ -298,7 +394,10 @@ namespace LocalWatch
                     foreach(string name in pilots)top+=DrawPilot(d,item,name,new Point(box.X+10,top),width-20);
                     if(scan){d.DrawText(Note("DScan  "+item.Scan.Summary,"#67E8F9",12,width-20),new Point(box.X+10,top));top+=20;}
                     if(row!=""){d.DrawText(Note(row,ess?"#FDE68A":valuable?"#FFDF6A":lowPri?"#A1A1AA":missing?"#FDE68A":"#F6F2E9",13,width-20),new Point(box.X+10,top));top+=20;}
-                    if(detail!="")d.DrawText(Note(detail,accent,11.5,width-20),new Point(box.X+10,top));
+                    if(detail!=""){
+                        d.DrawText(Note(detail,accent,11.5,width-20),new Point(box.X+10,top));
+                        if(soloFocus && watch.Interdictor==null && watch.Name!="")DrawReviewHit(watch.Name,watch.Verification,new Point(box.X+10,top),11.5,width-20);
+                    }
                 }
                 d.Pop();
             }

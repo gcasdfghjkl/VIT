@@ -24,9 +24,20 @@ namespace LocalWatch
                 "missing, sparse, dim and unrelated ink are not white evidence");
             Check(vote(new[]{0xFFFFFF,0xEEEEEE,0xBBBBBB,0})==LinkInk.Plain &&
                 vote(new[]{0xFFFFFF,0xEEEEEE,0xBBBBBB,0xD98D00,0xD98D00})==LinkInk.Unknown,"require a clear neutral foreground for white");
+            Check(vote(Enumerable.Repeat(0xD98D00,20).Concat(Enumerable.Repeat(0xFFFFFF,3)).ToArray())==LinkInk.Unknown &&
+                vote(Enumerable.Repeat(0xFFFFFF,20).Concat(Enumerable.Repeat(0xD98D00,3)).ToArray())==LinkInk.Unknown,
+                "mixed white and gold foregrounds cannot turn a merged OCR box into a pilot or a retraction");
             using(var blank=new Bitmap(16,16,PixelFormat.Format32bppRgb)){
                 var reader=new ScreenReader();var zone=new Zone();var first=reader.ReadImage(blank,zone);
                 Check(first.SampleId>0 && reader.ReadImage(blank,zone).SampleId==first.SampleId,"cache reuse keeps the same OCR sample");
+                first.NeedsReview=true;
+                Check(reader.ReadImage(blank,zone)==first,"reusing the same bitmap cannot confirm pending white evidence");
+                using(var fresh=(Bitmap)blank.Clone()){
+                    var next=reader.ReadImage(fresh,zone,true);
+                    Check(next.SampleId>first.SampleId && reader.ReadImage(fresh,zone,true)==next,
+                        "pending review bypasses the static-image cache for exactly one fresh capture");
+                    first=next;
+                }
                 blank.SetPixel(0,0,Color.White);
                 Check(reader.ReadImage(blank,zone).SampleId>first.SampleId,"changed pixels create an independent OCR sample");
             }
@@ -116,6 +127,9 @@ namespace LocalWatch
             var revoke=new ScreenFrame();revoke.Rows.Add(new[]{white(du.Text)});
             var withdrawn=revoke.Match(atlas,new[]{du},new[]{"forbidden"})[du];
             Check(withdrawn.Colored && withdrawn.DuPilot==null && !ChannelIntel.Accepts(withdrawn,new[]{"forbidden"}),"all-white DU revocation reaches replay even without keyword exemption");
+            revoke.Rows[0]=new[]{white("Vex Marlow"),new ScreenWord("DU",LinkInk.Channel)};
+            Check(revoke.Match(atlas,new[]{du},new[]{"forbidden"})[du].DuPilot==null,
+                "a white name also revokes a keyword-exempt DU on a mixed row");
             var retry=new ScreenFrame();retry.Rows.Add(new[]{gold("Vex Marlow"),white("DU")});
             retry.BeginEngine();retry.Rows.Add(new[]{white(du.Text)});
             Check(retry.Match(atlas,new[]{du},new string[0]).Count==0,"equally reliable language conflict is inconclusive");

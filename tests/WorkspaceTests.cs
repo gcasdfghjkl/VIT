@@ -16,7 +16,7 @@ namespace LocalWatch
     {
         static void DeleteChecks()
         {
-            var cfg=new Settings();
+            var cfg=new Settings{FirstRunSeen=true,LocalPreview=true,PreviewAccepted=true,LocalRiskAccepted=true};
             var board=new Dashboard(cfg,false);
             var w=board.Main;
             w.Width=1618;w.Height=960;
@@ -34,7 +34,6 @@ namespace LocalWatch
             var zones=Enumerable.Range(0,7).Select(i=>board.Commit(null,new Zone{
                 X=i==0?-300:i*184,Y=80,Width=168,Height=174,NameStart=18,Device=@"\\.\DISPLAY"+(i==0?2:1),
                 Enabled=i!=2,Location=new Place{Manual=i<2?"NFM-0V":"H-5GUI"}})).ToArray();
-            cfg.LocalPreview=cfg.PreviewAccepted=cfg.LocalRiskAccepted=true;
             click("Mute");board.StartOnce(z=>Sample(1));
             board.Poll(z=>Sample(1));
             Render(w,"delete-before");
@@ -98,12 +97,44 @@ namespace LocalWatch
             }
             var opts=new Settings{FirstRunSeen=true,LocalRiskAccepted=true};
             var automatic=new Dashboard(opts,false);
+            var main=automatic.Main;
+            Action<string> press=name=>main.Get<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var monitor=main.Get<StackPanel>("LocalMonitorPanel");
+            var manager=main.Get<StackPanel>("ZoneManager");
+            var editor=main.Get<TextBox>("Message");
+            var split=main.Get<Grid>("Modules").RowDefinitions[1];
+            Check(monitor.Visibility==Visibility.Collapsed && manager.Visibility==Visibility.Collapsed &&
+                main.Get<Button>("ManageZones").Visibility==Visibility.Collapsed && main.Get<FrameworkElement>("RosterSize").Visibility==Visibility.Collapsed && split.Height.Value==0,
+                "preview off reclaims monitor and splitter rows");
+            Check(!editor.IsReadOnly && editor.Text=="" && !main.Get<Button>("CopyAlert").IsEnabled && main.Get<Button>("SetPlace").Visibility==Visibility.Visible,
+                "empty manual alert is editable but not copyable");
+            var fields=main.Get<TextBlock>("ScreenFields");
+            var fieldPanel=main.Get<Border>("ScreenFieldsPanel");
+            automatic.Tactical.RefreshScreenFields(new[]{new Signal{Time=DateTime.UtcNow,At=automatic.Tactical.Map.Find("Jita"),Channel="Fleet",Hull="剑齿虎级",
+                WhiteMask="||||||| just chatting",AmberPilots=new[]{"Sky One"},Targets=new[]{"Sky One","just chatting"}}});
+            Check(fields.Text=="" && fieldPanel.Visibility==Visibility.Collapsed,"field preview stays closed by default");
+            press("ScreenFieldsButton");Render(main,"screen-fields");
+            Check(fieldPanel.Visibility==Visibility.Visible && fields.Text.Contains("Jita") && fields.Text.Contains("剑齿虎级") && fields.Text.Contains("角色　Sky One\n白字　just chatting"),"screen preview separates amber links from chat and inferred targets");
+            automatic.Tactical.RefreshScreenFields(null);
+            Check(!fields.Text.Contains("Sky One"),"old frame cleared when enhancement unavailable");
+            press("ScreenFieldsButton");
+            automatic.Tactical.Chart.Selected=automatic.Tactical.Map.Find("Jita");
+            editor.Text="nv";editor.Select(0,0);press("SetPlace");automatic.RefreshReport();
+            Check(automatic.AlertText()=="Jita nv" && main.Get<Button>("CopyAlert").IsEnabled && opts.Zones.Count==0 && !opts.LocalAllowed(),
+                "insert map system without configuring, capturing or overwriting the draft on refresh");
+            press("ResetMessage");editor.Text="  ";
+            Check(automatic.AlertText()=="" && !main.Get<Button>("CopyAlert").IsEnabled,"blank quick alert blocks clipboard write");
+            editor.Text="Jita manual";
             Check(!opts.LocalAllowed() && !automatic.Main.Get<CheckBox>("AutoMonitor").IsEnabled,"old acceptance does not opt in");
             Check(Settings.Parse("{\"FirstRunSeen\":true,\"LocalRiskAccepted\":true,\"AutoMonitor\":false}").LocalAllowed(),"upgrade keeps prior consent");
             Check(!Settings.Parse("{\"FirstRunSeen\":true,\"LocalRiskAccepted\":true,\"LocalPreview\":false}").LocalAllowed(),"preserve explicitly disabled preview");
-            Check(!automatic.SetLocalPreview(true,n=>n==1) && !opts.LocalAllowed(),"preview cancellation");
+            Check(!automatic.SetLocalPreview(true,n=>n==1) && !opts.LocalAllowed() && monitor.Visibility==Visibility.Collapsed && automatic.AlertText()=="Jita manual","preview cancellation preserves draft");
             int prompts=0;
             Check(automatic.SetLocalPreview(true,n=>{prompts++;return true;}) && prompts==2 && opts.LocalAllowed(),"two explicit preview steps");
+            Check(monitor.Visibility==Visibility.Visible && manager.Visibility==Visibility.Visible && split.Height.Value==9 && editor.IsReadOnly && !editor.CanUndo && automatic.AlertText()=="",
+                "consent restores setup, not a manual copy or auto-start");
+            Render(main,"local-enabled");
+            Check(editor.TranslatePoint(new System.Windows.Point(),monitor).Y>=monitor.ActualHeight,"quick alert below enabled monitor, not on top of it");
             automatic.Main.Get<Button>("Mute").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             automatic.Commit(null,new Zone{Device="one",Width=168,Height=174,Location=new Place{Manual="Jita"}});
             automatic.Commit(null,new Zone{Device="two",Width=168,Height=174,Location=new Place{Manual="Amarr"}});
@@ -117,9 +148,16 @@ namespace LocalWatch
             Check(calls==2,"no second start");
             automatic.Poll(capture);
             Check(automatic.Areas[0].Alarm.Level==3 && automatic.Areas[1].Alarm.Level==3,"automatic monitoring runs actual scan");
+            press("DeleteZones");automatic.Areas[0].Card.Get<CheckBox>("MarkDelete").IsChecked=true;
             automatic.SetLocalPreview(false,n=>false);automatic.Poll(capture);
             Check(!opts.LocalAllowed() && calls==4 && opts.Zones.Count==3 && automatic.Areas.All(a=>a.Live==null),"preview off stops capture but preserves zones");
+            Check(manager.Visibility==Visibility.Collapsed && monitor.Visibility==Visibility.Collapsed && main.Get<Grid>("DeletePanel").Visibility==Visibility.Collapsed &&
+                automatic.AlertText()=="Jita manual" && !editor.CanUndo && automatic.Tactical.Chart.Local.Count==0 && !main.Get<Button>("CopyNames").IsEnabled,
+                "manual mode restores only the manual draft and drops local selections, counts and undo history");
             Check(automatic.SetLocalPreview(true,n=>false) && opts.LocalAllowed(),"accepted preview can be re-enabled");
+            Check(manager.Visibility==Visibility.Collapsed && monitor.Visibility==Visibility.Visible && main.Get<Button>("ManageZones").Visibility==Visibility.Visible &&
+                main.Get<FrameworkElement>("RosterSize").Visibility==Visibility.Visible && editor.IsReadOnly && !main.Get<Button>("CopyAlert").IsEnabled,
+                "re-enable saved zones without a stale alert or deletion mode");
             automatic.StartOnce(capture);
             Check(calls==4 && automatic.Areas.All(a=>a.Live==null) && (string)automatic.Main.Get<Button>("Toggle").Content=="开始监控","manual stop survives redisplay");
             var auto=automatic.Main.Get<CheckBox>("AutoMonitor");

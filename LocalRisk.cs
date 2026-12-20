@@ -64,7 +64,7 @@ namespace LocalWatch
             if(config.LocalAllowed())return true;
             Main.Get<Grid>("OptionsBar").Visibility=Visibility.Visible;
             Main.Get<CheckBox>("LocalPreview").Focus();
-            Log("请先在声音与预警设置中开启「本地预警（灰度）」。",true);
+            Log("请先在声音与预警设置中勾选「启用本地预警功能（灰度）」。",true);
             return false;
         }
         internal bool SetLocalPreview(bool enable,Func<int,bool> ask)
@@ -79,7 +79,13 @@ namespace LocalWatch
                 }
                 if(enable)config.PreviewAccepted=config.LocalRiskAccepted=true;
                 config.LocalPreview=enable;
-                if(!enable && running)Toggle();
+                if(!enable){
+                    if(running)Toggle();
+                    else{foreach(var area in Areas)area.Clear();ResetIntel();}
+                    var banner=Main.Get<Border>("HorkBanner");
+                    if((banner.Tag as string??"").StartsWith("local/"))banner.Visibility=Visibility.Collapsed;
+                }
+                else RefreshReport();
                 UpdatePreviewControls();Save();return true;
             }finally{confirmingLocalRisk=false;}
         }
@@ -88,7 +94,12 @@ namespace LocalWatch
             bool allowed=config.LocalAllowed();
             Main.Get<CheckBox>("LocalPreview").IsChecked=allowed;
             Main.Get<CheckBox>("AutoMonitor").IsEnabled=allowed;
-            Main.Get<Button>("Toggle").ToolTip=allowed?"启动或停止本地名单监控":"在声音与预警设置中开启本地预警（灰度）";
+            var visibility=allowed?Visibility.Visible:Visibility.Collapsed;
+            Main.Get<StackPanel>("LocalMonitorPanel").Visibility=visibility;
+            Main.Get<Button>("ManageZones").Visibility=visibility;
+            SetRosterSplitter(allowed);
+            SetZones(allowed && !AnyZone(),false);
+            Main.Get<Button>("Toggle").ToolTip="启动或停止本地名单监控";
             if(!running)SetState(allowed?"未启动":"灰度关闭","#99ABC4");
         }
     }

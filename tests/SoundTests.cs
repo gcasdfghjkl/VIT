@@ -118,6 +118,84 @@ namespace LocalWatch
             Check(board.History.Count==0 && body.Text=="" && rows.Visibility==Visibility.Visible && win.Get<TextBlock>("HistoryEmpty").Visibility==Visibility.Visible,"clear resets detail and list");
             board.Main.Close();
         }
+        static void KillLinkChecks(Universe atlas)
+        {
+            var board=new Dashboard(new Settings(),false,atlas);
+            var t=board.Tactical;var chart=t.Chart;var now=DateTime.UtcNow;
+            var hork=atlas.Find("Horkkisen");var home=chart.Home;
+            var msg=new Signal{Time=now.AddSeconds(-25),Pilot="Scout",Channel="Fleet",Text="Kill: Test Victim (Sabre)"};
+            ChannelIntel.Analyze(atlas,msg,false,null,new string[0]);
+            board.RecordSound(1,-1,false,"击毁消息",new SoundSite("Fleet",-1){Report=msg},msg.Text,hasSystem:false);
+            var entry=board.History.Single();var win=board.PrepareHistory();
+            var link=win.Get<Button>("HistoryPrimary");board.ShowHistoryDetail(entry);
+            Check(entry.Kill.Victim=="Test Victim" && entry.Kill.Hull==Ships.Name(22456) && link.Visibility==Visibility.Collapsed,"pending victim exact hull parsed without a fabricated link");
+            entry.Kill.VictimId=99;
+            Func<int,long,int,int,Battle> km=(id,victim,ship,ago)=>new Battle{Id=id,VictimId=victim,ShipId=ship,Time=now.AddSeconds(-ago),SystemId=hork.Id};
+            board.MatchPendingKills(km(1,98,22456,30));board.MatchPendingKills(km(2,99,638,30));board.MatchPendingKills(km(3,99,22456,500));
+            Check(entry.Primary==null && !entry.HasSystem,"reject wrong victim, hull and time");
+            var hit=km(4,99,22456,30);t.Add(hit);board.MatchPendingKills(hit);
+            Check(entry.Primary==hit.Link && entry.HasSystem && entry.Place==hork.Name && link.Visibility==Visibility.Visible && (string)link.ToolTip==hit.Link,"late KM updates open detail and fills missing system");
+            board.MatchPendingKills(km(5,99,22456,48));
+            Check(entry.Primary==null && !entry.HasSystem && link.Visibility==Visibility.Collapsed && entry.Body.Contains("无法唯一"),"withdraw ambiguous match including stale button");
+            msg.Text="<url=killReport:111:hash>Kill: Test Victim (Sabre)</url>";
+            Check(KillMatch.ExplicitLink(msg)=="https://zkillboard.com/kill/111/","native KM ID opens canonical zKB path");
+            msg.Text+=" https://zkillboard.com/kill/112/";
+            Check(KillMatch.ExplicitLink(msg)==null && new KillMatch(msg).Ambiguous,"multiple different IDs never guessed");
+            var special=board.History.First(e=>e.Primary==hit.Link);
+            Render(board.Main,"hork-live");
+            Check(chart.HorkFlashing && chart.HorkBackdropActive && chart.CloseButtons.Any(b=>b.Item2.StartsWith("hork/")),"live Horkkisen strike and animated flash/backdrop on ring map");
+            var savedTheme=Themes.Current;
+            foreach(var palette in Themes.All){
+                board.ApplyTheme(palette.Id,false);chart.InvalidateVisual();Render(board.Main,"hork-"+palette.Id);
+                Check(chart.HorkBackdropActive,"Horkkisen backdrop renders in theme "+palette.Id);
+            }
+            board.ApplyTheme(savedTheme.Id,false);
+            foreach(var mode in new[]{0,1,2,3}){
+                if(mode==0)chart.All();else t.OpenCluster(mode);
+                Check(!chart.HorkBackdropActive,"Horkkisen backdrop stays out of non-4H mode "+mode);
+                t.Select(hork,true,false,true);
+                Check(chart.Projecting && !chart.InClusterView && chart.Selected==hork && chart.InProjection(hork),"all Horkkisen selections choose 4-H umbrella from mode "+mode);
+            }
+            chart.FitProjection(atlas.Find("Jita"));t.Select(hork,true,false,true);
+            Check(chart.Rally.Id==30000240 && chart.InProjection(hork) && chart.HorkBackdropActive,"Horkkisen selection also replaces a custom umbrella center");
+            t.Select(atlas.Find("Jita"),true,false,true);chart.ShowBubbles=false;
+            int n=board.History.Count;var frame=chart.Intel;
+            win.Get<Button>("HistoryBack").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Render(win,"events-links");
+            var rows=win.Get<ListBox>("HistoryRows");
+            var row=(ListBoxItem)rows.ItemContainerGenerator.ContainerFromItem(special);
+            var button=FindEventLink(row);
+            Check(button!=null && button.Visibility==Visibility.Visible,"known system link rendered");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Render(board.Main,"hork-replay");
+            Check(chart.Projecting && !chart.InClusterView && chart.Selected==hork && chart.Home==home && frame==chart.Intel && n==board.History.Count && rows.Visibility==Visibility.Visible,"link selects Horkkisen in 4-H without new activity or detail navigation");
+            var replay=chart.CloseButtons.Single(b=>b.Item2.StartsWith("replay/"));
+            Check(!chart.DistanceBounds.IsEmpty && !new Rect(replay.Item1.Right-343,replay.Item1.Top-1,344,53).IntersectsWith(chart.DistanceBounds),"replay avoids measured distance strip");
+            chart.DismissBubble(replay.Item2);special.Time=now.AddHours(-2);board.SelectHistory(special);Render(board.Main,"hork-reopen");
+            Check(chart.CloseButtons.Any(b=>b.Item2.StartsWith("replay/") && b.Item2!=replay.Item2),"dismissed and expired event reopens");
+            chart.ExpireKills(now.AddHours(1));Render(board.Main,"hork-expire");
+            Check(!chart.HorkFlashing && !chart.HorkBackdropActive && !chart.CloseButtons.Any(),"flash, backdrop and explicit replay expire even with normal bubbles disabled");
+            var plain=new Signal{Channel="Fleet",Pilot="Scout",Time=now,Kind="危险",At=hork,Text="Horkkisen hello",Targets=new[]{"hello"}};
+            t.ShowLog(new System.Collections.Generic.List<Signal>{msg,plain},"test");
+            Render(board.Main,"channel-km");
+            var channel=board.Main.Get<ListBox>("ChannelLog");
+            Func<int,Button> action=i=>FindEventLink(channel.ItemContainerGenerator.ContainerFromIndex(i));
+            Check(action(0)!=null && action(0).Visibility==Visibility.Visible && action(1)!=null && action(1).Visibility==Visibility.Collapsed,"channel link reserved only for kill messages");
+            var provisional=board.History.First(e=>e.ReportKey==plain.BubbleKey);
+            board.SelectHistory(provisional);board.ShowHistoryDetail(provisional);
+            board.RetractHistory(new[]{plain});Render(board.Main,"corrected-event");
+            Check(!board.History.Contains(provisional) && board.History.Contains(special) && rows.Visibility==Visibility.Visible && !chart.CloseButtons.Any(b=>b.Item2.StartsWith("replay/")),"white retraction clears stale pilot details and replay only for corrected report");
+            board.Main.Close();
+        }
+        static Button FindEventLink(DependencyObject node)
+        {
+            if(node==null || node is Button)return node as Button;
+            for(int i=0;i<System.Windows.Media.VisualTreeHelper.GetChildrenCount(node);i++){
+                var found=FindEventLink(System.Windows.Media.VisualTreeHelper.GetChild(node,i));
+                if(found!=null)return found;
+            }
+            return null;
+        }
         static void AudioPreview()
         {
             using(var stream=new MemoryStream())
@@ -146,7 +224,7 @@ namespace LocalWatch
                 stream.SetLength(0);stream.Position=0;
                 foreach(Cue cue in new[]{Cue.Initial,Cue.Details,Cue.Suspected,Cue.Confirmed,Cue.Horkkisen,Cue.Clear,Cue.Local,Cue.MassEntry,Cue.KillBurst,Cue.Wormhole,Cue.BigLoss}){
                     var clip=Chime.Wave(2,Settings.DefaultVolume,cue);
-                    Check(Chime.Duration(2,cue)==(clip.Length-44)*500/22050 && Chime.Duration(2,cue)<1000,"WAV duration agrees with cooldown: "+cue);
+                    Check(Chime.Duration(2,cue)==(clip.Length-44)*500/22050 && Chime.Duration(2,cue)<(cue==Cue.Horkkisen?2500:1000),"WAV duration agrees with cooldown: "+cue);
                     Check(Chime.Wave(2,0,cue).Skip(44).All(b=>b==0),"silent PCM: "+cue);
                     var full=Chime.Wave(2,100,cue);
                     Check(Enumerable.Range(0,(full.Length-44)/2).Max(i=>Math.Abs((int)BitConverter.ToInt16(full,44+2*i)))<30000,"peak headroom: "+cue);
@@ -160,6 +238,9 @@ namespace LocalWatch
                 var ordinary=Chime.Wave(1,30,Cue.KillReport).Skip(44).ToArray();
                 Check(pcm(Cue.Details).Take(ordinary.Length).SequenceEqual(ordinary) && pcm(Cue.MassEntry).Take(pcm(Cue.Local).Length).SequenceEqual(pcm(Cue.Local)),"two motif families");
                 Check(new[]{Cue.Confirmed,Cue.Horkkisen}.All(c=>pcm(c).Take(17640).SequenceEqual(pcm(Cue.Suspected).Take(17640))),"covert shared opening");
+                var horkPcm=pcm(Cue.Horkkisen);int part=horkPcm.Length/3;
+                Check(Chime.Duration(3,Cue.Horkkisen)==2400 && horkPcm.Take(part).SequenceEqual(horkPcm.Skip(part).Take(part)) &&
+                    horkPcm.Take(part).SequenceEqual(horkPcm.Skip(2*part)),"Horkkisen activity plays exactly three complete identical motifs");
                 Check(Chime.Duration(1,Cue.KillReport)==220 && Chime.Duration(1,Cue.Initial)==400 && pcm(Cue.OwnLoss).SequenceEqual(pcm(Cue.Initial)),"far sustained note separate from ordinary KM");
                 Check(Chime.Duration(1,Cue.Clear)==500 && Chime.Duration(1,Cue.Wormhole)==480,"three clear notes and tighter wormhole sweeps");
                 File.WriteAllBytes("check/local-entry.wav",Chime.Wave(3,Settings.DefaultVolume,Cue.Local));

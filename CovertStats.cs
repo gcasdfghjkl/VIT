@@ -68,7 +68,18 @@ namespace LocalWatch
         {
             internal string Name;
             internal DateTime Until;
-            internal ActivityTags Stats;
+            internal HistoryReview Review;
+        }
+        internal struct HistoryReview
+        {
+            internal ActivityTags Tags;
+            internal string Detail,Status;
+            internal HistoryReview WithEvidence(long id,DateTime now)
+            {
+                var check=this;
+                check.Tags=WithLosses(Tags,id,now);
+                return check;
+            }
         }
         static readonly Dictionary<long,Dictionary<long,Loss>> evidence=new Dictionary<long,Dictionary<long,Loss>>();
         static readonly Dictionary<long,CachedHistory> history=new Dictionary<long,CachedHistory>();
@@ -115,7 +126,7 @@ namespace LocalWatch
                 rows[id]=new Loss{Time=time,Scout=scout,Covert=covert};
             }
         }
-        internal static void ReadLossPage(string json,long pilot,DateTime now)
+        internal static bool ReadLossPage(string json,long pilot,DateTime now)
         {
             var rows=new JavaScriptSerializer{RecursionLimit=30,MaxJsonLength=MaxBody}.DeserializeObject(json) as object[];
             if(rows==null || pilot<=0)throw new FormatException("zKB 损失格式异常");
@@ -133,6 +144,7 @@ namespace LocalWatch
                 }catch(FormatException){}
             }
             if(!valid)throw new FormatException("zKB 损失无法核实");
+            return rows.Length!=0;
         }
         internal static ActivityTags WithLosses(ActivityTags tags,long pilot,DateTime now)
         {
@@ -160,35 +172,71 @@ namespace LocalWatch
             if(tags.Throttled && retryAfter>tags.RecheckAt)tags.RecheckAt=retryAfter;
             return tags;
         }
+        // Explanations travel with the same check/cache entry as the counts. Never
+        // infer an API result from historical counters or display raw server text.
+        internal static string ReviewDetail(ActivityTags tags,string statsIssue="",string lossIssue="")
+        {
+            var lines=new List<string>();
+            if(tags.StatsOk){
+                if(!tags.WhiteKnown && !tags.BlackKnown && !tags.BlopsKnown)lines.Add("zKB 统计：诱导和 BLOPS 均无数据。");
+                lines.Add("白诱导（cyno.standard）："+(tags.WhiteKnown?tags.White.ToString():"未返回或为空"));
+                lines.Add("黑诱导（cyno.covert）："+(tags.BlackKnown?tags.Black.ToString():"未返回或为空"));
+                lines.Add("黑隐火力（activityTags.blops）："+(tags.BlopsKnown?tags.Blops.ToString():"未返回或为空"));
+            }else{
+                lines.Add("zKB 统计："+(statsIssue!=""?statsIssue:tags.Throttled?"限流，暂不可用":"查询失败"));
+                lines.Add("本次未知：白诱导、黑诱导、BLOPS 次数。");
+            }
+            lines.Add("zKB 损失首页："+(lossIssue!=""?lossIssue:tags.PageOk?"已读取，仅供核对舰损和隐秘诱导装配。":tags.Throttled?"限流，暂不可用":"查询失败"));
+            if(!tags.WhiteKnown || !tags.BlackKnown || !tags.BlopsKnown || !tags.StatsOk)
+                lines.Add("未知不等于 0；只有明确返回 0 才记为零。");
+            return String.Join("\n",lines);
+        }
+        static string ReviewFailure(Exception error)
+        {
+            if(blockedUntil>DateTimeOffset.UtcNow)return "zKB 限流或拒绝访问，等待重试。";
+            if(error is OperationCanceledException)return "请求超时。";
+            if(error is HttpRequestException)return "请求失败，未取得有效响应。";
+            if(error is FormatException && (error.Message=="zKB 角色 ID 不匹配" || error.Message=="zKB 角色名不匹配" || error.Message=="zKB 标签重复"))return error.Message;
+            if(error is FormatException || error is ArgumentException || error is InvalidOperationException)
+                return "响应格式或角色信息校验失败。";
+            return "查询失败，原因未知。";
+        }
         static async Task<ActivityTags> History(long id,string name,CancellationToken token)
+        {
+            return (await ReviewHistory(id,name,token).ConfigureAwait(false)).Tags;
+        }
+        internal static async Task<HistoryReview> ReviewHistory(long id,string name,CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             if(id<=0 || String.IsNullOrWhiteSpace(name))throw new ArgumentException("角色未核实");
             CachedHistory cached;
             lock(history)history.TryGetValue(id,out cached);
             if(cached!=null && cached.Until>DateTime.UtcNow && String.Equals(name,cached.Name,StringComparison.OrdinalIgnoreCase))
-                return WithLosses(cached.Stats,id,DateTime.UtcNow);
-            var tags=new ActivityTags();bool statsOk=false,pageOk=false;
+                return cached.Review.WithEvidence(id,DateTime.UtcNow);
+            var tags=new ActivityTags();bool statsOk=false,pageOk=false,statsEmpty=false;
+            string statsIssue="",lossIssue="";
             try{
-                tags=ParseTags(await ZkbGet("https://zkillboard.com/api/stats/characterID/"+id+"/kills/",token).ConfigureAwait(false),id,name);
-                statsOk=true;
-            }catch(Exception){token.ThrowIfCancellationRequested();}
+                string json=await ZkbGet("https://zkillboard.com/api/stats/characterID/"+id+"/kills/",token).ConfigureAwait(false);
+                string body=json.Trim();
+                if(body=="[]" || body=="{}" || body=="null"){statsEmpty=true;statsIssue="无数据，未返回角色统计。";}
+                else{tags=ParseTags(json,id,name);statsOk=true;}
+            }catch(Exception ex){token.ThrowIfCancellationRequested();statsIssue=ReviewFailure(ex);}
             // One full loss page only. A short/partial page is never proof of safety.
             try{
                 var page=await ZkbGet("https://zkillboard.com/api/losses/characterID/"+id+"/page/1/",token).ConfigureAwait(false);
-                ReadLossPage(page,id,DateTime.UtcNow);
+                if(!ReadLossPage(page,id,DateTime.UtcNow))lossIssue="本页无数据，不代表没有损失。";
                 pageOk=true;
-            }catch(Exception){token.ThrowIfCancellationRequested();}
+            }catch(Exception ex){token.ThrowIfCancellationRequested();lossIssue=ReviewFailure(ex);}
             token.ThrowIfCancellationRequested();
             var now=DateTime.UtcNow;
             tags=CheckedSources(tags,statsOk,pageOk,now,blockedUntil.UtcDateTime);
-            var result=WithLosses(tags,id,now);
-            if(!statsOk && !pageOk)return result;
-            lock(history){
+            var result=new HistoryReview{Tags=tags,Detail=ReviewDetail(tags,statsIssue,lossIssue),
+                Status=statsEmpty && pageOk?"部分核验 · 统计无数据":tags.Verification};
+            if(statsOk || pageOk)lock(history){
                 if(history.Count>=512)history.Remove(history.OrderBy(p=>p.Value.Until).First().Key);
-                history[id]=new CachedHistory{Name=name,Stats=tags,Until=tags.RecheckAt};
+                history[id]=new CachedHistory{Name=name,Until=tags.RecheckAt,Review=result};
             }
-            return result;
+            return result.WithEvidence(id,now);
         }
     }
 }

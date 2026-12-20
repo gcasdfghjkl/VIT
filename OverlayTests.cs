@@ -76,20 +76,47 @@ namespace LocalWatch
                 Check(chart.HistoryAt(point)==mark.Item2 && chart.PilotAt(point)==null && chart.TagAt(point)==null,"help hit target isolated");
             }
             Check(chart.RowHistory(report.Clone(),"Atlas Scout")==null,"same system different report");
+            report.Colored=true;
+            var noFields=Threat.CheckedSources(new Threat.ActivityTags{BlopsKnown=true},true,true,now,DateTime.MinValue);
+            frame.Records["Vex Marlow"].Merge(noFields);
+            frame.Records["Vex Marlow"].Verification=noFields.Verification;
+            frame.Records["Atlas Scout"].Merge(Threat.CheckedSources(new Threat.ActivityTags(),false,true,now,DateTime.MinValue));
+            Action<RenderTargetBitmap> checkEnhanced=image=>{
+                Check(chart.ReviewMarks.Count==3 && chart.ReviewMarks[0].Item2.Contains("cyno.standard") &&
+                    chart.ReviewMarks[1].Item2.Contains("等待查询") && chart.ReviewMarks[2].Item2.Contains("统计失败"),"missing, queued and partial review targets follow each pilot");
+                foreach(var link in chart.PilotLinks){
+                    var mark=chart.ReviewMarks.Single(m=>m.Item2.StartsWith(link.Item2+"\n",StringComparison.Ordinal));
+                    var r=mark.Item1;var center=new Point(r.X+r.Width/2,r.Y+r.Height/2);
+                    Check(chart.ReviewAt(center)==mark.Item2 && !chart.PilotLinks.Any(l=>l.Item1.IntersectsWith(r)) &&
+                        !chart.HistoryMarks.Any(h=>h.Item1.IntersectsWith(r)) && !chart.TagButtons.Any(t=>t.Item1.IntersectsWith(r)),"isolated status hover: "+link.Item2);
+                    int x=(int)Math.Ceiling(link.Item1.Right+2),w=(int)r.Left-x;
+                    Check(w>=16,"enhanced badge reserved after ID: "+link.Item2);
+                    var pixels=new byte[w*16*4];image.CopyPixels(new Int32Rect(x,(int)link.Item1.Y,w,16),pixels,4*w,0);
+                    Check(Enumerable.Range(0,w*16).Any(i=>pixels[4*i]>175 && pixels[4*i+1]>155 && pixels[4*i+2]<140),"cyan enhanced badge shares ID line: "+link.Item2);
+                }
+            };
+            chart.InvalidateVisual();chart.UpdateLayout();
+            var enhanced=new RenderTargetBitmap(1100,680,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+            enhanced.Render(chart);checkEnhanced(enhanced);
+            var enhancedPng=new PngBitmapEncoder();enhancedPng.Frames.Add(BitmapFrame.Create(enhanced));
+            using(var file=File.Create("check/enhanced-badge.png"))enhancedPng.Save(file);
             var narrow=new Size(260,680);
             chart.Measure(narrow);chart.Arrange(new Rect(narrow));chart.InvalidateVisual();chart.UpdateLayout();
-            new RenderTargetBitmap(260,680,96,96,System.Windows.Media.PixelFormats.Pbgra32).Render(chart);
+            var compact=new RenderTargetBitmap(260,680,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+            compact.Render(chart);checkEnhanced(compact);
             Check(chart.TagButtons.Count==18 && chart.TagButtons.All(k=>k.Item1.Left>0 && k.Item1.Right<260 &&
                 !chart.PilotLinks.Any(l=>l.Item1.IntersectsWith(k.Item1)) && !chart.HistoryMarks.Any(h=>h.Item1.IntersectsWith(k.Item1))),"minimum chart width preserves compact tag and pilot targets");
             chart.Measure(size);chart.Arrange(new Rect(size));
-            frame.Watches.Remove(area);frame.Watches.Remove(b);report.Targets=new[]{"Vex Marlow"};render();
+            frame.Watches.Remove(area);frame.Watches.Remove(b);report.Targets=new[]{"Vex Marlow"};a.Verification=noFields.Verification;render();
             Check(chart.HistoryMarks.Single().Item1.Top<chart.PilotLinks.Single().Item1.Top,"single pilot keeps header help");
+            Check(chart.ReviewMarks.Single().Item1.Top>chart.PilotLinks.Single().Item1.Bottom && chart.ReviewMarks.Single().Item2.Contains("cyno.covert"),"solo review uses footer rather than duplicating a badge");
             var mixed=new Signal{Time=now,Text="4-HWWF Vex Marlow Shuttle, PilotTwo nv"};
             ChannelIntel.Analyze(atlas,mixed,false,null,new string[0]);
             var normal=IntelFrame.Build(new[]{mixed},now,75,true);
             chart.SetIntel(normal,75);chart.InvalidateVisual();chart.UpdateLayout();
             var bitmap=new RenderTargetBitmap(1100,680,96,96,System.Windows.Media.PixelFormats.Pbgra32);
             bitmap.Render(chart);
+            Check(chart.ReviewMarks.Count==0,"redrawing unrelated pilots clears review hits");
             Check(chart.PilotLinks.Count==2 && chart.TagButtons.Count==12 && !normal.LowPriority.Contains(at.Id),"mixed bubble keeps both pilots and normal priority");
             foreach(var link in chart.PilotLinks){
                 var r=link.Item1;var pixel=new byte[4];
@@ -101,6 +128,18 @@ namespace LocalWatch
             var preview=new CroppedBitmap(bitmap,new Int32Rect((int)close.Right-347,(int)close.Top-5,352,103));
             var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(preview));
             using(var file=File.Create("check/shuttle-rows.png"))encoder.Save(file);
+            // Put the actual sibling HUD over the previously preferred card.
+            var host=new System.Windows.Controls.Grid();host.Children.Add(chart);
+            var hud=new System.Windows.Controls.Border{Width=220,Height=26,HorizontalAlignment=HorizontalAlignment.Left,
+                VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(close.Right-286,close.Top+28,0,0)};
+            host.Children.Add(hud);chart.DistanceHud=hud;
+            host.Measure(size);host.Arrange(new Rect(size));host.UpdateLayout();
+            chart.InvalidateVisual();host.UpdateLayout();bitmap.Render(host);
+            var relocated=chart.CloseButtons.Single().Item1;
+            Check(chart.DistanceBounds.IntersectsWith(new Rect(close.Right-343,close.Top-1,344,93)) &&
+                !chart.DistanceBounds.IntersectsWith(new Rect(relocated.Right-343,relocated.Top-1,344,93)),"live bubble avoids a real overlapping HUD");
+            hud.Visibility=Visibility.Collapsed;
+            Check(chart.DistanceBounds.IsEmpty,"hidden distance bar reserves no space");
         }
 
         static void CovertRenderChecks(Universe atlas)

@@ -31,7 +31,7 @@ namespace LocalWatch
                     var name=Candidates().FirstOrDefault();
                     if(name==null)return;
                     var record=config.Covert[name];
-                    record.Verification="ESI 核验中";record.CheckUntil=default(DateTime);
+                    record.ResetReview();record.Verification="ESI 核验中";
                     string status="ESI 查询失败";
                     DateTime retry=default(DateTime);
                     try{
@@ -43,13 +43,20 @@ namespace LocalWatch
                             record.Verification="zKB 核验中";status="zKB 核验失败";
                             if(record.PilotId==0){record.PilotId=p.Id;board.Save();UpdateOverlay();}
                             if(!StillTracking(name,record))continue;
-                            var tags=await Threat.CheckCovertHistory(p,lifetime.Token);
+                            var result=await Threat.ReviewHistory(p.Id,p.Name,lifetime.Token);
                             if(!StillTracking(name,record))continue;
-                            status=tags.Verification;retry=tags.RecheckAt;
+                            var tags=result.Tags;record.VerificationDetail=result.Detail;
+                            status=result.Status;retry=tags.RecheckAt;
                             record.Merge(tags);
                             if(tags.Known)board.Save();
                         }
-                    }catch(Exception){if(closed)return;}
+                    }catch(Exception ex){
+                        if(closed)return;
+                        if(status=="ESI 查询失败"){
+                            if(ex is OperationCanceledException)status="ESI 查询超时";
+                            else if(ex is InvalidOperationException && ex.Message.StartsWith("ESI 返回 429，",StringComparison.Ordinal))status="ESI 限流";
+                        }
+                    }
                     finally{
                         if(StillTracking(name,record)){
                             record.Verification=status;

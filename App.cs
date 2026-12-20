@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.10.7.0")]
-[assembly: AssemblyFileVersion("2.10.7.0")]
-[assembly: AssemblyInformationalVersion("2.10.7")]
+[assembly: AssemblyVersion("2.10.8.0")]
+[assembly: AssemblyFileVersion("2.10.8.0")]
+[assembly: AssemblyInformationalVersion("2.10.8")]
 
 namespace LocalWatch
 {
@@ -387,7 +387,8 @@ namespace LocalWatch
             };
             Main.PreviewKeyDown+=(sender,e)=>{
                 if(e.Key!=System.Windows.Input.Key.Escape)return;
-                if(Main.Get<Grid>("DeletePanel").Visibility==Visibility.Visible)CloseDeletion();
+                if(Main.Get<Border>("ScreenFieldsPanel").Visibility==Visibility.Visible)Main.Get<Button>("ScreenFieldsButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                else if(Main.Get<Grid>("DeletePanel").Visibility==Visibility.Visible)CloseDeletion();
                 else if(Main.Get<Grid>("OptionsBar").Visibility==Visibility.Visible)Main.Get<Grid>("OptionsBar").Visibility=Visibility.Collapsed;
                 else if(Main.Get<Border>("Drawer").Visibility==Visibility.Visible)SetDrawer(false);
                 else if(Zoning)SetZones(false);
@@ -471,15 +472,15 @@ namespace LocalWatch
             Main.PreviewKeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.F1){e.Handled=true;OpenManual();}};
             Main.Get<Button>("Help").Click+=delegate{
                 MessageBox.Show(Main,
-                    "1. 在 EVE 本地频道打开紧凑成员列表。使用窗口化或无边框模式，保持名单可见。\n\n"+
-                    "2. 在齿轮中开启「本地预警（灰度）」后，到「左侧栏 → 选区管理」点「新增选区」，在各屏幕连续拖框，包含顶部小人头人数、色标和名字。右键撤销，回车完成，Esc 取消本批。逐个校准名字起点并保存。列表中可以重选、校准和移除。无图标的名字属于本账号，不计入预警。完整保留图标列，确保白色图标与空白区分开。蓝绿紫为友方，白黄橙红计入非友善。\n\n"+
+                    "1. 无需开启监控即可在「快速预警」手填、编辑和复制。点「插入星系」插入星图选中的星系，未选择时使用当前位置。\n\n"+
+                    "2. 自动读屏有封号风险。若决定使用，请在齿轮中勾选「启用本地预警功能（灰度）」并完成两次风险确认。保持 EVE 窗口化或无边框，打开本地紧凑成员列表。在「选区管理」点「新增选区」，连续框选顶部人数、色标和名字。右键撤销，回车完成，Esc 取消。逐个校准名字起点并保存。无图标按本人排除，务必保留完整图标列。蓝绿紫为友方，白黄橙红计入非友善。\n\n"+
                     "3. 在同一选区列表点「删除」或「批量删除」，勾选后确认。可在列表上方关闭「启动时监控」。切窗或遮挡时自动暂缓，恢复后本地目标持续可见约 2.2 秒再响。颜色和文字识别可能误报或漏报，未显示的成员无法检测。\n\n"+
-                    "4. 点选区的「设星系」，框选英文星系名，或清除框选后手填。ESI 定位已停用。情报按星系分组，在名单下方编辑后点「复制预警」。请先核对地名和角色名。\n\n"+
+                    "4. 点选区的「设星系」，框选英文星系名，或清除框选后手填。无需绑定账号。情报按星系分组，在名单下方编辑后点「复制预警」。请先核对地名和角色名。\n\n"+
                     "5. 在游戏名单内 Ctrl+A、Ctrl+C，再按 Ctrl+Alt+L 查询。查询时向国际服 ESI 提交名字。点击数字复制 ID，点击 zKB 查看战绩，点击「☆ 关注」加入特别关注。点击「分析名单」会在 LocalThreat 创建可通过链接查看的报告，并查询 zKB。\n\n"+
-                    "6. 点击左上监控星系切换名单和预警，地图跟随定位。三个战报分页和附近低安每星系 2 分钟内 6 条 PvP 舰船损失触发 BR，其他星系 15 条，不受不预警星系设置影响。从左侧第三个图标打开「角色查询」。\n\n"+
-                    "7. 左下角「预警规则」可填多个频道名片段和可选正文关键词，逗号分隔。左侧第二个图标可框选聊天正文，用链接颜色增强已匹配日志。请禁用游戏频道的「浅色背景」。气泡显示近期报告，星系名旁的 * 表示推断位置。悬停列表查看原文，箭头表示同名目标的连续报点。气泡名字可打开 zKB。隐投关注会自动查询 ESI 和 zKB，按舰型、诱导装配与近期损失分级，普通星门两跳内可与轻拦联判。名单与最后目击在本机保存，可能误报。按 F1 查阅使用手册。左侧齿轮「声音与预警设置」可开关桌面滑条、试听进人音效及启用全宇宙 ≥10B ISK 乐子提醒。\n\n"+
-                    "8. 星图悬停预览路线，单击固定并显示从当前位置到目标的直线光年，右键星系取消选择。「我的位置」选中当前星系。点「跳桥」可重读程序目录下的 JumpBridges.txt、授权 ESI 或订阅在线表，勾选「使用跳桥」加入寻路。选中星系点「设为基准点」，可选泰坦 6 光年或黑隐 8 光年。4-H 距离环常显星门，悬停高亮直连出口；静/特/对全图沿星门就近显示低安。全宇宙内可聚焦周边。单星域及北部、西部联合图可切换星门拓扑与官方 2D。官方坐标按区域宽高铺开，密集处请放大。4-H 距离环按真实光年分层，图上间距不代表距离。气泡右上角可关闭本条提示。拖动模块分隔线调整布局。\n\n9. 声音设置可输入跳数，或试听补充情报和隐投音。同一轮普通预警最多响两次，新增情报单独提醒。点击顶部时钟切换本地时间与 UTC。最小化后点托盘图标恢复。左侧栏「事件记录」显示本次运行最近 200 条事件，静音时仍记录。单击或按 Enter 查看详情，再点「星图定位」；BR 可重开主站或备用入口。\n\n"+
-                    "自动读屏预警有账号风险，请先查看 CCP 第三方政策。查询功能无需启动监控。", "使用说明");
+                    "6. 点击左上监控星系切换名单和预警，地图跟随定位。三个战报分页和附近低安每星系 2 分钟内 6 条 PvP 舰船损失触发 BR，其他星系 15 条，不受不预警星系设置影响。左侧栏可打开「角色查询」。\n\n"+
+                    "7. 左下角「预警规则」可填多个频道名片段和可选正文关键词，逗号分隔。左侧栏可框选聊天正文，用链接颜色增强已匹配日志。请禁用游戏频道的「浅色背景」。气泡显示近期报告，星系名旁的 * 表示推断位置。悬停列表查看原文，箭头表示同名目标的连续报点。气泡名字可打开 zKB。隐投关注会自动查询 ESI 和 zKB，按舰型、诱导装配与近期损失分级，普通星门两跳内可与轻拦联判。名单与最后目击在本机保存，可能误报。按 F1 查阅使用手册。左侧齿轮「声音与预警设置」可开关桌面滑条、试听进人音效及启用全宇宙 ≥10B ISK 乐子提醒。\n\n"+
+                    "8. 星图悬停预览路线，单击固定并显示从当前位置到目标的直线光年，右键星系取消选择。「我的位置」选中当前星系。点「跳桥」可重读程序目录下的 JumpBridges.txt、选择作者版或订阅在线表，勾选「使用跳桥」加入寻路。选中星系点「设为基准点」，可选泰坦 6 光年或黑隐 8 光年。4-H 距离环常显星门，悬停高亮直连出口；静/特/对全图沿星门就近显示低安。全宇宙内可聚焦周边。单星域及北部、西部联合图可切换星门拓扑与官方 2D。官方坐标按区域宽高铺开，密集处请放大。4-H 距离环按真实光年分层，图上间距不代表距离。气泡右上角可关闭本条提示。拖动模块分隔线调整布局。\n\n9. 声音设置可输入跳数，或试听补充情报和隐投音。同一轮普通预警最多响两次，新增情报单独提醒。点击顶部时钟切换本地时间与 UTC。最小化后点托盘图标恢复。左侧栏「事件记录」显示本次运行最近 200 条事件，静音时仍记录。单击或按 Enter 查看详情，再点「星图定位」；BR 可重开主站或备用入口。\n\n"+
+                    "点事件记录中的星系名可定位并重看气泡，霍尔吉森活动在 4-H 伞图提示。", "使用说明");
             };
             UpdateRule();
             SetUpWorkspace();SetUpLookup();SetUpIntel();
@@ -487,9 +488,10 @@ namespace LocalWatch
             ApplyTheme(config.Theme,false);
             DisplaySpikeSettings();
             timer.Tick+=delegate{Poll(Reader.Capture);};
-            if(!AnyZone())Log("框选并校准本地名单后，点击「开始监控」。",false);
-            Log("自动读屏预警有账号风险，请先查看 CCP 第三方政策。",true);
-            if(!AnyZone())SetZones(true);
+            if(config.LocalAllowed()){
+                if(!AnyZone())Log("框选并校准本地名单后，点击「开始监控」。",false);
+                Log("自动读屏预警有账号风险，请先查看 CCP 第三方政策。",true);
+            }
             Main.Closed+=delegate{names.Dispose();};
             if(!interactive)return;
             // Block input and global hotkeys even before the first render callback.
@@ -591,7 +593,7 @@ namespace LocalWatch
         }
         void ShowDeletion(RegionView initial)
         {
-            if(editing || Areas.Count==0)return;
+            if(editing || !config.LocalAllowed() || Areas.Count==0)return;
             if(!Zoning)SetZones(true);
             SetDeletionMode(true,initial);
             if(initial!=null)initial.Card.BringIntoView();

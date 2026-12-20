@@ -489,13 +489,11 @@ namespace LocalWatch
             Check((chart.Project(jita)-anchorAt).Length<.00001 && chart.Zoom>oldZoom,"cursor anchored zoom");
             chart.Scale(100000);Check(chart.Zoom<=1250,"zoom bounded");
             chart.Scale(.000001);Check(chart.Zoom>=2,"zoom out bounded");
-            settings.FeedBridges="Tama ↔ Jita";settings.EsiBridges="Jita ↔ Tama";
-            settings.FeedUpdated=settings.BridgeUpdated=DateTime.UtcNow.Ticks;
+            settings.FeedBridges="Tama ↔ Jita\nJita ↔ Tama";
+            settings.FeedUpdated=DateTime.UtcNow.Ticks;
             settings.UseBridges=true;tactical.RebuildRoutes();
-            Check(chart.Links.Count==1&&tactical.Network.Distance[tama.Id]==1,"two online sources merge into one active route");
+            Check(chart.Links.Count==1&&tactical.Network.Distance[tama.Id]==1,"reverse subscription routes merge into one active route");
             settings.FeedUpdated=DateTime.UtcNow.AddHours(-25).Ticks;tactical.RebuildRoutes();
-            Check(chart.Links.Count==1,"stale subscription keeps fresh ESI");
-            settings.BridgeUpdated=settings.FeedUpdated;tactical.RebuildRoutes();
             Check(chart.Links.Count==0&&tactical.Network.Distance[tama.Id]==distances[tama.Id],"expired online data removed from pathfinding");
             string testList=Path.Combine("check","personal-test.txt");
             File.WriteAllText(testList,"jita tama\nTama Jita");
@@ -535,7 +533,7 @@ namespace LocalWatch
             var intelList=board.Main.Get<ListBox>("ChannelLog");
             var intelRow=(Grid)intelList.ItemTemplate.LoadContent();
             var intelSignal=(Signal)intelList.Items[0];
-            Check(intelRow.ColumnDefinitions.Count==5 && intelRow.ColumnDefinitions[4].Width.IsStar && !intelSignal.RowHint.Contains("距我") && !intelSignal.RowHint.Contains("我到") && intelSignal.Explanation.Contains(intelSignal.JumpBadge),"channel row and tooltip omit hops while other alerts retain both");
+            Check(intelRow.ColumnDefinitions.Count==6 && intelRow.ColumnDefinitions[4].Width.IsStar && intelRow.ColumnDefinitions[5].Width.IsAuto && !intelSignal.RowHint.Contains("距我") && !intelSignal.RowHint.Contains("我到") && intelSignal.Explanation.Contains(intelSignal.JumpBadge),"channel row and tooltip omit hops while other alerts retain both");
             settings.UseBridges=false;tactical.RebuildRoutes();
             Check(tactical.Network.Distance[tama.Id]==distances[tama.Id] && tactical.OutboundJumps("Tama")==1 && tactical.NearestJumps==distances[tama.Id],"navigation toggle never changes alert distances");
             settings.UseBridges=true;tactical.RebuildRoutes();
@@ -589,15 +587,17 @@ namespace LocalWatch
             Check(ring(13000)==null,"rapid return does not reset quota");
             var history=board.PrepareHistory();
             Check(history.Title=="VIT 事件记录" && history.Get<TextBlock>("HistoryEmpty").Text=="暂无事件" && board.Main.Get<Button>("HistoryToggle").ToolTip.ToString()=="事件记录","event window and sidebar naming");
-            Check(board.History.Count==3 && board.History.Count(x=>x.Cause=="BR 战报")==1,"history recorded burst, single BR and all-clear cues");
+            Check(board.History.Any(x=>x.Cause.StartsWith("战报激增")) && board.History.Any(x=>x.Cause=="解除警报") && board.History.Count(x=>x.Cause=="BR 战报")==1,"history recorded burst, single BR and all-clear cues");
+            var historyCount=board.History.Count;
+            var tamaEntry=board.History.First(e=>e.Place=="Tama" && e.Body.Contains(firstReport.Text));
             settings.ChannelSound=false;
             board.RecordSiteEvents(board.ActiveSounds(true));
             board.RecordSiteEvents(board.ActiveSounds(true));
-            Check(board.History.Count==4 && board.History[0].Place=="Tama" && history.Get<TextBlock>("Count").Text=="4 条","one event for repeated muted frames");
+            Check(board.History.Count==historyCount && history.Get<TextBlock>("Count").Text==historyCount+" 条","one event for repeated muted frames");
             Render(history,"events");
             var historyHome=chart.Home;
-            Check(board.SelectHistory(board.History[0]) && chart.Selected==tama && chart.Home==historyHome && !chart.Projecting,"history locates system without moving player");
-            Check(board.SelectHistory(board.History[0]) && !board.SelectHistory(new SoundEntry{Place="Jita"}) && !board.SelectHistory(new SoundEntry{Place="Tama / Jita",HasSystem=true}) && chart.Selected==tama,"repeat history activation, ignore region and channel names");
+            Check(board.SelectHistory(tamaEntry) && chart.Selected==tama && chart.Home==historyHome && !chart.Projecting,"history locates system without moving player");
+            Check(board.SelectHistory(tamaEntry) && !board.SelectHistory(new SoundEntry{Place="Jita"}) && !board.SelectHistory(new SoundEntry{Place="Tama / Jita",HasSystem=true}) && chart.Selected==tama,"repeat history activation, ignore region and channel names");
             string darkTint=board.History[0].Tint;
             var previousTheme=settings.Theme;
             board.ApplyTheme("mist",false);history.Width=history.MinWidth;
@@ -669,7 +669,7 @@ namespace LocalWatch
             var projected=atlas.Stars.Values.Where(chart.InProjection).ToArray();
             var nalvula=atlas.Find("Nalvula");var wirashoda=atlas.Find("Wirashoda");
             Check(jita.DisplayName=="吉他" && atlas.Find("Horkkisen").DisplayName=="霍尔吉森" && nalvula.DisplayName=="纳瓦拉" && wirashoda.DisplayName=="维拉希达" && hub.DisplayName=="4-HWWF","highsec, lowsec and Triglavian systems display Chinese names while nullsec keeps code names");
-            Check(projected.Length==199 && chart.TriglavianCount==10 && chart.InProjection(nalvula) && chart.InProjection(wirashoda) && !chart.Reach.Contains(nalvula.Id) && !chart.Reach.Contains(wirashoda.Id),"4-H umbrella keeps 10 Triglavian stars visible but excluded from jump reach");
+            Check(projected.Length==200 && chart.TriglavianCount==10 && chart.InProjection(nalvula) && chart.InProjection(wirashoda) && !chart.Reach.Contains(nalvula.Id) && !chart.Reach.Contains(wirashoda.Id),"4-H umbrella keeps 10 Triglavian stars visible but excluded from jump reach");
             Check(chart.IsUnclickable(nalvula) && chart.IsUnclickable(wirashoda) && !chart.IsUnclickable(hub),"Triglavian stars are non-clickable in 4-H umbrella");
             chart.Pointed(nalvula);
             Check(board.Main.Get<TextBlock>("RouteLine").Text.Contains("纳瓦拉") && board.Main.Get<TextBlock>("RouteLine").Text.Contains("不可诱导跳入") && chart.Route.Count==0,"hovering Triglavian star responds with unjumpable notice and no route");
@@ -716,7 +716,7 @@ namespace LocalWatch
             nav("UmbrellaIslands");
             Check(chart.RegionCluster==3 && chart.Zoom==1,"refit full three-region diagram");
             nav("Projection");
-            Check(chart.Projecting && chart.RegionCluster==0 && atlas.Stars.Values.Count(chart.InProjection)==199,"toggle back to concentric umbrella rings");
+            Check(chart.Projecting && chart.RegionCluster==0 && atlas.Stars.Values.Count(chart.InProjection)==200,"toggle back to concentric umbrella rings");
             // 2.4.3: North (Branch+Tenal+Venal) and West (Fade+Deklein+Pure Blind) cluster star-chart tabs + zKB fast/slow rules.
             Check(board.Main.WindowStyle==WindowStyle.None && board.Main.Get<Button>("WinMin")!=null && board.Main.Get<Button>("WinMax")!=null && board.Main.Get<Button>("WinClose")!=null,"frameless window with top-right min/max/close controls");
             Check(tactical.IsFastKbGroup(0) && !tactical.IsFastKbGroup(1) && !tactical.IsFastKbGroup(2),"zKB default: core fast, both outer tabs slow");
@@ -747,11 +747,11 @@ namespace LocalWatch
             Check(nearbyButton.Visibility==Visibility.Visible && chart.Zoom>universeZoom && !chart.Regional && !chart.Projecting,"nearby zoom stays in universe");
             nav("All");Check(chart.Zoom==closeZoom,"universe reopens on neighbourhood");nav("Fit");
             // 2.4.3: Set-location defaults to last focused star and ESI login tracking is temporarily disabled.
-            Check(EsiLocation.EsiTrackingDisabled,"ESI login tracking temporarily disabled");
+            Check(typeof(Place).GetField("ProtectedRefresh")==null && typeof(Settings).GetField("BridgePilot")==null,"account credentials removed from runtime model");
             tactical.Select(tama,false);
             Check(board.DefaultLocationSystem(new Place())=="Tama","set-location defaults to last focused star");
             var locWin=UI.Read<Window>("Location.xaml");
-            Check(!locWin.Get<Button>("Connect").IsEnabled && !locWin.Get<TextBox>("Client").IsEnabled,"Location dialog disables ESI controls");
+            Check(locWin.FindName("Connect")==null && locWin.FindName("Client")==null,"Location dialog removes ESI controls");
             // 2.4.3: Horkkisen (霍尔吉森) special activity tracking (departing, headcount increase, zKB, local spike).
             var horkNow=DateTime.UtcNow;
             var horkBase=new Signal{Time=horkNow.AddSeconds(-40),Channel="wc.Vale",Pilot="ScoutA",Text="霍尔吉森 12人 blops forming"};
@@ -1017,6 +1017,9 @@ namespace LocalWatch
             tactical.UpdateOverlay(horkNow,82000);
             Render(board.Main,"hork-banner");
             Check(board.HorkCuesPlayed==horkBefore+1 && board.Main.Get<Border>("HorkBanner").Visibility==Visibility.Visible && board.Main.Get<TextBlock>("HorkText").Text.Contains("出发"),"Horkkisen channel report displays banner and plays dedicated cue");
+            board.Main.Get<Button>("HorkLocate").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Render(board.Main,"hork-channel-replay");
+            Check(chart.Projecting && !chart.InClusterView && chart.Selected.Id==ChannelIntel.HorkkisenId && chart.CloseButtons.Any(b=>b.Item2.StartsWith("replay/")),"banner replays its exact channel event in 4-H");
             board.Main.Get<Button>("HorkDismiss").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(board.Main.Get<Border>("HorkBanner").Visibility==Visibility.Collapsed,"dismissing Horkkisen banner hides it");
             tactical.Add(new Battle{Id=99881,SystemId=ChannelIntel.HorkkisenId,ShipId=585,Time=DateTime.UtcNow,Attackers=8,Npc=false});
@@ -1052,13 +1055,11 @@ namespace LocalWatch
             Check(workspace.ActualWidth==2558 && chart.ActualWidth>2000 && feed.ActualHeight>350,"4K at 150 percent Windows scale");
             var wide=new System.Windows.Size(3840,2160);layoutRoot.Measure(wide);layoutRoot.Arrange(new Rect(wide));layoutRoot.UpdateLayout();
             Check(workspace.ActualWidth==3838 && workspace.ActualHeight==2126 && chart.ActualWidth>3100 && feed.ActualHeight>600,"4K expands map and feed instead of magnifying");
-            tactical.ShowLog(new System.Collections.Generic.List<Signal>(),"Test");Render(board.Main,"links-cleared");
+            tactical.ShowLog(new System.Collections.Generic.List<Signal>(),"Test");chart.ExpireKills(DateTime.UtcNow.AddHours(1));Render(board.Main,"links-cleared");
             Check(chart.PilotLinks.Count==0 && chart.MarkButtons.Count==0,"expired link bounds removed");
             tactical.Select(jita,true);
             var dialog=UI.Read<Window>("Location.xaml");dialog.Resources=board.Main.Resources;
             dialog.Get<TextBlock>("Heading").Text="区域 1 星系定位";
-            dialog.Get<TextBlock>("Pilot").Text="尚未授权，可直接框选或手填";
-            dialog.Get<TextBox>("Callback").Text=EsiLocation.Callback;
             Render(dialog,"location");
             var demo=Dashboard.Sample(board.Main);
             Render(demo,"sample");

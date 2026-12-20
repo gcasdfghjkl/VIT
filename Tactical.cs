@@ -155,6 +155,11 @@ namespace LocalWatch
             Chart.Hover=t=>Write("Hover",t);
             log=new LogBook(Map);
             SetupScreenLog();
+            Get<Button>("ScreenFieldsButton").Click+=delegate{
+                var panel=Get<Border>("ScreenFieldsPanel");
+                panel.Visibility=panel.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;
+                DrawScreenFields();
+            };
             folder=String.IsNullOrEmpty(config.LogPath)?LogBook.DefaultPath:config.LogPath;
             Get<Button>("Plus").Click+=delegate{follow=false;Chart.Scale(1.25);};
             Get<Button>("Minus").Click+=delegate{follow=false;Chart.Scale(1/1.25);};
@@ -249,7 +254,10 @@ namespace LocalWatch
             Get<Button>("Watchlist").Click+=delegate{OpenWatches();};
             Get<Button>("HorkLocate").Click+=delegate{
                 var hork=Map.Find("Horkkisen");
-                if(hork!=null)Select(hork,true,false,true);
+                if(hork==null)return;
+                var detail=Get<TextBlock>("HorkText").Text;
+                var entry=board.History.FirstOrDefault(e=>e.Note=="霍尔吉森活动报告 "+detail && e.HasSystem);
+                if(!board.SelectHistory(entry))LocateEvent(hork);
             };
             Get<Button>("HorkDismiss").Click+=delegate{
                 var b=Get<Border>("HorkBanner");
@@ -274,6 +282,7 @@ namespace LocalWatch
                 FlushSlowKbTabs();
                 ExpireBattleProgress(DateTime.UtcNow);
                 Chart.ExpireKills(DateTime.UtcNow);
+                board.ResolveKillVictims();
                 if(dirty || tick%5==0)PaintFeed();
                 ResolveShips();
             };
@@ -353,10 +362,34 @@ namespace LocalWatch
             };
             if(prompt.ShowDialog()==true){board.Save();filter=true;ResetReports();}
         }
+        Signal[] fieldRows;
+        internal void RefreshScreenFields(Signal[] matches)
+        {
+            fieldRows=matches;
+            DrawScreenFields();
+        }
+        void DrawScreenFields()
+        {
+            var fields=Get<TextBlock>("ScreenFields");
+            if(Get<Border>("ScreenFieldsPanel").Visibility!=Visibility.Visible){fields.Text="";return;}
+            if(fieldRows==null || fieldRows.Length==0){
+                fields.Text=screenHint+"\n\n框选频道正文并保持可见。只显示与本帧日志匹配的字段。";
+                return;
+            }
+            var lines=new List<string>();
+            foreach(var e in fieldRows){
+                var names=e.AmberPilots??new string[0];
+                string white=String.Join("  ",(e.WhiteMask??"").Split('|').Select(s=>s.Trim()).Where(s=>s.Any(Char.IsLetterOrDigit)));
+                lines.Add(e.ShortTime+"  ·  "+e.Channel+"\n星系　"+(e.At==null?"—":e.At.Name)+"     舰型　"+(e.Hull==""?"—":e.Hull)+
+                    "\n角色　"+(names.Length==0?"—":String.Join("、",names))+"\n白字　"+(white==""?"—":white));
+            }
+            fields.Text=String.Join("\n\n",lines);
+        }
         int settingsRevision;
         void ResetReports()
         {
             settingsRevision++;
+            RefreshScreenFields(null);
             ClearScans();
             ShowLog(new List<Signal>(),"重新匹配中…");
             Reload();
@@ -373,15 +406,19 @@ namespace LocalWatch
                 var marked=config.MarkedDroppers.Concat(config.PilotTags.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 await Task.Run(()=>log.Update(path,channel,words,frame,marked,colorEnabled));
                 if(closed || version!=settingsRevision)return;
-                if(frame!=null && frame==screenFrame)ScreenState(frame.Rows.Count==0?"未见彩色链接":log.MatchedRows==0?"等待匹配日志":"已匹配 "+log.MatchedRows+" 行");
+                if(frame!=null && frame==screenFrame){
+                    ScreenState(frame.Rows.Count==0?"未见彩色链接":log.MatchedRows==0?"等待匹配日志":"已匹配 "+log.MatchedRows+" 行");
+                    if(fieldRows!=log.ScreenMatches)RefreshScreenFields(log.ScreenMatches);
+                }
                 if(log.Retracted.Count>0 || !Object.ReferenceEquals(displayedIntel,log.Intel) || logStatus!=log.Status){
                     bool save=RetractPilots(log.Retracted);
+                    if(log.Retracted.Count>0)board.RetractHistory(log.Retracted);
                     ChooseHome(log.Positions,false);SetScanSource(log);DisplayReports();
                     if(save)board.Save();
                     if(log.Retracted.Count>0)board.CorrectReports(log.Retracted,reports);
                 }
             }
-            catch(Exception e){Write("Logs","日志读取失败");Get<TextBlock>("Logs").ToolTip=e.Message;return;}
+            catch(Exception e){RefreshScreenFields(null);Write("Logs","日志读取失败");Get<TextBlock>("Logs").ToolTip=e.Message;return;}
             finally{reading=false;if(version!=settingsRevision && !closed)Reload();}
             if(config.DScanEnabled && scanBindings.Count>0 && version==settingsRevision)ReadNextScan();
         }
@@ -545,6 +582,7 @@ namespace LocalWatch
             foreach(var s in frame.SafeConfirmed.Values)StampJump(s);
             Chart.SetIntel(frame,config.BubbleSeconds);
             RefreshMessages(now);
+            board.RecordActivities(reports,frame,now);
             foreach(var key in recordedNotices.Where(p=>p.Value<now).Select(p=>p.Key).ToArray())recordedNotices.Remove(key);
             // Key by the original departure, not a deadline that late evidence can shift.
             foreach(var key in announcedSafe.Where(p=>p.Value<now).Select(p=>p.Key).ToArray())announcedSafe.Remove(key);
@@ -556,7 +594,10 @@ namespace LocalWatch
                 int h;
                 if(jumps.TryGetValue(kv.Key,out h) && config.RangeTone(h)>0 && !(config.ExcludedMuteAll && board.IsExcludedSystem(safe.At.Name))){
                     if(board.NotifyAllClear(safe.At.Name,h,soundNowMs,FirstNotice("clear/"+key,expiry)))announcedSafe[key]=expiry;
-                }else announcedSafe[key]=expiry;
+                }else{
+                    if(FirstNotice("clear/"+key,expiry))board.RecordSound(1,safe.Jumps,false,"解除警报",new SoundSite(safe.At.Name,safe.Jumps){Report=safe});
+                    announcedSafe[key]=expiry;
+                }
             }
             // Special Horkkisen (霍尔吉森) activity alert: report every activity regardless of jump distance.
             var horkReports=reports.Where(r=>r.SpecialWatch && r.Kind=="危险" && r.Time<=now && (now-r.Time).TotalSeconds<=600)
@@ -564,7 +605,7 @@ namespace LocalWatch
             var latestHork=horkReports.FirstOrDefault();
             if(latestHork!=null){
                 string hKey=latestHork.BubbleKey;
-                string hTitle=String.IsNullOrEmpty(latestHork.SpecialTag)?"霍尔吉森特别活动":latestHork.SpecialTag;
+                string hTitle=String.IsNullOrEmpty(latestHork.SpecialTag)?"霍尔吉森活动报告":latestHork.SpecialTag;
                 string hDetail=hTitle+" "+latestHork.ShortTime+" "+latestHork.Text;
                 if(dismissedHorkKey!=hKey){
                     var banner=Get<Border>("HorkBanner");
@@ -574,7 +615,7 @@ namespace LocalWatch
                 }
                 if(!announcedHork.Contains(hKey)){
                     if((now-latestHork.Time).TotalSeconds<=180){
-                        if(board.NotifyHorkkisen(hTitle,hDetail,soundNowMs,FirstNotice("hork/"+hKey,latestHork.Time.AddSeconds(180)),"频道"))announcedHork.Add(hKey);
+                        if(board.NotifyHorkkisen(hTitle,hDetail,soundNowMs,false,"频道"))announcedHork.Add(hKey);
                     }else announcedHork.Add(hKey);
                 }
             }else{
@@ -645,6 +686,12 @@ namespace LocalWatch
         }
         internal void Select(Star s,bool focus,bool auto=false,bool forceRegion=false)
         {
+            if(s!=null && s.Id==ChannelIntel.HorkkisenId){
+                if(!Chart.Projecting || Chart.InClusterView || Chart.Rally==null || Chart.Rally.Id!=30000240){
+                    Chart.FitProjection(Map.Find("4-HWWF"));MapMode("Projection");SelectKbTab(0);
+                }
+                auto=forceRegion=false;
+            }
             follow=auto;Chart.Selected=s;
             Get<Button>("SystemKB").IsEnabled=s!=null;
             if(s==null){
@@ -734,7 +781,8 @@ namespace LocalWatch
             RememberBucketKill(battle);
             battle.Ship=battle.ShipId==60244?"统合部流氓分析信标":battle.ShipId==92183?"统合部旗舰流氓分析信标":Ships.Name(battle.ShipId)??Ships.Translate(battle.Ship);
             battles.Insert(0,battle);
-            if(battles.Count>1200)battles.RemoveAt(battles.Count-1);
+            board.MatchPendingKills(battle);
+            if(battles.Count>1200){journalKills.Remove(battles[battles.Count-1].Id);battles.RemoveAt(battles.Count-1);}
             if(seen.Count>18000){seen.Clear();foreach(var k in battles)seen.Add(k.Id);}
             int grp=KbGroupOf(battle);
             var now=DateTime.UtcNow;
@@ -742,6 +790,7 @@ namespace LocalWatch
             if(battle.SystemId==ChannelIntel.HorkkisenId && !battle.Npc && battle.Time>=now.AddMinutes(-5)){
                 NoteAreaWarning(Map.Stars[battle.SystemId],now);
                 string hKey="kb/"+battle.Id;
+                journalKills.Add(battle.Id);
                 string hTitle="霍尔吉森 zKB 战报活动";
                 string hDetail="霍尔吉森出现击毁 "+battle.Ship+" ("+battle.Attackers+" 攻击者 "+DisplayTime.Clock(battle.Time)+")";
                 if(dismissedHorkKey!=hKey){
@@ -750,8 +799,8 @@ namespace LocalWatch
                     Get<TextBlock>("HorkText").Text=hDetail;
                     banner.Visibility=Visibility.Visible;
                 }
-                if(announcedHork.Add(hKey))board.NotifyHorkkisen(hTitle,hDetail,source:"zKB");
-            }
+                if(announcedHork.Add(hKey))board.NotifyHorkkisen(hTitle,hDetail,source:"zKB",primary:battle.Link);
+            }else if(grp>=0 || OnCurrentMap(battle))RecordVisibleBattle(battle,now);
             if(grp>0){
                 if(!IsFastKbGroup(grp)){
                     if(now>=kbNextSlowSync[grp]){
@@ -927,6 +976,9 @@ namespace LocalWatch
                 if(list.Count>=200)break;
             }
             var box=Get<ListBox>("Battles");
+            // The user can reveal previously hidden NPC kills or change regions.
+            foreach(var hit in list.Select(r=>r.Kill).Concat(mapKills).Where(k=>!journalKills.Contains(k.Id)).Distinct().OrderBy(k=>k.Time))
+                RecordVisibleBattle(hit,now);
             bool mapChanged=force || renderedSeconds!=config.BubbleSeconds || hits.Count!=Chart.Hits.Count ||
                 hits.Any(p=>!Chart.Hits.ContainsKey(p.Key) || Chart.Hits[p.Key]!=p.Value) || !newest.SequenceEqual(Chart.Newest) || !SameLosses(Chart.Losses,losses);
             bool rowsChanged=force || renderedTab!=kbTab || renderedLocal!=DisplayTime.Local || renderedPvp!=onlyPvp || !SameRows(box.ItemsSource as List<KillRow>,list);

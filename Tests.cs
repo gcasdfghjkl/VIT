@@ -86,7 +86,7 @@ namespace LocalWatch
             var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
             using(var output=File.Create("check/"+file+".png"))png.Save(output);
         }
-        const string ExpectedVersion="2.10.7";
+        const string ExpectedVersion="2.10.8";
         static void reject(Action call)
         {
             try{call();Check(false,"accepted invalid report");}catch(FormatException){passed++;}
@@ -101,7 +101,7 @@ namespace LocalWatch
                 Action<string,Action> add=(name,run)=>suites.Add(Tuple.Create(name,run));
                 add("Location",LocationChecks);
                 add("Threat",()=>ThreatChecks(live));
-                add("Sound",()=>{AlarmChecks();AudioPreview();SoundChecks();});
+                add("Sound",()=>{AlarmChecks();AudioPreview();SoundChecks();ActivityChecks(atlas.Value);KillLinkChecks(atlas.Value);});
                 add("Edge",EdgeChecks);
                 add("Workspace",()=>{LaunchChecks();DeleteChecks();});
                 add("OCR",()=>{RosterChecks();GuardChecks();VerifyColor(atlas.Value);});

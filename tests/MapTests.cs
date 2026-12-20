@@ -51,7 +51,13 @@ namespace LocalWatch
             chart.Topology=true;chart.FitRegion(hub);snapshot("vale");
             chart.FitProjection(hub);snapshot("ring");
             var ringStars=atlas.Stars.Values.Where(chart.InProjection).ToArray();
-            Check(ringStars.Length==199 && chart.DrawnGateCount==237,"4-H E projection and gates");
+            var aw=atlas.Find("AW1-2I");
+            Check(ringStars.Length==200 && chart.DrawnGateCount==238 && chart.InProjection(aw) && !chart.Reach.Contains(aw.Id),"4-H projection includes external AW1-2I endpoint and its F-RT6Q gate");
+            chart.Links=Routes.Parse(atlas,"MSHD-4 AW1-2I");
+            chart.InvalidateVisual();
+            snapshot("ring-bridge");
+            Check(chart.Links.Count==1 && chart.Links.All(p=>chart.InProjection(p.Item1) && chart.InProjection(p.Item2)),"both AW1-2I bridge endpoints visible");
+            chart.Links.Clear();
             var south=ringStars.Where(s=>s.IsHighSec || s.IsLowSec || s.IsTriglavian).ToArray();
             Check(south.Length==58 && south.All(s=>chart.ActiveSlots[s.Id].Y>0),"empire and Triglavian systems south of 4-H");
             Action rangeMarkers=()=>{

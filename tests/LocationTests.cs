@@ -14,26 +14,6 @@ namespace LocalWatch
 {
     partial class Tests
     {
-        static void VerifySso()
-        {
-            Func<byte[],string> encode=b=>Convert.ToBase64String(b).TrimEnd('=').Replace('+','-').Replace('/','_');
-            Func<string,byte[]> bytes=System.Text.Encoding.UTF8.GetBytes;
-            using(var rsa=new System.Security.Cryptography.RSACryptoServiceProvider(2048,new System.Security.Cryptography.CspParameters(24))){
-                rsa.PersistKeyInCsp=false;
-                var pub=rsa.ExportParameters(false);
-                string keys="{\"keys\":[{\"kid\":\"test\",\"kty\":\"RSA\",\"alg\":\"RS256\",\"e\":\""+encode(pub.Exponent)+"\",\"n\":\""+encode(pub.Modulus)+"\"}]}";
-                string claim="{\"iss\":\"https://login.eveonline.com\",\"aud\":[\"EVE Online\",\"app\"],\"exp\":4102444800,\"name\":\"Sample\",\"sub\":\"CHARACTER:EVE:123\",\"scp\":[\"search\",\"read\"]}";
-                Func<string,string> sign=body=>{
-                    var data=encode(bytes("{\"kid\":\"test\",\"alg\":\"RS256\"}"))+"."+encode(bytes(body));
-                    return data+"."+encode(rsa.SignData(bytes(data),"SHA256"));
-                };
-                string jwt=sign(claim);
-                Check((string)EsiLocation.VerifyIdentity(jwt,keys,"app","read search")["name"]=="Sample","SSO verified JWT and both scopes");
-                foreach(var invalid in new[]{sign(claim.Replace("app","other")),sign(claim.Replace("read","location")),sign(claim.Replace("4102444800","1")),jwt.Substring(0,jwt.LastIndexOf('.')+1)+encode(new byte[256])}){
-                    try{EsiLocation.VerifyIdentity(invalid,keys,"app","read search");Check(false,"accepted invalid token");}catch(FormatException){passed++;}
-                }
-            }
-        }
         static Report ExampleReport()
         {
             return Report.Merge("Jita",new[]{
@@ -46,9 +26,11 @@ namespace LocalWatch
         }
         static void LocationChecks()
         {
-            VerifySso();
-            Check(EsiLocation.Code("GET /callback/?code=xyz&state=abc HTTP/1.1","abc")=="xyz","authorization callback");
-            Check(EsiLocation.Code("GET /callback/?code=xyz&state=bad HTTP/1.1","abc")==null,"OAuth state mismatch");
+            var codec=new System.Web.Script.Serialization.JavaScriptSerializer();
+            var migrated=Settings.Parse("{\"ClientId\":\"old-app\",\"BridgePilot\":{\"Character\":123,\"ProtectedRefresh\":\"old-token\"},\"Zones\":[{\"Device\":\"one\",\"Width\":100,\"Height\":100,\"Location\":{\"Manual\":\"Jita\",\"Character\":123,\"Pilot\":\"Old Pilot\",\"Client\":\"old-app\",\"ProtectedRefresh\":\"old-token\"}}]}");
+            string saved=codec.Serialize(migrated);
+            Check(!saved.Contains("ProtectedRefresh") && !saved.Contains("old-token") && !saved.Contains("ClientId") && !saved.Contains("BridgePilot") && !saved.Contains("Old Pilot"),"legacy account credentials discarded, never serialized");
+            Check(migrated.Zones.Single().Location.Manual=="Jita","preserve manual location during account removal");
             Check(EsiLocation.ParseName("[{\"category\":\"solar_system\",\"id\":30000142,\"name\":\"Jita\"}]",30000142)=="Jita","system name");
             Check(Place.Clean("  1DQ1-A ")=="1DQ1-A" && Place.Clean("Jita 0.9")=="","location validation");
             var report=ExampleReport();
@@ -59,11 +41,13 @@ namespace LocalWatch
             solo.SystemName="";Check(solo.Message=="","no location");
             Check(Report.Merge("Jita",new Contact[0]).Message=="","no alert for zero");
             var loc=new Locator();
-            var pref=new Place{Character=1,ProtectedRefresh="mock",Box=new Zone(),Manual="Jita"};
-            loc.ScreenName="Amarr";loc.Esi.Name="Tama";
-            Check(loc.Value(pref)=="Tama","ESI priority");loc.Esi.Name="";
-            Check(loc.Value(pref)=="Amarr","OCR fallback");pref.Box=null;
-            Check(loc.Value(pref)=="","no stale fallback");pref.Forget();Check(loc.Value(pref)=="Jita","manual location");
+            var pref=new Place{Box=new Zone(),Manual="Jita"};
+            loc.ScreenName="Amarr";
+            Check(loc.Value(pref)=="Amarr" && loc.Source(pref)=="读屏","screen location priority");
+            loc.ScreenName="";Check(loc.Value(pref)=="","no stale manual fallback behind screen selection");
+            pref.Box=null;Check(loc.Value(pref)=="Jita" && loc.Source(pref)=="手填","manual location");
+            var dialog=UI.Read<Window>("Location.xaml");
+            Check(new[]{"Client","Callback","Pilot","Connect","Forget","Portal"}.All(n=>dialog.FindName(n)==null),"location dialog has no account binding controls");
             using(var star=new Bitmap(90,26))
             using(var g=Graphics.FromImage(star))
             using(var font=new Font("Segoe UI",17, System.Drawing.FontStyle.Bold, GraphicsUnit.Pixel))

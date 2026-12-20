@@ -71,7 +71,6 @@ namespace LocalWatch
         public int Version = 3;
         public const int DefaultVolume = 30;
         public int NextId() { return Zones.Select(z=>z.Id).DefaultIfEmpty(0).Max()+1; }
-        public string ClientId="";
         public string LogPath="",IntelChannel="",IntelWords="";
         public int BubbleSeconds=75,RiskSeconds=150,WatchSeconds=600,PollMs=500;
         public bool TrackReports=true;
@@ -98,9 +97,8 @@ namespace LocalWatch
         public bool UseBridges,Dotlan,RangeEnabled;
         public bool WestTopology=true,NorthTopology=true;
         public int RangeLy=6;
-        public string Bridges="",Rally="",EsiBridges="";
-        public Place BridgePilot=new Place();
-        public long BridgeUpdated,FeedUpdated;
+        public string Bridges="",Rally="";
+        public long FeedUpdated;
         public string BridgeUrl="",FeedBridges="";
         public bool AutoAuthorBridges=true;
         public string AuthorBridgeHash="";
@@ -222,7 +220,6 @@ namespace LocalWatch
             if(!fields.ContainsKey("ExcludedSystems"))s.ExcludedSystems=new List<string>{"4-HWWF"};
             else s.ExcludedSystems=(s.ExcludedSystems??new List<string>()).Where(n=>!String.IsNullOrWhiteSpace(n)&&n.Length<=40)
                 .Select(n=>n.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if(s.BridgePilot==null)s.BridgePilot=new Place();
             if(s.Zones==null) throw new InvalidDataException();
             if(s.LogZone!=null && (!s.LogZone.Configured() || String.IsNullOrWhiteSpace(s.LogZone.Device)))s.LogZone=null;
             if(!fields.ContainsKey("Version") || s.Version<2)
@@ -567,7 +564,10 @@ namespace LocalWatch
         {
             if(cue==Cue.Suspected)return Classic(10,880,659,440,0,659);
             if(cue==Cue.Confirmed)return Classic(10,880,659,440,0,988,1319,988);
-            if(cue==Cue.Horkkisen)return Classic(10,880,659,440,0,740,1175,1568,1760);
+            if(cue==Cue.Horkkisen){
+                var call=Classic(10,880,659,440,0,740,1175,1568,1760);
+                return call.Concat(call).Concat(call).ToArray();
+            }
             if(cue==Cue.Clear)return Classic(6,523,659,784);
 
             // Fast triplets. Reports answer the same call with a descending echo.

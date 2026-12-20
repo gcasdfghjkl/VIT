@@ -29,11 +29,17 @@ namespace LocalWatch
         public string Caption {get{return Cause==PilotWatch.HistoryLabel?Cause+"  ?":Cause;}}
         public string Note;
         public bool HasSystem {get;set;}
-        public readonly string Primary,Backup;
+        readonly string primary;
+        public readonly string Backup;
+        public string Primary {get{return primary??(Kill==null?null:Kill.Link);}}
+        internal KillMatch Kill;
+        internal string MessageKey,Preview,OriginalPlace,ReportKey;
+        internal bool Enhanced;
+        internal string[] Pilots;
         internal string Snapshot;
         internal SoundEntry(string primary=null,string backup=null)
         {
-            Primary=ReportLink(primary);Backup=ReportLink(backup);
+            this.primary=ReportLink(primary);Backup=ReportLink(backup);
         }
         // Only explicit report links are actionable. Never extract links from chat or notes.
         static string ReportLink(string url)
@@ -49,7 +55,7 @@ namespace LocalWatch
         public string Body {get{return "时间　"+DisplayTime.Convert(Time).ToString("yyyy-MM-dd HH:mm:ss")+"  "+DisplayTime.Zone+"    ·    来源  "+Source+
             "\n星系　"+(HasSystem?Place:"未指定单一星系  ·  "+Place)+"    ·    距离  "+Distance+
             "\n原因　"+Cause+"    ·    "+Level+"\n\n"+(Snapshot??Note)+
-            (Cause==PilotWatch.HistoryLabel?"\n\n"+PilotWatch.HistoryHelp:"");}}
+            (Cause==PilotWatch.HistoryLabel?"\n\n"+PilotWatch.HistoryHelp:"")+(Kill==null?"":"\n\nzKB　"+Kill.Status);}}
     }
     partial class Dashboard
     {
@@ -60,6 +66,7 @@ namespace LocalWatch
         Dictionary<string,SoundSite> eventSites=new Dictionary<string,SoundSite>();
         internal void RecordSiteEvents(List<SoundSite> sites)
         {
+            sites=JournalSites(sites);
             var announced=SoundSite.KnownGroups(eventSites.Values);
             foreach(var site in sites.OrderBy(s=>s.Hops).ThenBy(s=>s.Place)){
                 SoundSite old;eventSites.TryGetValue(site.Place,out old);
@@ -76,6 +83,7 @@ namespace LocalWatch
                 if(change==0 && (site.GroupEcho(old) || site.Restored(old) ||
                     (!increase && !first && previous.BubbleKey==report.BubbleKey && site.Facts.IsSubsetOf(old.Facts))))continue;
                 string cause=change!=0?site.Reason(change):report.EssTheft?"ESS 预警":first?"首次":increase?"人数增加":"补充详情";
+                if(!ShouldRecordSite(report,change))continue;
                 RecordSound(config.RangeTone(site.Hops),site.Hops,false,cause,site);
             }
             eventSites=sites.ToDictionary(s=>s.Place);
@@ -136,19 +144,43 @@ namespace LocalWatch
                 detail=place+"    我方："+(Tactical.Chart.Home==null?"未定位":Tactical.Chart.Home.Name);
             }
             var now=DateTime.UtcNow;
-            bool clear=cause=="解除警报";
+            bool clear=cause=="解除警报" || cause=="安全报告";
             bool burst=cause.StartsWith("战报激增");
             bool loss=cause.StartsWith("乐子提醒");
             bool spike=cause.StartsWith("大量进人") || cause=="人数大量增长";
-            History.Insert(0,new SoundEntry(primary,backup){Time=now,Place=place,Source=source??(burst||loss?"zKB":local?"本地":"频道"),
+            var signal=site==null || local?null:site.Report??site.EssAlert;
+            bool km=signal!=null && signal.KillReport;
+            if(km)primary=KillMatch.ExplicitLink(signal);
+            var system=hasSystem && !burst && Tactical!=null?Tactical.Map.Find(place):null;
+            var entry=new SoundEntry(primary,backup){Time=now,Place=place,Source=source??(burst||loss?"zKB":local?"本地":"频道"),
+                MessageKey=km?ChannelEventKey(signal):null,OriginalPlace=place,
+                ReportKey=signal==null?null:signal.BubbleKey,Enhanced=signal!=null && signal.Colored,
+                Preview=signal==null?detail:signal.Text,Pilots=signal==null?null:(string[])signal.Targets.Clone(),
                 Snapshot=site==null?null:HistorySnapshot(site,note??(local?"本地 "+site.LocalCount+" 人":"我方星系　"+(Tactical.Chart.Home==null?"未定位":Tactical.Chart.Home.Name))),
-                HasSystem=hasSystem && !burst && Tactical!=null && Tactical.Map.Find(place)!=null,
+                HasSystem=system!=null && system.Plotted,
                 Preferences=config,Inbound=hops,Outbound=hops<0?-1:local?0:Tactical.OutboundJumps(place),
                 DistanceFallback=loss?"全宇宙":hops<0?(burst?"外围":"—"):null,
                 Level=loss?"乐子":clear?"安全":burst?"激增":spike?"进人":tone==3?"紧急":tone==2?"中档":"轻提示",Cause=cause,
                 LightTint=loss?"#854D0E":clear?"#047857":burst?"#9A3412":spike||tone==3?"#B91C1C":tone==2?"#92400E":"#1D4ED8",
-                DarkTint=loss?"#FFDA76":clear?"#6AE6C5":burst?"#FDBA74":spike?"#FF576B":tone==3?"#FF8493":tone==2?"#FFBA6F":"#A9D6FC",Note=detail});
+                DarkTint=loss?"#FFDA76":clear?"#6AE6C5":burst?"#FDBA74":spike?"#FF576B":tone==3?"#FF8493":tone==2?"#FFBA6F":"#A9D6FC",Note=detail};
+            if(km && entry.Primary==null)entry.Kill=new KillMatch(signal);
+            History.Insert(0,entry);
             if(History.Count>200)History.RemoveAt(200);
+            if(system!=null && system.Id==ChannelIntel.HorkkisenId)Tactical.Chart.ShowEvent(system,entry,false);
+            RefreshHistory();
+        }
+        // A confirmed correction supersedes provisional pilot claims. Remove
+        // derived alerts too, then let the normal journal rebuild the valid row.
+        internal void RetractHistory(IEnumerable<Signal> removed)
+        {
+            var keys=new HashSet<string>(removed.Select(r=>r.BubbleKey));
+            if(keys.Count==0)return;
+            foreach(var entry in History.Where(e=>e.ReportKey!=null && keys.Contains(e.ReportKey)).ToArray()){
+                if(entry==historyDetail)BackToHistory(false);
+                Tactical.Chart.RetractEvent(entry);
+                History.Remove(entry);
+                journalSeen.Remove(entry.MessageKey??entry.ReportKey);
+            }
             RefreshHistory();
         }
         void RefreshHistory()
@@ -161,8 +193,10 @@ namespace LocalWatch
         {
             if(entry==null || !entry.HasSystem || Tactical==null)return false;
             var target=Tactical.Map.Find(entry.Place);
-            if(target==null)return false;
-            Tactical.Select(target,true,false,true); // Open the target region even from a projection.
+            if(target==null || !target.Plotted)return false;
+            if(interactive)RestoreMain();
+            Tactical.LocateEvent(target);
+            Tactical.Chart.ShowEvent(target,entry,true);
             return true;
         }
         internal bool ShowHistoryDetail(SoundEntry entry)
@@ -173,6 +207,14 @@ namespace LocalWatch
             var rows=win.Get<ListBox>("HistoryRows");
             rows.SelectedItem=entry;rows.Visibility=Visibility.Collapsed;
             win.Get<Grid>("HistoryDetail").Visibility=Visibility.Visible;
+            RefreshHistoryDetail();
+            var scroll=(ScrollViewer)win.Get<TextBlock>("HistoryBody").Parent;scroll.ScrollToTop();scroll.Focus();
+            return true;
+        }
+        void RefreshHistoryDetail()
+        {
+            var win=historyWindow;var entry=historyDetail;
+            if(entry==null || win==null)return;
             win.Get<Button>("HistoryLocate").Visibility=entry.HasSystem?Visibility.Visible:Visibility.Collapsed;
             var primary=win.Get<Button>("HistoryPrimary");var backup=win.Get<Button>("HistoryBackup");
             primary.Content=entry.Primary!=null && entry.Primary.StartsWith("https://zkillboard.com/",StringComparison.Ordinal)?"打开 zKB":"主站";
@@ -180,8 +222,6 @@ namespace LocalWatch
             primary.Visibility=entry.Primary==null?Visibility.Collapsed:Visibility.Visible;
             backup.Visibility=entry.Backup==null?Visibility.Collapsed:Visibility.Visible;
             var body=win.Get<TextBlock>("HistoryBody");body.Text=entry.Body;
-            var scroll=(ScrollViewer)body.Parent;scroll.ScrollToTop();scroll.Focus();
-            return true;
         }
         void BackToHistory(bool focus)
         {
@@ -210,12 +250,18 @@ namespace LocalWatch
                     win.Get<TextBlock>("HistoryBody").Text=historyDetail.Body;
             };
             // Activate only on direct input, never when new events change the list.
+            rows.AddHandler(Button.ClickEvent,new RoutedEventHandler((s,e)=>{
+                var link=e.OriginalSource as Button;
+                if(link!=null)e.Handled=SelectHistory(link.DataContext as SoundEntry);
+            }));
             rows.PreviewMouseLeftButtonDown+=(s,e)=>{
+                for(var node=e.OriginalSource as System.Windows.Media.Visual;node!=null && node!=rows;node=System.Windows.Media.VisualTreeHelper.GetParent(node) as System.Windows.Media.Visual)
+                    if(node is Button)return;
                 var row=ItemsControl.ContainerFromElement(rows,e.OriginalSource as DependencyObject) as ListBoxItem;
                 if(row!=null)e.Handled=ShowHistoryDetail(row.Content as SoundEntry);
             };
             rows.PreviewKeyDown+=(s,e)=>{
-                if(e.Key==Key.Enter && !e.IsRepeat)e.Handled=ShowHistoryDetail(rows.SelectedItem as SoundEntry);
+                if(e.Key==Key.Enter && !e.IsRepeat && !(e.OriginalSource is Button))e.Handled=ShowHistoryDetail(rows.SelectedItem as SoundEntry);
             };
             win.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape && historyDetail!=null){e.Handled=true;BackToHistory(true);}};
             win.Get<Button>("HistoryBack").Click+=delegate{BackToHistory(true);};
@@ -223,7 +269,7 @@ namespace LocalWatch
             win.Get<Button>("HistoryPrimary").Click+=delegate{if(historyDetail!=null && historyDetail.Primary!=null)OpenLink(historyDetail.Primary);};
             win.Get<Button>("HistoryBackup").Click+=delegate{if(historyDetail!=null && historyDetail.Backup!=null)OpenLink(historyDetail.Backup);};
             win.Get<StackPanel>("Grip").MouseLeftButtonDown+=(s,e)=>{if(e.LeftButton==MouseButtonState.Pressed)win.DragMove();};
-            win.Get<Button>("ClearHistory").Click+=delegate{BackToHistory(false);History.Clear();RefreshHistory();};
+            win.Get<Button>("ClearHistory").Click+=delegate{BackToHistory(false);History.Clear();Tactical.Chart.ClearReplay();RefreshHistory();};
             win.Get<Button>("HideHistory").Click+=delegate{SetHistory(false);};
             win.Closing+=(s,e)=>{if(!exiting){e.Cancel=true;SetHistory(false);}};
             RefreshHistory();return win;

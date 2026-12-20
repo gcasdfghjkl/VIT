@@ -207,9 +207,16 @@ namespace LocalWatch
             update(shot(LinkInk.Plain));
             Check(book.Intel.Count==0 && book.Retracted.Count==2 && book.Retracted.All(e=>e.Targets.Single()=="Grey Veil") &&
                 book.Events.Single(e=>e.Text==body).Colored,"white invalidates text-only danger and inferred ship, once per logical row");
+            Check(book.MatchedRows==1 && book.ScreenMatches.Single().Text==body && book.ScreenMatches[0].WhiteMask==body &&
+                book.ScreenMatches[0].Targets.Length==0,"preview keeps one verified white row even when no intel remains");
             var gold=shot(LinkInk.Entity);update(gold);
             Check(book.Intel.Count==2 && book.Retracted.Count==0,"new amber link restores context");
-            var white=shot(LinkInk.Plain);update(white);update(null);update(white);
+            var white=shot(LinkInk.Plain);update(white);
+            Check(white.NeedsReview && book.ScreenMatches.Single().Targets.Length==0 && book.Intel.Count==2,
+                "preview shows current white evidence while the saved amber link awaits a fresh capture");
+            update(null);
+            Check(book.ScreenMatches.Length==0 && book.MatchedRows==0,"no frame cannot preview saved evidence");
+            update(white);
             var copy=shot(LinkInk.Plain);copy.SampleId=white.SampleId;update(copy);
             Check(book.Intel.Count==2 && book.Retracted.Count==0,"duplicate clients, cached frame and copy are one vote");
             update(shot(LinkInk.Unknown));update(shot(LinkInk.Plain));
@@ -219,7 +226,7 @@ namespace LocalWatch
             update(null);update(shot(LinkInk.Plain));
             Check(book.Intel.Count==0 && book.Retracted.Count==2,"two independent white captures remove a confirmed link");
             update(gold);
-            Check(book.Intel.Count==0 && book.Retracted.Count==0,"replaying an old amber frame cannot restore a corrected pilot");
+            Check(book.Intel.Count==0 && book.Retracted.Count==0 && book.ScreenMatches.Length==0,"replaying an old amber frame cannot restore or preview a corrected pilot");
             File.WriteAllLines(duplicate,rows.Take(1));update(null);
             Check(book.Intel.Count==0 && book.Events.All(e=>e.Targets.Length==0),"truncated client reread inherits correction without a frame");
             update(shot(LinkInk.Entity));
@@ -244,6 +251,29 @@ namespace LocalWatch
             update(pair(LinkInk.Plain));
             Check(book.Intel.Single().Targets.Single()=="Vex Marlow" && book.Retracted.Single().Targets.Single()=="Grey Veil",
                 "mixed correction retracts only the lost link and keeps the other amber pilot");
+
+            File.WriteAllLines(file,new[]{line(8,"T-ZWA1 Grey Veil, Grey Veil nv")});book=new LogBook(atlas);
+            Func<LinkInk,LinkInk,ScreenFrame> repeated=(left,right)=>{
+                var f=new ScreenFrame();f.Rows.Add(new[]{new ScreenWord("T-ZWA1",LinkInk.Plain),new ScreenWord("Grey Veil",left),
+                    new ScreenWord("Grey Veil",right),new ScreenWord("nv",LinkInk.Plain)});return f;
+            };
+            update(repeated(LinkInk.Entity,LinkInk.Channel));
+            update(repeated(LinkInk.Channel,LinkInk.Plain));update(repeated(LinkInk.Channel,LinkInk.Plain));
+            Check(book.Intel.Single().Targets.Single()=="Grey Veil" && book.Retracted.Count==0,
+                "a channel link turning white is not evidence about an identically spelled amber link");
+            update(repeated(LinkInk.Plain,LinkInk.Channel));update(repeated(LinkInk.Plain,LinkInk.Channel));
+            Check(book.Intel.Single().Targets.Length==0 && book.Retracted.Single().Targets.Single()=="Grey Veil",
+                "only the original amber occurrence needs two white samples");
+
+            const string prose="T-ZWA1 Zexi Xafa Quibo Xava Tergi";
+            File.WriteAllLines(file,new[]{line(8,prose),line(5,"clr")});book=new LogBook(atlas);update(null);
+            Check(book.Intel.Count==2 && book.Intel.All(e=>e.Targets.Length==0),"ambiguous text can trigger anonymous danger and an inferred clear");
+            var plain=new ScreenFrame();plain.Rows.Add(new[]{new ScreenWord(prose,LinkInk.Plain)});update(plain);
+            Check(book.Intel.Count==1 && book.Intel.Single().At==null && book.Intel.Single().Kind=="安全" &&
+                book.Retracted.Count==2 && book.Retracted.All(e=>e.Targets.Length==0),
+                "withdraw invalid anonymous report and dependent clear by their original keys");
+            update(plain);
+            Check(book.Retracted.Count==0 && book.ScreenMatches.Length==1,"cached preview does not repeat a withdrawal");
         }
         static void VerifyChannelEvents(Universe atlas)
         {

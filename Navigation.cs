@@ -74,6 +74,15 @@ namespace LocalWatch
         Star pointer;
         void SetupNavigation()
         {
+            var hud=Get<Border>("JumpDistanceHud");
+            Chart.DistanceHud=hud;
+            hud.SizeChanged+=delegate{Chart.InvalidateVisual();};
+            hud.IsVisibleChanged+=delegate{Chart.InvalidateVisual();};
+            Get<ListBox>("ChannelLog").AddHandler(Button.ClickEvent,new RoutedEventHandler((sender,args)=>{
+                var button=args.OriginalSource as Button;
+                var message=button==null?null:button.DataContext as Signal;
+                if(message!=null && message.KillReport){args.Handled=true;board.OpenChannelKill(message);}
+            }));
             Chart.Pointed=star=>{pointer=star;ShowRoute(star);};
             Chart.Manual=()=>follow=false;
             Get<CheckBox>("UseBridges").IsChecked=config.UseBridges;
@@ -114,6 +123,12 @@ namespace LocalWatch
                 catch{Write("Hover","剪贴板不可用");}
             };
             RebuildRoutes();SetRange(config.RangeEnabled,false);MapMode("All");
+        }
+        internal void LocateEvent(Star target)
+        {
+            bool hork=target.Id==ChannelIntel.HorkkisenId;
+            if(hork && (!Chart.Projecting || Chart.InClusterView || Chart.Rally==null || Chart.Rally.Id!=30000240))OpenUmbrella();
+            Select(target,true,false,!hork);
         }
         void OpenUmbrella()
         {

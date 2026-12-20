@@ -95,6 +95,8 @@ namespace LocalWatch
             foreach(var a in nodes)if(a.IsTriglavian && center.LightYears(a)<=8)ids.Add(a.Id);
             var adjacent=ids.SelectMany(id=>map.Stars[id].Gates).Distinct().ToArray();
             ids.UnionWith(adjacent);
+            // Requested bridge endpoint outside the eight-ly ring.
+            if(center.Id==30000240)ids.Add(30000860); // AW1-2I, MSHD-4 bridge.
             var fullCluster=nodes.Where(s=>ids.Contains(s.Id)).ToArray();
             cluster=fullCluster;
             if(atlasSlots.Count==0 && !LoadGatesLayout()){

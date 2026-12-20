@@ -5,7 +5,7 @@
     DScan = @{ Sources = 'DScan.cs','DScanReports.cs'; Tests = 'tests\DScanTests.cs' }
     OCR = @{ Sources = 'Monitor.cs','ScreenLog.cs','CaptureGuard.cs','RosterCount.cs'; Tests = 'tests\OCRTests.cs' }
     Location = @{ Sources = 'Location.cs','Reports.cs'; Resources = 'Location.xaml'; Tests = 'tests\LocationTests.cs' }
-    Sound = @{ Sources = 'SoundHistory.cs','SoundPolicy.cs'; Resources = 'SoundHistory.xaml'; Tests = 'tests\SoundTests.cs' }
+    Sound = @{ Sources = 'SoundHistory.cs','SoundPolicy.cs','ActivityJournal.cs','KillLinks.cs'; Resources = 'SoundHistory.xaml'; Tests = 'tests\SoundTests.cs','tests\ActivityTests.cs' }
     Edge = @{ Sources = 'EdgeAlerts.cs'; Tests = 'tests\EdgeTests.cs' }
     Map = @{ Sources = 'Chart.cs','Projection.cs','Space.cs','World.cs','AtlasCards.cs'; Resources = 'Universe.tsv','TacticalMaps.tsv','Regions.tsv','WestA.tsv'; Tests = 'tests\MapTests.cs' }
     Bridges = @{ Sources = 'Bridges.cs','AuthorBridges.cs','Navigation.cs'; Resources = 'JumpBridges.json'; Tests = 'tests\BridgesTests.cs' }

@@ -1,5 +1,11 @@
 # VIT UI ↔ Code-Behind Interface Contracts
 
+2.10.8 removal requested by user: Location.xaml removes Portal, Callback, Client, Connect, Pilot and Forget together with Reports.cs bindings and SSO implementation. Retain Heading, Manual, Note, Select, Box, ClearBox, Save and Cancel. Public unauthenticated ESI lookups remain. Lead owns this synchronized change.
+
+2.10.8 additional: Main.xaml ScreenFieldsButton (Button below ScreenLogButton), ScreenFieldsPanel (Border), ScreenFields (TextBlock) for on-demand in-memory matched fields via Tactical.cs. No screenshots saved; no previous names removed.
+
+2.10.8: Main.xaml LocalMonitorPanel (StackPanel around monitoring only, excludes quick alert) toggled by Dashboard.UpdatePreviewControls; JumpDistanceHud (Border overlay at bottom left of Plot) used by StarChart to reserve actual displayed bounds. Keep TimeMode/Clock accessible when off. No removals or key changes. SoundHistory.xaml keeps HistoryRows and detail actions; link per system bound in row template without new IDs.
+
 2.10.1: Main.xaml retains UpdateBadge as single visible caption button (group + update). String Content set by RenderUpdate and includes 1134050509. No new XAML IDs. PilotWatch.Level, Whaler, Firepower, Tags and Confirmed drive IntelOverlay.cs and PilotRows.cs. Lead registers all additional sources and tests.
 
 2.9.2: RISK-001, Welcome.xaml StackPanel RiskNoticeBody filled by RiskNotice.Populate(StackPanel). About.xaml and Changes.xaml Button OpenRiskNotice opens RiskNotice.Show(Window). Existing IDs, confirmation flow and keys remain. Source: embedded risk-notice.md from .agents/collab/risk-notice.md, no duplicate copy.

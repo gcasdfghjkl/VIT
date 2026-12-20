@@ -94,45 +94,10 @@ namespace LocalWatch
             return null;
         }
     }
-    partial class EsiLocation
-    {
-        const string BridgeScopes="esi-search.search_structures.v1 esi-universe.read_structures.v1";
-        internal async Task<Place> ConnectBridges(string client,CancellationToken token)
-        {
-            var p=new Place();string verifier=RandomText();
-            var code=await Authorize(client,verifier,token,BridgeScopes);token.ThrowIfCancellationRequested();
-            await Token(p,client,code,verifier,BridgeScopes);return p;
-        }
-        internal async Task<string> Discover(Place p,Universe map,Action save,Action<string> progress,CancellationToken token)
-        {
-            if(access==null||DateTime.UtcNow>=expires){await Token(p,p.Client,null,null,BridgeScopes);save();}
-            var url=Esi+"characters/"+p.Character+"/search?categories=structure&search="+Uri.EscapeDataString(" » ")+"&strict=false";
-            var data=Data(await Request(url,null,access));
-            if(!data.ContainsKey("structure")||data["structure"]==null)throw new InvalidOperationException("未返回建筑列表，请核对角色权限");
-            var ids=((System.Collections.IEnumerable)data["structure"]).Cast<object>().Select(x=>Convert.ToInt64(x)).Where(n=>n>0).Distinct().ToList();
-            var rows=new HashSet<string>();int count=0,denied=0;
-            foreach(long id in ids){
-                token.ThrowIfCancellationRequested();
-                if(count%5==0)progress("正在核对建筑 "+count+" / "+ids.Count);
-                count++;
-                if(DateTime.UtcNow>=expires){await Token(p,p.Client,null,null,BridgeScopes);save();}
-                try{
-                    var row=BridgeSource.FromStructure(map,Data(await Request(Esi+"universe/structures/"+id,null,access)));
-                    if(row!=null)rows.Add(row);
-                }catch(InvalidOperationException ex){
-                    if((!ex.Message.EndsWith("403")&&!ex.Message.EndsWith("404"))||++denied>=8)throw;
-                }
-                await Task.Delay(200,token);
-            }
-            if(rows.Count==0)throw new InvalidOperationException("未发现可见且名称可识别的跳桥");
-            return String.Join("\n",Routes.Parse(map,String.Join("\n",rows)).Select(r=>r.Item1.Name+" ↔ "+r.Item2.Name));
-        }
-    }
     partial class Tactical
     {
-        EsiLocation bridgeEsi=new EsiLocation();
         string bridgeStatus="等待同步";
-        bool syncing,fetching;
+        bool fetching;
         string subStatus="未订阅";
         Button subscribe,unsubscribe;
         TextBlock subLine;
@@ -166,12 +131,11 @@ namespace LocalWatch
         static string PersonalPath {get{return System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"JumpBridges.txt");}}
         string AutoLinks()
         {
-            return personal+"\n"+(Fresh(config.BridgeUpdated,1440)?config.EsiBridges:"")+"\n"+
+            return personal+"\n"+
                 (Fresh(config.FeedUpdated,1440)?config.FeedBridges:"");
         }
         TextBlock syncLine;
         TextBox autoRows;
-        Button connectButton,fetchButton,forgetButton;
         string BridgeList()
         {
             return config.Bridges+"\n"+AutoLinks();
@@ -179,8 +143,7 @@ namespace LocalWatch
         void SyncStatus(string text)
         {
             bridgeStatus=text;
-            var p=config.BridgePilot;
-            string detail=(p.HasEsi()?p.Pilot+"  ":"")+text;
+            string detail=text;
             Get<Button>("Bridges").ToolTip=detail+"\n在线线路表 "+subStatus+"\n"+personalStatus+"\n作者版："+authorStatus+"\n点击管理跳桥数据源";
             if(syncLine==null)return;
             authorLine.Text=authorStatus;personalLine.Text=personalStatus;
@@ -189,8 +152,6 @@ namespace LocalWatch
             subLine.Text=subStatus;
             subscribe.IsEnabled=!fetching;
             unsubscribe.IsEnabled=!fetching&&!String.IsNullOrEmpty(config.BridgeUrl);
-            connectButton.IsEnabled=fetchButton.IsEnabled=!syncing;
-            forgetButton.IsEnabled=p.HasEsi()&&!syncing;
             var pairs=Routes.Parse(Map,AutoLinks());
             autoRows.Text=String.Join(Environment.NewLine,pairs.Select(k=>k.Item1.Name+" ↔ "+k.Item2.Name));
         }
@@ -217,29 +178,12 @@ namespace LocalWatch
                 if(!closed){RebuildRoutes();SyncStatus(bridgeStatus);}
             }
         }
-        async void SyncBridges(bool force=false)
+        void SyncBridges(bool force=false)
         {
             SyncAuthor(false,force);
-            if(closed||syncing)return;
+            if(closed)return;
             SyncSubscription(config.BridgeUrl,force);
-            syncing=true;
-            try{
-                if(!config.BridgePilot.HasEsi()){
-                    bridgeStatus="授权 ESI 可自动发现角色可见的跳桥";
-                    return;
-                }
-                if(!force&&Fresh(config.BridgeUpdated,30)){
-                    bridgeStatus="上次同步 "+LastUpdate(config.BridgeUpdated);
-                    return;
-                }
-                SyncStatus("正在通过 ESI 同步跳桥…");
-                var rows=await bridgeEsi.Discover(config.BridgePilot,Map,board.Save,SyncStatus,lifetime.Token);
-                if(closed)return;
-                config.EsiBridges=rows;config.BridgeUpdated=DateTime.UtcNow.Ticks;
-                bridgeStatus="同步完成 "+DateTime.Now.ToString("HH:mm");
-                board.Save();RebuildRoutes();
-            }catch(Exception ex){bridgeStatus="ESI 同步失败 "+CacheState(config.BridgeUpdated)+" "+ex.Message;RebuildRoutes();}
-            finally{syncing=false;if(!closed)SyncStatus(bridgeStatus);}
+            SyncStatus("个人清单、作者版和在线订阅");
         }
         internal string AppendBridge(string existing,string source,string destination)
         {
@@ -271,16 +215,9 @@ namespace LocalWatch
             Func<string,TextBlock> label=t=>new TextBlock{Text=t,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,6)};
             Func<string,TextBox> field=t=>new TextBox{Text=t??"",Foreground=dialog.Foreground,Background=UI.Ink("#0D0D10"),
                 BorderBrush=UI.Ink("#3F3F46"),CaretBrush=Brushes.White,Padding=new Thickness(8),VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-            head.Children.Add(label("EVE 在线发现   /   每 30 分钟自动刷新，缓存最多使用 24 小时"));
-            var tip=label("EVE 应用 Client ID（使用与定位相同的回调地址）\nesi-search.search_structures.v1   +   esi-universe.read_structures.v1");
-            tip.Foreground=UI.Ink("#A4BBD0");tip.FontSize=12;head.Children.Add(tip);
-            var client=field(config.BridgePilot.HasEsi()?config.BridgePilot.Client:config.ClientId);
-            head.Children.Add(client);
             var tools=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,7,0,3)};
-            connectButton=new Button{Content="授权并同步 ESI",Background=UI.Ink("#075985")};
-            fetchButton=new Button{Content="立即同步",Margin=new Thickness(7,0,7,0)};
-            forgetButton=new Button{Content="解除授权并清空 ESI"};
-            tools.Children.Add(connectButton);tools.Children.Add(fetchButton);tools.Children.Add(forgetButton);head.Children.Add(tools);
+            var refresh=new Button{Content="立即同步在线来源"};
+            refresh.Click+=delegate{SyncBridges(true);};tools.Children.Add(refresh);head.Children.Add(tools);
             syncLine=label("");syncLine.Foreground=UI.Ink("#7DD3FC");syncLine.FontSize=12;head.Children.Add(syncLine);
             head.Children.Add(label("联盟在线线路表（可选） / HTTPS 直链（文本、CSV 或 JSON）"));
             var source=new DockPanel();
@@ -340,30 +277,12 @@ namespace LocalWatch
             };
             from.KeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Enter){e.Handled=true;to.Focus();}};
             to.KeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Enter){e.Handled=true;add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}};
-            var cancelLogin=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-            cancelLogin.CancelAfter(TimeSpan.FromMinutes(10));
-            connectButton.Click+=async delegate{
-                if(syncing)return;
-                syncing=true;SyncStatus("正在等待 EVE 授权…");
-                try{
-                    var candidate=new EsiLocation();
-                    var p=await candidate.ConnectBridges(client.Text.Trim(),cancelLogin.Token);
-                    if(cancelLogin.IsCancellationRequested)return;
-                    bridgeEsi=candidate;config.BridgePilot=p;config.EsiBridges="";config.BridgeUpdated=0;
-                    board.Save();RebuildRoutes();syncing=false;SyncBridges(true);
-                }catch(Exception ex){syncing=false;if(!closed)SyncStatus("授权未完成 "+ex.Message);}
-            };
-            fetchButton.Click+=delegate{SyncBridges(true);};
-            forgetButton.Click+=delegate{
-                config.BridgePilot=new Place();config.BridgeUpdated=0;config.EsiBridges="";bridgeEsi=new EsiLocation();
-                board.Save();RebuildRoutes();SyncStatus("已解除跳桥授权");
-            };
             save.Click+=delegate{
                 try{
                     if(!String.IsNullOrWhiteSpace(from.Text)||!String.IsNullOrWhiteSpace(to.Text))append();
                     var pairs=Routes.Parse(Map,box.Text);
                     config.Bridges=String.Join(Environment.NewLine,pairs.Select(p=>p.Item1.Name+" ↔ "+p.Item2.Name));
-                    config.UseBridges=personal.Length>0||syncing||fetching||config.BridgePilot.HasEsi()||!String.IsNullOrEmpty(config.BridgeUrl)||pairs.Count>0;
+                    config.UseBridges=personal.Length>0||fetching||!String.IsNullOrEmpty(config.BridgeUrl)||pairs.Count>0;
                     Get<CheckBox>("UseBridges").IsChecked=config.UseBridges;
                     RebuildRoutes();board.Save();dialog.DialogResult=true;
                 }catch(FormatException ex){error.Text=ex.Message;}
@@ -372,8 +291,7 @@ namespace LocalWatch
             dialog.Closed+=delegate{
                 syncLine=subLine=null;autoRows=null;
                 authorLine=personalLine=null;chooseAuthor=null;
-                subscribe=unsubscribe=connectButton=fetchButton=forgetButton=null;
-                cancelLogin.Cancel();cancelLogin.Dispose();
+                subscribe=unsubscribe=null;
             };
             return dialog;
         }

@@ -47,7 +47,15 @@ namespace LocalWatch
         static readonly Regex holeDescription=new Regex(@"(?<![a-z0-9_-])(?:exit|entrance|static|k162|c[1-6]|eol)(?![a-z0-9_*-])|出口(?!\*)",Flags);
         const string killLabel=@"(?:击杀|击毁|损失|擊殺|擊毀|損失|(?<![a-z0-9_])(?:kill|loss))\s*[:：]";
         static readonly Regex kill=new Regex(killLabel,Flags);
-        static readonly Regex killEnvelope=new Regex(killLabel+@"\s*(?<victim>[^()（）|:：<>]{1,80})[（(][^()（）|]+[)）]\*?",Flags);
+        static readonly Regex killEnvelope=new Regex(killLabel+@"\s*(?<victim>[^()（）|:：<>]{1,80})[（(](?<ship>[^()（）|]+)[)）]\*?",Flags);
+        internal static string VictimHull(Signal e)
+        {
+            var text=linkMarkup.Replace(e.Text??"","");
+            var hits=killEnvelope.Matches(text);
+            if(hits.Count!=1 || kill.Matches(text).Count!=1 || String.IsNullOrWhiteSpace(e.Victim))return null;
+            var hull=hits[0].Groups["ship"].Value.Trim().Trim('*').Trim();
+            return Ships.IsHull(hull)?Ships.Translate(hull):null;
+        }
         static readonly Regex killUrl=new Regex(@"(?<![a-z0-9._/@-])(?:https?://)?(?:www\.)?zkillboard\.com/kill/(?<id>[1-9][0-9]{0,18})(?![a-z0-9_-])/?(?:[?#][^\s<>""']*)?",Flags);
         static readonly Regex linkMarkup=new Regex(@"</?(?:url|a|color|font|b|u)(?:[ =][^>]*)?>",Flags);
         static readonly Regex statusQuestion=new Regex(@"是否|情况如何|安全[吗么]|求问|有情报[吗么]|谁有情报|求情报|求位置|求状态|现在什么情况",Flags);
@@ -432,7 +440,7 @@ namespace LocalWatch
             string summary=String.Join(" ",parts.Where(p=>!String.IsNullOrEmpty(p)));
             return summary!=""?summary:fallback;
         }
-        internal static string PilotRow(Signal e){return (e.Colored?"[增] ":"")+BuildSummary(e,"",false);}
+        internal static string PilotRow(Signal e){return BuildSummary(e,"",false);}
         internal static void RefreshSummary(Signal e){e.Summary=BuildSummary(e,e.Text);}
         // Short-range continuity is distinct from long-range ID memory. In
         // particular an unrelated pilot or a subset of a fleet cannot inherit
@@ -996,7 +1004,7 @@ namespace LocalWatch
                 if(depart && addCue)e.SpecialTag="霍尔吉森 隐投出发/加人";
                 else if(depart)e.SpecialTag="霍尔吉森 隐投出发";
                 else if(addCue)e.SpecialTag=e.Quantity.StartsWith("+")?"霍尔吉森 隐投加人("+e.Quantity+")":"霍尔吉森 隐投加人";
-                else e.SpecialTag="霍尔吉森特别活动";
+                else e.SpecialTag="霍尔吉森活动报告";
             }
             if(direction.Success && !hork)SetDirection(map,e,direction,e.At??current);
             // Strip only hard tactical delimiters & counts (never chop middle of spaced pilot names like "Black Out" or "The Reaper").

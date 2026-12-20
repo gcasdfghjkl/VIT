@@ -121,6 +121,7 @@ namespace LocalWatch
         }
         readonly System.Windows.Controls.ToolTip historyTip=new System.Windows.Controls.ToolTip{
             Placement=System.Windows.Controls.Primitives.PlacementMode.Mouse,IsHitTestVisible=false};
+        string HelpAt(Point at){return ReviewAt(at)??HistoryAt(at);}
         void HideHistoryTip(){if(historyTip.IsOpen){historyTip.IsOpen=false;Cursor=Cursors.Hand;}}
         public StarChart(Universe u)
         {
@@ -134,13 +135,13 @@ namespace LocalWatch
             MouseRightButtonUp+=(s,e)=>{
                 var at=e.GetPosition(this);
                 var pilot=PilotAt(at);
-                if(pilot!=null && ToggleFavorite!=null && !down.HasValue && HistoryAt(at)==null){ToggleFavorite(pilot);e.Handled=true;}
+                if(pilot!=null && ToggleFavorite!=null && !down.HasValue && HelpAt(at)==null){ToggleFavorite(pilot);e.Handled=true;}
                 else if(CancelAt(at))e.Handled=true;
             };
             MouseLeftButtonDown+=(s,e)=>{StopZoom();down=e.GetPosition(this);pressedClose=CloseAt(down.Value);pressPilot=PilotAt(down.Value);pressTag=TagAt(down.Value);sx=x;sy=y;moved=false;CaptureMouse();};
             MouseMove+=(s,e)=>{
                 var point=e.GetPosition(this);
-                var help=HistoryAt(point);
+                var help=HelpAt(point);
                 if(!down.HasValue && help!=null){
                     ClearHover();Cursor=Cursors.Help;historyTip.PlacementTarget=this;
                     historyTip.Content=help;historyTip.IsOpen=true;return;
@@ -169,10 +170,10 @@ namespace LocalWatch
                 }
             };
             MouseLeftButtonUp+=(s,e)=>{
-                bool click=down.HasValue && !moved;down=null;ReleaseMouseCapture();
+                bool click=down.HasValue && !moved && HelpAt(down.Value)==null;down=null;ReleaseMouseCapture();
                 if(click){
                     var at=e.GetPosition(this);var link=PilotAt(at);
-                    if(HistoryAt(at)!=null)return;
+                    if(HelpAt(at)!=null)return;
                     var close=CloseAt(at);
                     if(pressedClose!=null||close!=null){if(close!=null&&close==pressedClose)DismissBubble(close);return;}
                     var tag=TagAt(at);
@@ -192,7 +193,7 @@ namespace LocalWatch
         }
         internal bool CancelAt(Point at)
         {
-            if(Selected==null || down.HasValue || HistoryAt(at)!=null || CloseAt(at)!=null || PilotAt(at)!=null || TagAt(at)!=null || Closest(at)==null)return false;
+            if(Selected==null || down.HasValue || HelpAt(at)!=null || CloseAt(at)!=null || PilotAt(at)!=null || TagAt(at)!=null || Closest(at)==null)return false;
             ClearHover();Chosen(null);return true;
         }
         void RefreshHover()
@@ -294,6 +295,7 @@ namespace LocalWatch
         {
             ArrangeRegion();
             if(Projecting)DrawBands(d);
+            DrawHorkBackdrop(d);
             bool light=Themes.Current.Light;
             var path=PenOf(light?"#94A3B8":"#55749A",1.1);
             var adjacent=PenOf(light?"#0284C7":"#61D6C3",1.85);
@@ -420,13 +422,13 @@ namespace LocalWatch
         protected override void OnRender(DrawingContext d)
         {
             renderDpi=VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            PilotLinks.Clear();MarkButtons.Clear();TagButtons.Clear();CloseButtons.Clear();HistoryMarks.Clear();
+            PilotLinks.Clear();MarkButtons.Clear();TagButtons.Clear();CloseButtons.Clear();HistoryMarks.Clear();ReviewMarks.Clear();
             d.PushTransform(new ScaleTransform(ActualWidth/1100,ActualHeight/650));
             if(!InClusterView)d.DrawDrawing(sky);
             else d.DrawRectangle(Ink(Themes.Current.ChartSky),null,new Rect(0,0,1100,650));
             d.Pop();
             if(ActualWidth<=0||ActualHeight<=0)return;
-            if(cluster!=null){DrawRegion(d);RenderIntel(d);return;}
+            if(cluster!=null){DrawRegion(d);DrawHorkFlash(d);RenderIntel(d);return;}
             var labels=new List<Rect>();
             var visible=InBox(x,y,(ActualWidth/2+15)/zoom,(ActualHeight/2+15)/zoom);
             DrawWorld(d);
@@ -467,7 +469,7 @@ namespace LocalWatch
         void RenderIntel(DrawingContext d)
         {
             DrawIntel(d);
-            if(historyTip.IsOpen && !Equals(HistoryAt(Mouse.GetPosition(this)),historyTip.Content))HideHistoryTip();
+            if(historyTip.IsOpen && !Equals(HelpAt(Mouse.GetPosition(this)),historyTip.Content))HideHistoryTip();
         }
     }
 }

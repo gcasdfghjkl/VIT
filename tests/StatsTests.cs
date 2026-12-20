@@ -33,7 +33,18 @@ namespace LocalWatch
             Check(Threat.CheckedSources(sample,true,false,now,DateTime.MinValue).Verification.Contains("损失页失败"),"missing loss source is visible");
             var blocked=Threat.CheckedSources(new Threat.ActivityTags(),false,false,now,now.AddMinutes(5));
             Check(blocked.Verification.Contains("限流") && blocked.RecheckAt==now.AddMinutes(5),"server retry deadline respected");
+            string detail=Threat.ReviewDetail(incomplete);
+            Check(detail.Contains("cyno.standard）：8") && detail.Contains("cyno.covert）：未返回") && detail.Contains("activityTags.blops）：未返回") && detail.Contains("未知不等于 0"),"review names missing fields rather than assigning zero");
+            Check(Threat.ReviewDetail(full).Contains("cyno.standard）：0") && Threat.ReviewDetail(full).Contains("cyno.covert）：20"),"returned zero and nonzero stay distinct");
+            Check(Threat.ReviewDetail(Threat.CheckedSources(new Threat.ActivityTags(),true,true,now,DateTime.MinValue)).Contains("无数据") &&
+                Threat.ReviewDetail(blocked).Contains("统计：限流") && Threat.ReviewDetail(failed).Contains("统计：查询失败"),"no data, throttle and failure are distinct");
+            var missingPage=Threat.CheckedSources(partial,true,false,now,DateTime.MinValue);
+            Check(Threat.ReviewDetail(missingPage).Contains("损失首页：查询失败") && Threat.ReviewDetail(missingPage).Contains("cyno.covert）：未返回"),"partial review explains independent missing fields and loss page failure");
+            var record=new CovertRecord{Verification=failed.Verification,VerificationDetail=Threat.ReviewDetail(failed,"请求超时。","本页无数据。")};
+            Check(record.ReviewHelp(failed.Verification).Contains("请求超时") && !record.ReviewHelp("排队核验").Contains("请求超时"),"queued review cannot inherit prior source errors");
+            record.ResetReview();Check(record.VerificationDetail=="" && record.ReviewHelp("ESI 未匹配").Contains("未查询 zKB"),"reset drops old details and ESI mismatch skips zKB");
             const long pilot=2147483557;
+            Check(!Threat.ReadLossPage("[]",pilot,now),"empty loss page is a successful response without rows");
             const string km=@"{""killmail_id"":123,""killmail_time"":""2026-12-18T22:00:00Z"",""victim"":{""character_id"":2147483557,""ship_type_id"":33697,""items"":[{""item_type_id"":28646,""flag"":5}]}}";
             var page="["+String.Join(",",km,km,km.Replace("123","124").Replace("2147483557","321"),km.Replace("123","125").Replace("2026-12","2026-05"),km.Replace("123","126").Replace("33697","12032"),km.Replace("123","127").Replace("2026-12","2027-01"))+"]";
             Threat.ReadLossPage(page,pilot,now);

@@ -27,9 +27,10 @@ namespace LocalWatch
                 Check(DScan.IdFrom(invalid)==null,"ICU link allowlist: "+invalid);
             var remembered=new Signal{Targets=new[]{"Hekke1664"},Hull="赫卡特级",Colored=true,HullMemoryAt=DateTime.UtcNow};
             ChannelIntel.RefreshSummary(remembered);
-            Check(ChannelIntel.PilotRow(remembered)=="[增] 赫卡特级（记忆）","enhanced tracked pilot shows remembered hull once");
+            Check(ChannelIntel.PilotRow(remembered)=="赫卡特级（记忆）","enhancement badge stays on the ID row, not the remembered hull");
             remembered.Hull="赫卡特级 / 寡妇级";remembered.HullMemoryAt=DateTime.MinValue;
-            Check(ChannelIntel.PilotRow(remembered)=="[增] 赫卡特级 / 寡妇级","multi-hull row does not repeat components");
+            Check(ChannelIntel.PilotRow(remembered)=="赫卡特级 / 寡妇级","multi-hull row does not repeat components");
+            Check(ChannelIntel.PilotRow(new Signal{Colored=true,Targets=new[]{"Valkiriiaa"}})=="","no extra line just for the enhancement badge");
             Check(DScan.IdFrom("扫描："+url)==id && DScan.IdFrom("("+url+")")==id,"scan links in chat");
             foreach(string bad in new[]{id,url+"/",url+"?x=1",url+"f",url.Replace("https:","http:"),url.Replace("info/","info.example/"),"https://example.com/"+url,"x"+url,url+"@example.com"})
                 Check(DScan.IdFrom(bad)==null,"do not open other destinations: "+bad);

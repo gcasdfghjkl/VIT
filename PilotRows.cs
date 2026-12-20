@@ -10,6 +10,24 @@ namespace LocalWatch
     {
         internal Func<string,bool> IsFavorite=name=>false;
         internal Action<string> ToggleFavorite;
+        internal readonly List<Tuple<Rect,string>> ReviewMarks=new List<Tuple<Rect,string>>();
+        internal string ReviewAt(Point point)
+        {
+            foreach(var mark in ReviewMarks)if(mark.Item1.Contains(point))return mark.Item2;
+            return null;
+        }
+        void DrawReviewHit(string name,string status,Point at,double size,double width)
+        {
+            if(String.IsNullOrEmpty(status))return;
+            var text=Note(status,"#F4CF92",size,width);
+            AddReviewHit(name,status,new Rect(at.X,at.Y,text.Width,text.Height));
+        }
+        void AddReviewHit(string name,string status,Rect hit)
+        {
+            var record=RowRecord(name);
+            string help=record==null?status:record.ReviewHelp(status);
+            ReviewMarks.Add(Tuple.Create(hit,name+"\n"+help));
+        }
         // Same order and length as PilotTagSet.Items, so the six identity buttons stay in step with the enum.
         static readonly PilotTag[] AllTags=PilotTagSet.Items;
         static readonly double[] TagWidths={26,26,26,37,37,37};
@@ -81,10 +99,10 @@ namespace LocalWatch
             if(status.Contains("未匹配"))return "未配";
             return "失败";
         }
-        double DrawTagBar(DrawingContext d,string name,Point at,double width)
+        double DrawTagBar(DrawingContext d,string name,Point at,double width,double reserve)
         {
-            // The smallest supported chart still reserves space for name and history.
-            double scale=Math.Min(1,(width-68)/TagBarWidth);
+            // Only compress the bar when the name and its badges need the space.
+            double scale=Math.Min(1,(width-Math.Max(68,reserve))/TagBarWidth);
             double barWidth=TagBarWidth*scale;
             var bar=new Rect(at.X+width-barWidth,at.Y-1,barWidth,18);
             d.DrawRoundedRectangle(Ink("#18181C"),PenOf("#3F3F46",0.8),bar,3,3);
@@ -121,8 +139,13 @@ namespace LocalWatch
             bool whaler=watch!=null && watch.Whaler;
             double height=whaler || meta!=""?34:20;
             double fullWidth=width;
-            width-=DrawTagBar(d,name,at,width)+7;
             bool hasHistory=HasHistory(watch,record) && !(report.Targets.Length==1 && watch!=null && watch.Confirmed);
+            // A single focused contact already has a status footer.
+            string status=record!=null && (watch==null || report.Targets.Length>1 || watch.Interdictor!=null)?record.ReviewStatus:"";
+            var review=status==""?null:Note(ShortReview(status),status=="已核验"?"#B7CDDE":"#F4CF92",10,24);
+            var enhanced=report.Colored?Note("[增]","#67E8F9",11,26):null;
+            double reserve=20+7+(hasHistory?21:0)+(review==null?0:review.Width+6)+(enhanced==null?0:enhanced.Width+6);
+            width-=DrawTagBar(d,name,at,width,reserve)+7;
             string fill=watch==null || watch.Rank==0?hasHistory?"#65316F":"":watch.Rank==5?"#71351F":watch.Rank>=4?"#7F1D2D":watch.Rank==3?"#64233D":watch.Rank==2?"#4C285F":"#493720";
             if(fill!="")d.DrawRoundedRectangle(Ink(fill),null,new Rect(at.X-3,at.Y-1,width+6,18),4,4);
             if(hasHistory){
@@ -131,19 +154,18 @@ namespace LocalWatch
             }else if(report.Targets.Length>1 && report.ShuttleRow(name)){
                 d.DrawRoundedRectangle(Ink("#45454F"),null,new Rect(at.X-3,at.Y-1,width+6,18),4,4);
             }
-            // A single focused contact already has a status footer.
-            if(record!=null && (watch==null || report.Targets.Length>1 || watch.Interdictor!=null) && width>=72){
-                string status=record.ReviewStatus;
-                if(status!=""){
-                    var review=Note(ShortReview(status),status=="已核验"?"#B7CDDE":"#F4CF92",10,24);
-                    d.DrawText(review,new Point(at.X+width-review.Width,at.Y+2));
-                    width-=review.Width+6;
-                }
+            if(review!=null){
+                double left=at.X+width-review.Width;
+                d.DrawText(review,new Point(left,at.Y+2));
+                AddReviewHit(name,status,new Rect(left-2,at.Y-1,review.Width+4,18));
+                width-=review.Width+6;
             }
+            if(enhanced!=null)width-=enhanced.Width+6;
             bool favorite=IsFavorite(name);
             var text=Note(favorite?"★ "+name:name,favorite?"#FFE081":hasHistory?"#FFF4FF":"#93DBFF",13,Math.Max(20,width));
             var hit=new Rect(at.X,at.Y,Math.Min(Math.Max(20,width),text.Width),18);
             d.DrawText(text,at);
+            if(enhanced!=null)d.DrawText(enhanced,new Point(hit.Right+3,at.Y+1));
             d.DrawLine(PenOf("#7893DBFF",1),hit.BottomLeft,hit.BottomRight);
             PilotLinks.Add(Tuple.Create(hit,name));
             if(height>20){
