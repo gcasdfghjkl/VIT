@@ -289,6 +289,7 @@ namespace LocalWatch
                 .Concat(new[]{line(3475,"4-HWWF* +1 nv"),line(3476,"虫洞")}).ToArray();
             foreach(string id in new[]{"111","222"})File.WriteAllLines(Path.Combine(folder,"Fleet_20261218_010000_"+id+".txt"),lines);
             var book=new LogBook(atlas);book.Update(folder,"Fleet");
+            Check(book.MatchedChannels==1,"two clients do not count the same channel twice");
             Check(book.Events.Count==429 && book.ReportHistory.Count==4 && book.Intel.Count==2,"deduplicated archive is separate from active parsing and sound input");
             var board=new Dashboard(new Settings(),false,atlas);var ui=board.Tactical;
             var list=board.Main.Get<ListBox>("ChannelLog");
@@ -309,8 +310,66 @@ namespace LocalWatch
             Check(list.Items.Count==3 && board.History.Count==notices,"reopening the report filter and replaying the snapshot cannot repeat channel events");
             board.Main.Close();
         }
+        static void CheckChannelFilters(Universe atlas)
+        {
+            var settings=new Settings();settings.Favorites["GREY VEIL"]="";
+            var board=new Dashboard(settings,false,atlas);var ui=board.Tactical;
+            var list=board.Main.Get<ListBox>("ChannelLog");
+            var tools=board.Main.Get<StackPanel>("ChannelTools");
+            var controls=tools.Children.OfType<Grid>().SelectMany(g=>g.Children.Cast<UIElement>()).ToArray();
+            var search=controls.OfType<TextBox>().ToArray();
+            var merge=controls.OfType<CheckBox>().Single();
+            Action<string> click=label=>controls.OfType<Button>().Single(b=>label.Equals(b.Content)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var now=DateTime.UtcNow.AddSeconds(-1);
+            var scout=new Signal{Kind="危险",Time=now,At=atlas.Find("4-HWWF"),Channel="wc.Vale",Pilot="Lookout",
+                Targets=new[]{"Grey Veil"},Text="4-HWWF Grey Veil Helios",Hull=Ships.Translate("Helios"),WatchReason="隐形特勤舰",Summary="Grey Veil"};
+            var prior=scout.Clone();prior.Time=now.AddSeconds(-12);prior.Pilot="Earlier";
+            var other=scout.Clone();other.Channel="wc.Dek";
+            var tackle=new Signal{Kind="危险",Time=now,At=atlas.Find("Jita"),Channel="wc.Dek",Pilot="Lookout",Text="Jita Sabre",Hull=Ships.Translate("Sabre")};
+            var valuable=new Signal{Kind="危险",Time=now,At=atlas.Find("T-ZWA1"),Channel="wc.Vale",Pilot="Scout",HighValue=true,Text="T-ZWA1 Paladin"};
+            var chat=new Signal{Kind="发言",Time=now,Channel="wc.Vale",Pilot="Lookout",Text="hello"};
+            var source=new[]{prior,scout,other,tackle,valuable,chat}.ToList();
+            ui.ShowLog(source,"test");var frame=ui.Chart.Intel;int notices=board.History.Count;
+            Check(!ui.ChannelFilterActive && merge.IsChecked==false && list.Items.Count==5 && ReferenceEquals(ui.FilterChannelRows(source),source),
+                "channel tools default to unmodified report scope");
+            search[0].Text=" VALE ";search[1].Text="veil";
+            Check(list.Items.Count==2 && list.Items.Cast<Signal>().All(e=>e.Channel=="wc.Vale"),"channel and contact are independent case-insensitive terms");
+            merge.IsChecked=true;merge.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            var latest=list.Items.Cast<Signal>().Single();
+            Check(latest.Time==scout.Time && latest.ShortTime==scout.ShortTime && latest.Brief.StartsWith("×2") && latest.At==scout.At &&
+                latest.BubbleKey==scout.BubbleKey && !ReferenceEquals(latest,scout) && scout.Summary=="Grey Veil" && prior.Summary==scout.Summary,
+                "merge picks the latest clickable report without changing evidence or arrival identity");
+            search[1].Text="earlier";
+            Check(list.Items.Cast<Signal>().Single().Time==prior.Time,"search applies before combining different reporters");
+            search[0].Clear();search[1].Text="4-hww";
+            Check(list.Items.Count==2,"system search keeps repeated sightings separate across channels");
+            search[1].Text="不存在的角色";
+            Check(list.Items.Count==0 && ui.Chart.Intel==frame && frame.Risk.Contains(scout.At.Id) && board.History.Count==notices,
+                "hiding every row cannot rebuild risk, review or sound state");
+            click("重置");click("特别关注");
+            Check(merge.IsChecked==false && list.Items.Count==3,"reset clears search and merging; favorites match targets not the reporter");
+            click("高价值");Check(list.Items.Cast<Signal>().Single().At==valuable.At,"valuable channel reports");
+            click("隐投");Check(list.Items.Count==3,"covert clues survive display sorting");
+            click("轻拦");Check(list.Items.Cast<Signal>().Single().At==tackle.At,"light interdictor hull group");
+            var generic=tackle.Clone();generic.Hull="拦截舰";
+            var heavy=tackle.Clone();heavy.Hull="重型拦截舰";
+            var remembered=tackle.Clone();remembered.HullMemoryAt=prior.Time;
+            Check(ui.FilterChannelRows(new[]{generic,heavy,remembered}.ToList()).Single()==generic,"generic light tackle, not heavy or remembered hulls");
+            click("近距离");var distances=new[]{-1,0,2,3}.Select(j=>new Signal{Jumps=j}).ToList();
+            Check(ui.FilterChannelRows(distances).Select(e=>e.Jumps).SequenceEqual(new[]{0,2}),"unknown distances never count as nearby");
+            settings.UrgentJumps=3;Check(ui.FilterChannelRows(distances).Count==3,"nearby follows customized urgent range");
+            click("全部");board.Main.Get<Button>("Filter").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(list.Items.Count==6 && list.Items.Contains(chat),"original all speech toggle still owns the base source");
+            merge.IsChecked=true;
+            var kill=new Signal{KillReport=true,Kind="战报",Text="Kill",Time=now,At=tackle.At};
+            var expired=scout.Clone();expired.IsExpired=true;
+            Check(ui.FilterChannelRows(new[]{chat,chat.Clone(),kill,kill.Clone(),scout,expired}.ToList()).Count==6,
+                "merge preserves chat, kill links and active/expired boundaries");
+            board.Main.Close();
+        }
         static void VerifyChannelEvents(Universe atlas)
         {
+            CheckChannelFilters(atlas);
             CheckChannelHistory(atlas);
             CheckWhiteCorrections(atlas);
             var book=new LogBook(atlas);

@@ -78,7 +78,7 @@ namespace LocalWatch
                 VerifiedPilot hit;
                 lock(cache)return cache.TryGetValue(name,out hit) && Fresh(hit,clock().Ticks)?hit.Id:0;
             }
-            internal async Task<List<Pilot>> Resolve(string[] names,Func<string[],Task<Pilot[]>> fetch)
+            internal async Task<List<Pilot>> Resolve(string[] names,Func<string[],Task<Pilot[]>> fetch,Func<bool> allowed=null)
             {
                 var found=new Dictionary<string,VerifiedPilot>(StringComparer.OrdinalIgnoreCase);
                 lock(cache){
@@ -95,8 +95,10 @@ namespace LocalWatch
                         var batch=pending.Skip(i).Take(500).ToArray();
                         var requested=new HashSet<string>(batch,StringComparer.OrdinalIgnoreCase);
                         var reply=await fetch(batch);
+                        // On the caller's context, before publishing an automatic ID to the shared cache.
+                        if(allowed!=null && !allowed())return new List<Pilot>();
                         long verified=clock().Ticks;
-                        var accepted=reply.Where(p=>p!=null && p.Found && requested.Contains(p.Name) && ValidName(p.Name))
+                        var accepted=(reply??new Pilot[0]).Where(p=>p!=null && p.Found && requested.Contains(p.Name) && ValidName(p.Name))
                             .GroupBy(p=>p.Name,StringComparer.OrdinalIgnoreCase).Where(g=>g.All(p=>p.Id==g.First().Id)).Select(g=>g.First());
                         lock(cache){
                             foreach(var pilot in accepted){
@@ -149,6 +151,10 @@ namespace LocalWatch
         public static Task<List<Pilot>> Resolve(string[] names)
         {
             return memory.Resolve(names,Fetch);
+        }
+        internal static Task<List<Pilot>> Resolve(string[] names,Func<bool> allowed)
+        {
+            return memory.Resolve(names,Fetch,allowed);
         }
         static async Task<Pilot[]> Fetch(string[] batch)
         {

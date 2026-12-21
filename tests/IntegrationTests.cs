@@ -694,6 +694,17 @@ namespace LocalWatch
             Check(projected.Select(chart.Project).Distinct().Count()==projected.Length,"unique ring layout positions");
             tactical.ShowLog(new[]{parseReport("4-HWWF* 3 nv",2)}.ToList(),"Test");Render(board.Main,"umbrella-alert");
             Check(chart.CloseButtons.Count>0,"umbrella shows live intel");
+            var situation=board.Main.Get<StackPanel>("SituationStrip");
+            var plot=board.Main.Get<Border>("Plot");
+            var mapTabs=new[]{"Fit","Projection","UmbrellaIslands","MapNorth","MapWest","All"}.Select(k=>board.Main.Get<Button>(k)).ToArray();
+            Check(mapTabs.All(b=>b.ActualWidth>0 && b.TranslatePoint(new System.Windows.Point(),situation).Y<0) && situation.TranslatePoint(new System.Windows.Point(),plot).Y<0,"six maps above live situation above chart");
+            var dangerLabel=situation.Children.OfType<StackPanel>().First().Children.OfType<TextBlock>().Last();
+            Check(dangerLabel.Text=="1 系","hostile metric reports systems, not pilot count");
+            situation.Children.OfType<Button>().Last().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var reviewDrawer=board.Main.Get<Border>("ReviewPanel");
+            Render(board.Main,"review-drawer");
+            Check(reviewDrawer.Visibility==Visibility.Visible && reviewDrawer.ActualHeight>200 && !settings.AutoCovertReview,"queue opens opt-in settings without enabling review");
+            reviewDrawer.Visibility=Visibility.Collapsed;
             Action<string> switchLayer=key=>{
                 var box=board.Main.Get<CheckBox>(key);box.IsChecked=box.IsChecked!=true;
                 box.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
@@ -727,7 +738,9 @@ namespace LocalWatch
             nav("LookupTab");Render(board.Main,"islands-drawer");
             var searchBox=board.Main.Get<TextBox>("SystemSearch");var modeButton=board.Main.Get<Button>("Projection");
             var bounds=searchBox.TransformToAncestor((FrameworkElement)board.Main.Content).TransformBounds(new Rect(searchBox.RenderSize));
-            Check(bounds.Width>=86 && bounds.Bottom<=modeButton.TranslatePoint(new System.Windows.Point(),(FrameworkElement)board.Main.Content).Y,"drawer stacks the map tools without shrinking search");
+            var mapBounds=modeButton.TransformToAncestor((FrameworkElement)board.Main.Content).TransformBounds(new Rect(modeButton.RenderSize));
+            Check(bounds.Width>=86 && bounds.Left>mapBounds.Right && Math.Abs(bounds.Top+bounds.Height/2-mapBounds.Top-mapBounds.Height/2)<2 &&
+                bounds.Bottom<=situation.TranslatePoint(new System.Windows.Point(),(FrameworkElement)board.Main.Content).Y,"drawer keeps full-size search next to map tabs above tactical metrics");
             nav("LookupTab");
             nav("UmbrellaIslands");
             Check(chart.RegionCluster==3 && chart.Zoom==1,"refit full three-region diagram");
@@ -858,6 +871,15 @@ namespace LocalWatch
             Check(chart.GetTag("Vex Marlow")==PilotTag.Harmless && chart.Intel.LowPriority.Contains(nfm.Id),"Harmless tag lowers priority");
             chart.SetPilotTag("Vex Marlow",PilotTag.Harmless);
             Check(chart.GetTag("Vex Marlow")==PilotTag.None && chart.Intel.Watches.Count==0 && settings.PilotTags.Count==0,"toggle off Harmless clears tag");
+            var autoRecord=new CovertRecord{SeenTicks=DateTime.UtcNow.AddSeconds(-5).Ticks,UntilTicks=DateTime.UtcNow.AddMinutes(3).Ticks};
+            autoRecord.Merge(Threat.Classify(new Threat.ActivityTags{Black=26,BlackKnown=true,WhiteKnown=true}));
+            settings.Covert["Ready to Roll"]=autoRecord;
+            chart.SetPilotTag("Ready to Roll",PilotTag.Gang);
+            Check(chart.AutoDropper("Ready to Roll") && chart.GetTag("Ready to Roll")==PilotTag.Gang && !chart.AutoDropper("Vex Marlow") && Settings.Parse(codec.Serialize(settings)).Covert["Ready to Roll"].Rank==3,"26 black cynos persist as one automatic identity, independent of manual gang");
+            chart.ToggleDropper("Ready to Roll");
+            Check(!chart.AutoDropper("Ready to Roll") && autoRecord.DismissedTicks>0 && !autoRecord.Manual && chart.GetTag("Ready to Roll")==PilotTag.Gang && settings.MarkedDroppers.Count==0,"dismiss automatic identity without converting or removing other tags");
+            chart.SetPilotTag("Ready to Roll",PilotTag.Gang);
+            settings.Covert.Remove("Ready to Roll");
             // #1 & #2: Pin icon color consistency, dark context menu style, and About dialog content.
             Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
             // Continue as an opted-in user without invoking the Welcome suite.

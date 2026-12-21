@@ -267,6 +267,7 @@ namespace LocalWatch
                 b.Visibility=Visibility.Collapsed;
             };
             Window.Closed+=delegate{closed=true;timer.Stop();logTimer.Stop();lifetime.Cancel();if(feed!=null)feed.Cancel();};
+            SetupReviewPanel();SetupChannelFilters();SetupSituation();
             follow=false;
             ChooseHome(new List<Signal>(),false);
             RestoreMapPage();
@@ -281,7 +282,10 @@ namespace LocalWatch
                 tick++;if(tick%300==0)SyncBridges();
                 if(tick%15==0 && !reading)ChooseHome(log.Positions,false);
                 if(reports.Count!=0 || clearOverflow.Count!=0 || bucketKills.Count!=0 || bucketBubbles.Count!=0)UpdateOverlay();
-                else if(messages.Count!=0 || reportHistory.Count!=0)RefreshMessages();
+                else {
+                    if(messages.Count!=0 || reportHistory.Count!=0)RefreshMessages();
+                    if(Get<Border>("ReviewPanel").Visibility==Visibility.Visible)RefreshReviewPanel();
+                }
                 board.CheckChannelAudio();
                 FlushSlowKbTabs();
                 ExpireBattleProgress(DateTime.UtcNow);
@@ -410,6 +414,7 @@ namespace LocalWatch
                 var marked=config.MarkedDroppers.Concat(config.PilotTags.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 await Task.Run(()=>log.Update(path,channel,words,frame,marked,colorEnabled));
                 if(closed || version!=settingsRevision)return;
+                SetChannelHealth(log.MatchedChannels,log.Status);
                 if(frame!=null && frame==screenFrame){
                     ScreenState(frame.Rows.Count==0?"未见彩色链接":log.MatchedRows==0?"等待匹配日志":"已匹配 "+log.MatchedRows+" 行");
                     if(fieldRows!=log.ScreenMatches)RefreshScreenFields(log.ScreenMatches);
@@ -422,7 +427,7 @@ namespace LocalWatch
                     if(log.Retracted.Count>0)board.CorrectReports(log.Retracted,reports);
                 }
             }
-            catch(Exception e){RefreshScreenFields(null);Write("Logs","日志读取失败");Get<TextBlock>("Logs").ToolTip=e.Message;return;}
+            catch(Exception e){SetChannelHealth(0,"日志读取失败");RefreshScreenFields(null);Write("Logs","日志读取失败");Get<TextBlock>("Logs").ToolTip=e.Message;return;}
             finally{reading=false;if(version!=settingsRevision && !closed)Reload();}
             if(config.DScanEnabled && scanBindings.Count>0 && version==settingsRevision)ReadNextScan();
         }
@@ -527,7 +532,7 @@ namespace LocalWatch
             var sourceRows=(filter?reportHistory:messages).Where(e=>e.Time>since && e.Time<=now);
             var current=new HashSet<Signal>(reports);
             var essCounts=ChannelIntel.ActiveEssCounts(reports,now,config.RiskSeconds);
-            var rows=sourceRows.Select(e=>{
+            var rows=FilterChannelRows(sourceRows.Select(e=>{
                 bool report=e.Kind=="危险" || e.Kind=="安全" || e.PartialDeparture || e.KillReport || e.Wormhole;
                 var clear=e.Kind=="安全"?ClearView(e):null;
                 bool expired=report && (e.Kind=="安全"?clear==null:!current.Contains(e) || (now-e.Time).TotalSeconds>=config.RiskSeconds ||
@@ -543,14 +548,14 @@ namespace LocalWatch
                 channelBadges.Stamp(view);
                 StampJump(view);
                 return view;
-            }).ToArray();
+            }).ToList()).ToArray();
             if(logStatus.Contains("条报告"))Write("Logs","近 1 小时  "+rows.Length+(filter?" 条报告":" 条发言"));
             var list=Get<ListBox>("ChannelLog");
             bool same=list.Items.Count==rows.Length && list.Items.Cast<Signal>().Zip(rows,(a,b)=>a.IsExpired==b.IsExpired && a.Time==b.Time && a.Pilot==b.Pilot && a.Text==b.Text && a.Kind==b.Kind && a.Summary==b.Summary && a.SafeAt==b.SafeAt && a.Scan==b.Scan && a.Jumps==b.Jumps && a.ShowOutbound==b.ShowOutbound && a.Outbound==b.Outbound && a.Colored==b.Colored && a.Channel==b.Channel && a.At==b.At).All(x=>x);
-            if(!same)list.ItemsSource=rows;
+            if(!same)SetChannelRows(list,rows);
             var empty=Get<TextBlock>("NoLog");
             empty.Visibility=rows.Length==0?Visibility.Visible:Visibility.Collapsed;
-            empty.Text=filter?"等待预警 请点击「预警规则」选择频道":"等待频道日志 请选择 Chatlogs 文件夹";
+            empty.Text=ChannelFilterActive?"没有匹配的记录，请调整筛选":filter?"等待预警 请点击「预警规则」选择频道":"等待频道日志 请选择 Chatlogs 文件夹";
         }
         void ToggleDropper(string name)
         {
@@ -559,7 +564,7 @@ namespace LocalWatch
         internal void SetPilotTag(string name,PilotTag tag)
         {
             if(String.IsNullOrWhiteSpace(name) || !PilotTagSet.Items.Contains(tag))return;
-            bool enable=(Chart.GetTag(name)&tag)==0;
+            bool enable=(Chart.GetTag(name)&tag)==0 && !(tag==PilotTag.Dropper && Chart.AutoDropper(name));
             ApplyPilotTag(name,tag,enable);
             Write("Hover",(enable?"已标记为 "+StarChart.TagName(tag)+" ":"已取消 "+StarChart.TagName(tag)+" 标记 ")+name);
         }
@@ -675,6 +680,7 @@ namespace LocalWatch
             b.ToolTip="历史记录或两跳联判可能误报。点击查看最后目击、管理角色标记。\n"+String.Join("\n",tracked.Take(8).Select(w=>w.Detail));
             if(verifyWatches && !checking && Candidates().Any())VerifyNext();
             if(!previous.SetEquals(Chart.Risk)){UpdateNearest();ShowRoute(pointer);}
+            RefreshReviewPanel();RefreshSituation();
         }
         internal void RefreshHome(){ChooseHome(log.Positions,false);}
         internal void ChooseHome(List<Signal> positions,bool cycle)

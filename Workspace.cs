@@ -13,7 +13,7 @@ namespace LocalWatch
         {
             var grid=Main.Get<Grid>("Modules");
             grid.ColumnDefinitions[0].Width=new GridLength(config.Sidebar=Clamp(config.Sidebar,356,476));
-            grid.RowDefinitions[2].MinHeight=134;grid.RowDefinitions[4].MinHeight=112;
+            grid.RowDefinitions[2].MinHeight=134;grid.RowDefinitions[4].MinHeight=190;
             config.FeedShare=Clamp(config.FeedShare,30,70);
             grid.RowDefinitions[2].Height=new GridLength(config.FeedShare,GridUnitType.Star);
             grid.RowDefinitions[4].Height=new GridLength(100-config.FeedShare,GridUnitType.Star);

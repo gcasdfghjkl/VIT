@@ -17,24 +17,35 @@ namespace LocalWatch
         public List<int> Trail=new List<int>();
         public int? White,Black,Blops;
         internal bool Priority,ManualReview,AutoReviewEligible;
+        internal string ReviewReason="";
+        internal bool DirectReviewHull;
         // Transient, value-only evidence so a correction restores the exact streak.
         internal long HorkSeen,HorkUntil;
         internal bool HorkReviewAt(DateTime now){return HorkUntil>now.Ticks && HorkSeen>Math.Max(DeathTicks,DismissedTicks);}
-        internal long LatestBare,PreviousBare,ThirdBare;
-        internal bool RepeatedBare {get{return ThirdBare>Math.Max(DeathTicks,DismissedTicks);}}
+        long latestBare,secondBare,thirdBare,fourthBare,fifthBare;
+        internal int BareCount {get{
+            long cutoff=Math.Max(DeathTicks,DismissedTicks);
+            return fifthBare>cutoff?5:fourthBare>cutoff?4:thirdBare>cutoff?3:secondBare>cutoff?2:latestBare>cutoff?1:0;
+        }}
+        internal void ClearBare(){latestBare=secondBare=thirdBare=fourthBare=fifthBare=0;}
         internal void ObserveReview(Signal e,bool hork,bool enabled)
         {
             bool bare=enabled && !hork && !e.Inferred && String.IsNullOrEmpty(e.Observation==null?e.Hull:e.Observation.Hull);
-            bool continuing=bare && ActiveAt(e.Time);
-            ThirdBare=continuing?PreviousBare:0;
-            PreviousBare=continuing?LatestBare:0;
-            LatestBare=bare?e.Time.Ticks:0;
+            if(!bare || !ActiveAt(e.Time))ClearBare();
+            if(!bare)return;
+            fifthBare=fourthBare;fourthBare=thirdBare;thirdBare=secondBare;
+            secondBare=latestBare;latestBare=e.Time.Ticks;
         }
         internal Threat.ActivityTags Tags;
         // Keep transient verification state on the exact record, not on a name
         // that may have been cleared or retracted while the request was running.
         internal DateTime CheckUntil;
         internal string Verification="",VerificationDetail="";
+        internal bool Reviewing {get{return Verification.EndsWith("核验中",StringComparison.Ordinal);}}
+        internal string RetryHint {get{
+            if(CheckUntil<=DateTime.UtcNow || !(Verification.Contains("限流") || Verification.Contains("失败") || Verification.Contains("超时")))return "";
+            return CheckUntil.ToLocalTime().ToString("HH:mm:ss")+" 后可重试";
+        }}
         internal bool ActiveAt(DateTime now){return UntilTicks>now.Ticks && SeenTicks>Math.Max(DeathTicks,DismissedTicks);}
         internal string ReviewStatus {get{
             if(SeenTicks<=DeathTicks || SeenTicks<=DismissedTicks)return "";
@@ -64,9 +75,9 @@ namespace LocalWatch
                     detail=VerificationDetail!=""?VerificationDetail:status==Tags.Verification?Threat.ReviewDetail(Tags):"";
                     break;
             }
-            return detail==""?status:status+"\n"+detail;
+            return String.Join("\n",new[]{status,ReviewReason,detail,status==Verification?RetryHint:""}.Where(x=>!String.IsNullOrEmpty(x)));
         }
-        internal void ResetReview(){ManualReview=false;CheckUntil=default(DateTime);Verification="";VerificationDetail="";}
+        internal void ResetReview(){ManualReview=false;CheckUntil=default(DateTime);Verification="";VerificationDetail="";ReviewReason="";}
         internal CovertRecord Snapshot()
         {
             var copy=(CovertRecord)MemberwiseClone();
@@ -151,7 +162,7 @@ namespace LocalWatch
             r=config.Covert[name]=r.Snapshot();
             r.State="已离开";r.UntilTicks=Math.Min(r.UntilTicks,departure.Time.Ticks);r.PilotId=0;
             r.ResetReview();r.Priority=r.AutoReviewEligible=r.Firepower=false;
-            r.HorkSeen=r.HorkUntil=r.LatestBare=r.PreviousBare=r.ThirdBare=0;
+            r.HorkSeen=r.HorkUntil=0;r.ClearBare();r.DirectReviewHull=false;
             r.BeforePair=0;r.PairSeenTicks=0;
             if(!r.Manual){r.Rank=0;r.Source="";}
             long stamp;
@@ -207,11 +218,12 @@ namespace LocalWatch
                     history[e.Time.Ticks]=existed?r.Snapshot():null;
                     dirty=true;
                     bool moving=r.SystemId!=0 && r.SystemId!=e.At.Id && r.UntilTicks>e.Time.Ticks;
-                    r.ObserveReview(e,hork,config.AutoCovertReview);
+                    r.ObserveReview(e,hork,config.AutoCovertReview && config.ReviewBare);
                     if(r.SystemId!=e.At.Id){r.Trail.Insert(0,e.At.Id);if(r.Trail.Count>5)r.Trail.RemoveAt(5);}
                     r.SystemId=e.At.Id;r.SeenTicks=e.Time.Ticks;
                     r.State=moving?"移动中":"预警中";
                     string hull=CovertRules.PilotHull(e,name);
+                    r.DirectReviewHull=!e.Inferred && hull!="";
                     if(hull!=""){r.Hull=hull;r.HullTicks=r.SeenTicks;}
                     if(hull==Ships.Name(33697) && !r.Manual && r.SeenTicks>r.DismissedTicks){r.Rank=3;r.Source="现场掘金者";}
                     r.Priority=r.Rank>=2 || CovertRules.HasDirectClue(e);
@@ -219,10 +231,7 @@ namespace LocalWatch
                     if(hork){r.HorkSeen=r.SeenTicks;r.HorkUntil=r.UntilTicks;}
                 }
             }
-            foreach(var pair in config.Covert){
-                if(!config.AutoCovertReview)pair.Value.LatestBare=pair.Value.PreviousBare=pair.Value.ThirdBare=0;
-                pair.Value.AutoReviewEligible=CanAutoReview(config.AutoCovertReview,pair.Key,pair.Value,now);
-            }
+            RefreshReviewPermissions(now);
             return dirty;
         }
         internal bool UpdateLedger(IntelFrame frame,List<Signal> rows,DateTime now)

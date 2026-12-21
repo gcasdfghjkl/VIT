@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.12.3.0")]
-[assembly: AssemblyFileVersion("2.12.3.0")]
-[assembly: AssemblyInformationalVersion("2.12.3")]
+[assembly: AssemblyVersion("3.0.1.0")]
+[assembly: AssemblyFileVersion("3.0.1.1")]
+[assembly: AssemblyInformationalVersion("3.0.1-beta.1")]
 
 namespace LocalWatch
 {
@@ -384,7 +384,8 @@ namespace LocalWatch
             };
             Main.PreviewKeyDown+=(sender,e)=>{
                 if(e.Key!=System.Windows.Input.Key.Escape)return;
-                if(Main.Get<Border>("ScreenFieldsPanel").Visibility==Visibility.Visible)Main.Get<Button>("ScreenFieldsButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if(Main.Get<Border>("ReviewPanel").Visibility==Visibility.Visible)Main.Get<Border>("ReviewPanel").Visibility=Visibility.Collapsed;
+                else if(Main.Get<Border>("ScreenFieldsPanel").Visibility==Visibility.Visible)Main.Get<Button>("ScreenFieldsButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 else if(Main.Get<Grid>("DeletePanel").Visibility==Visibility.Visible)CloseDeletion();
                 else if(Main.Get<Grid>("OptionsBar").Visibility==Visibility.Visible)Main.Get<Grid>("OptionsBar").Visibility=Visibility.Collapsed;
                 else if(Main.Get<Border>("Drawer").Visibility==Visibility.Visible)SetDrawer(false);

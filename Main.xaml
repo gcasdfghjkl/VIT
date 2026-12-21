@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Vale Intel Tool  VIT  2.12.3  EVE 本地预警" Width="1618" Height="960" MinWidth="1000" MinHeight="640" WindowStartupLocation="CenterScreen"
+ Title="Vale Intel Tool  VIT  3.0.1-beta.1  EVE 本地预警" Width="1618" Height="960" MinWidth="1000" MinHeight="640" WindowStartupLocation="CenterScreen"
  WindowStyle="None" ResizeMode="CanResize"
  Background="{DynamicResource CanvasBg}" Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}" FontSize="14" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
  <WindowChrome.WindowChrome>
@@ -332,7 +332,7 @@
       <Image Name="TitleLogo" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
       <TextBlock Text="Vale Intel Tool" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
       <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="3" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-        <TextBlock Name="TitleVersion" Text="2.12.3" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource AccentSoft}"/>
+        <TextBlock Name="TitleVersion" Text="3.0.1-beta.1" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource AccentSoft}"/>
       </Border>
       <TextBlock Text="EVE Online 本地预警 星图战术情报" FontSize="11.5" Foreground="{DynamicResource Dim}" Margin="10,0,0,0" VerticalAlignment="Center"/>
      </StackPanel>
@@ -586,7 +586,8 @@
         <Button Name="ClearLog" Content="清空" HorizontalAlignment="Right" FontSize="12" Height="26" Padding="10,0" Visibility="Collapsed"/>
        </Grid>
        <Grid>
-        <DockPanel Name="Channels">
+         <DockPanel Name="Channels">
+          <StackPanel Name="ChannelTools" DockPanel.Dock="Top"/>
          <TextBlock Name="ScreenStatus" DockPanel.Dock="Bottom" Foreground="{DynamicResource InkInfo}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="3,0" Visibility="Collapsed"/>
          <Border DockPanel.Dock="Bottom" Height="34" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Margin="0,4,0,0">
           <Grid>
@@ -635,7 +636,7 @@
 
      <!-- Star chart -->
      <Grid Grid.Column="2" Grid.RowSpan="5" Background="{DynamicResource CanvasBg}" ClipToBounds="True">
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="39"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="46"/><RowDefinition Height="32"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="48"/><RowDefinition Height="42"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="34"/><RowDefinition Height="42"/><RowDefinition Height="32"/></Grid.RowDefinitions>
       <!-- Horkkisen special activity alert banner -->
       <Border Grid.Row="2" Name="HorkBanner" Visibility="Collapsed" Margin="10,0,10,4" Padding="10,6" CornerRadius="6" Background="{DynamicResource WatchBg}" BorderBrush="{DynamicResource WatchLine}" BorderThickness="1">
        <DockPanel>
@@ -664,17 +665,22 @@
         <TextBlock Text="{Binding Item2}" MinWidth="78" TextAlignment="Right" Foreground="{DynamicResource AccentSoft}" FontWeight="SemiBold" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center"/>
        </StackPanel>
       </Border>
-      <Grid Margin="10,8,10,4">
-       <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-       <Border HorizontalAlignment="Right" CornerRadius="7" Background="{DynamicResource CardBg}" Padding="4,0" MinHeight="34">
-        <Border.Style><Style TargetType="Border"><Style.Triggers>
-         <DataTrigger Binding="{Binding ElementName=Drawer,Path=Visibility}" Value="Visible"><Setter Property="Grid.Row" Value="1"/><Setter Property="Margin" Value="0,5,0,0"/></DataTrigger>
-        </Style.Triggers></Style></Border.Style>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+      <!-- Keep the six maps and bubble toggle together, independent of the active map. -->
+      <Border Margin="9,5,9,2" CornerRadius="7" Background="{DynamicResource CardBg}" Padding="6,0">
+       <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="6,0,0,0">
+         <TextBox Name="SystemSearch" Width="102" Height="30" Padding="6,0" VerticalContentAlignment="Center" ToolTip="输入中文或英文星系名，按 Enter"/>
+         <Button Name="Find" Content="查找" Padding="7,0" FontSize="12.5" Height="30" Margin="3,0,0,0"/>
+        </StackPanel>
+       <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+         <Border Name="WordmarkBadge" CornerRadius="4" Padding="4,3" Margin="2,0,9,0" VerticalAlignment="Center" Background="Transparent" Style="{StaticResource OnWideMap}">
+          <Image Name="Wordmark" Width="46" Height="17"/>
+         </Border>
          <Border Style="{StaticResource Well}" Padding="2" Height="31" Margin="0,0,6,0">
           <StackPanel Orientation="Horizontal">
            <Button Name="Fit" Style="{StaticResource Seg}" Padding="6,0" Content="星域图" ToolTip="选中星系所在星域图。可在下方切换 2D 布局与星门拓扑。"/>
-           <Button Name="Projection" Style="{StaticResource Seg}" Padding="6,0" Content="4-H 伞" Margin="2,0,0,0" ToolTip="4-HWWF 环形伞图：按三维距离分层，显示 8 光年内星系及外围一跳。常显星门，悬停高亮直连出口。图上间距不按比例，不校验投送权限和限制。"/>
+           <Button Name="Projection" Style="{StaticResource Seg}" Padding="8,0" Content="4-H 伞图" Margin="2,0,0,0" ToolTip="4-HWWF 环形伞图：按三维距离分层，显示 8 光年内星系及外围一跳。常显星门，悬停高亮直连出口。图上间距不按比例，不校验投送权限和限制。"/>
            <Button Name="UmbrellaIslands" Style="{StaticResource Seg}" Padding="6,0" Margin="2,0,0,0" ToolTip="静寂谷、特布特、对舞之域全图。附近低安沿星门就近分布。">
             <TextBlock Name="UmbrellaLabel" Text="静/特/对"/>
            </Button>
@@ -693,6 +699,8 @@
            <Button Name="All" Style="{StaticResource Seg}" Padding="6,0" Content="全宇宙" Margin="2,0,0,0" ToolTip="从选中星系周边开始，滚轮缩小或点击「全览」查看全宇宙。"/>
           </StackPanel>
          </Border>
+         <CheckBox Name="ShowBubbles" Content="气泡" IsChecked="True" Margin="6,0,10,0" FontSize="13" ToolTip="仅切换星图的气泡显示，保留警报标记、轨迹和声音。"/>
+         <Button Name="CenterUmbrella" Content="回正" Height="29" FontSize="13" Margin="0,0,6,0" Padding="10,0" Visibility="{Binding ElementName=ProjectionTools,Path=Visibility}" ToolTip="将当前星图重新居中并恢复缩放"/>
          <Border Style="{StaticResource Well}" Padding="2" Height="31">
           <StackPanel Orientation="Horizontal">
            <Button Name="Minus" Style="{StaticResource Seg}" Content="−" FontSize="17" Width="28" Padding="0"/>
@@ -700,34 +708,30 @@
           </StackPanel>
          </Border>
         </StackPanel>
-       </Border>
+       </Viewbox>
+       </DockPanel>
+      </Border>
+      <Border Grid.Row="1" Margin="9,0,9,3" CornerRadius="6" Background="{DynamicResource RailBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" Padding="7,0">
        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
-        <Viewbox.Style><Style TargetType="Viewbox">
-         <Setter Property="Margin" Value="0,0,470,0"/>
-         <Style.Triggers><DataTrigger Binding="{Binding ElementName=Drawer,Path=Visibility}" Value="Visible"><Setter Property="Margin" Value="0"/></DataTrigger></Style.Triggers>
-        </Style></Viewbox.Style>
-        <StackPanel Orientation="Horizontal" Background="{DynamicResource CardBg}" Height="42">
-         <Border Name="WordmarkBadge" CornerRadius="4" Padding="4,3" Margin="6,0,4,0" VerticalAlignment="Center" Background="Transparent" Style="{StaticResource OnWideMap}">
-          <Image Name="Wordmark" Width="46" Height="17"/>
-         </Border>
-         <StackPanel MinWidth="178" MaxWidth="230" Margin="6,0,2,0" VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Height="36">
+         <StackPanel Name="SituationStrip" Orientation="Horizontal" VerticalAlignment="Center"/>
+         <Button Name="Nearest" Content="无可达警报" Padding="8,0" Height="26" FontSize="12" Foreground="{DynamicResource WarnFg}" Background="{DynamicResource WarnBg}" BorderBrush="{DynamicResource WarnLine}" ToolTip="最近威胁 · 定位最近的频道警报"/>
+         <Border Width="1" Background="{DynamicResource LineBrush}" Margin="12,7,6,7"/>
+         <StackPanel MinWidth="128" MaxWidth="192" Margin="6,0,2,0" VerticalAlignment="Center">
           <TextBlock Name="MyStar" ToolTip="{Binding RelativeSource={RelativeSource Self},Path=Text}" Foreground="{DynamicResource AccentSoft}" FontWeight="Bold" FontSize="14" TextTrimming="CharacterEllipsis"/>
           <TextBlock Name="Source" FontSize="11.5" Foreground="{DynamicResource Dim}" TextTrimming="CharacterEllipsis"/>
          </StackPanel>
          <Button Name="Origin" Content="位置 ▾" Margin="6,0,4,0" FontSize="12.5" Height="30" Padding="8,0"/>
          <Button Name="Locate" Content="我的位置" ToolTip="选中当前角色所在星系；右键星系取消选择" FontSize="12.5" Padding="8,0" Height="30" Foreground="{DynamicResource AccentSoft}"/>
-         <Button Name="Region" Content="选择星域 ▾" FontWeight="SemiBold" Height="30" Margin="5,0" MinWidth="102" MaxWidth="156" Padding="7,0"/>
-         <TextBox Name="SystemSearch" Width="102" Height="30" Padding="6,0" VerticalContentAlignment="Center" ToolTip="输入中文或英文星系名，按 Enter"/>
-         <Button Name="Find" Content="查找" Padding="7,0" FontSize="12.5" Height="30" Margin="3,0,6,0"/>
         </StackPanel>
        </Viewbox>
-      </Grid>
-      <Border Grid.Row="1" CornerRadius="6" Margin="10,2,10,3" Background="{DynamicResource CardBg}">
+      </Border>
+      <Border Grid.Row="4" CornerRadius="6" Margin="10,0,10,2" Background="{DynamicResource CardBg}">
         <DockPanel Margin="10,0">
-         <Button DockPanel.Dock="Right" Name="Nearest" Content="无可达警报" Padding="9,0" Height="25" FontSize="12" Foreground="{DynamicResource WarnFg}" Background="{DynamicResource WarnBg}" BorderBrush="{DynamicResource WarnLine}" ToolTip="定位最近的频道警报"/>
          <CheckBox Name="UseBridges" Content="使用跳桥" FontSize="13" Margin="0,0,9,0"/>
          <Border Width="1" Background="{DynamicResource LineBrush}" Margin="13,9"/>
           <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left"><StackPanel Orientation="Horizontal">
+            <Button Name="Region" Content="选择星域 ▾" FontWeight="SemiBold" Height="26" Margin="0,0,9,0" MinWidth="102" MaxWidth="156" Padding="7,0"/>
             <Button Name="Dotlan" Height="25" Padding="8,0" FontSize="12" Margin="0,0,9,0" ToolTip="切换官方 2D 与星门拓扑">
             <StackPanel Orientation="Horizontal">
              <TextBlock Text="&#xE8AB;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,0,5,0" VerticalAlignment="Center"/>
@@ -751,13 +755,11 @@
            <TextBlock Name="EdgeCount" Foreground="{DynamicResource Dim}" FontSize="13"/>
            <Border Width="1" Background="{DynamicResource LineBrush}" Margin="13,5"/>
            <CheckBox Name="FocusLabels" Content="重点高亮" FontSize="12" Margin="0,0,12,0" ToolTip="为当前位置、基准点、选中、预警、击毁、路线和悬停邻居的名称加描边，不隐藏普通名称。"/>
-           <CheckBox Name="ShowBubbles" Content="气泡" IsChecked="True" FontSize="12" ToolTip="仅切换当前星图的气泡显示，保留警报标记、轨迹和声音。"/>
-           <Button Name="CenterUmbrella" Content="回正" Height="24" FontSize="12" Margin="12,0,0,0" Padding="10,0" ToolTip="将当前星图重新居中并恢复缩放"/>
           </StackPanel>
           </StackPanel></Viewbox>
          </DockPanel>
         </Border>
-       <Border Grid.Row="4" Margin="10,0,10,1" Background="{DynamicResource CardBg}" CornerRadius="6">
+       <Border Grid.Row="5" Margin="10,0,10,1" Background="{DynamicResource CardBg}" CornerRadius="6">
         <DockPanel Margin="10,4,9,4">
          <Button Name="CopyRoute" DockPanel.Dock="Right" Content="复制路线" Height="26" FontSize="12" Padding="10,0"/>
         <Grid Style="{StaticResource OnWideMap}"><TextBlock Name="SystemCount" Margin="1,0,0,0" Style="{StaticResource Hint}" TextTrimming="CharacterEllipsis" ToolTip="{Binding RelativeSource={RelativeSource Self},Path=Text}"/></Grid>
@@ -767,7 +769,7 @@
          <TextBlock Name="RouteLine" TextWrapping="Wrap" MaxHeight="38" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" FontSize="13"/>
         </DockPanel>
        </Border>
-      <Border Grid.Row="5" Margin="4,0">
+      <Border Grid.Row="6" Margin="4,0">
         <DockPanel Margin="11,0" LastChildFill="True">
          <TextBlock Text="◎ 位置" Foreground="{DynamicResource InkInfo}" FontSize="12"/>
          <TextBlock Text="◉ 击毁" Foreground="{DynamicResource InkDanger}" FontSize="12" Margin="14,0"/>
@@ -910,7 +912,7 @@
       <Border Height="1" Background="{DynamicResource SubtleLine}" Margin="0,10,0,9"/>
        <StackPanel Orientation="Horizontal">
         <CheckBox Name="ChannelSound" Content="频道声音" ToolTip="按「距我」的星门跳数计算频道警报距离。本地选区始终为 0 跳。"/>
-       <CheckBox Name="AutoCovertReview" Content="自动隐投核验" Margin="18,0,0,0" ToolTip="默认关闭。开启后会向 ESI／zKillboard 提交角色名或 ID。&#10;霍尔吉森危险报告中的每位明确角色优先核验；同一角色连续三次无船型预警也会核验。&#10;已有 ID 且明确驾驶隐投线索舰型的规则不变。手动核验可单独使用。"/>
+       <Button Name="ReviewSettings" Content="隐投预警 ›" Margin="18,0,0,0" Height="27" Padding="9,0" FontSize="13" ToolTip="设置自动核验条件，查看核验队列及原因"/>
        <TextBlock Text="紧急 ≤" Margin="18,0,8,0" Foreground="{DynamicResource InkDanger}"/><Button Name="UrgentLess" Content="−" Width="28" Padding="0"/>
       <TextBox Name="UrgentLimit" Width="48" Height="30" Margin="3,0" VerticalContentAlignment="Center" FontFamily="Consolas" TextAlignment="Center" MaxLength="3" ToolTip="输入 0–50 跳，回车或移开焦点保存"/><Button Name="UrgentMore" Content="+" Width="28" Padding="0"/>
       <TextBlock Text="中档 ≤" Margin="18,0,8,0" Foreground="{DynamicResource InkWarn}"/><Button Name="MediumLess" Content="−" Width="28" Padding="0"/>
@@ -947,10 +949,17 @@
        <CheckBox Name="DScanEnabled" Content="读取 DScan" ToolTip="自动访问所选频道的 dscan.info 或 dscan.icu 公开链接。该站将获得你的 IP 与扫描 ID；不提交聊天内容或名单。仅关联同一人 2 分钟内的报点，明确不超过 7 人时跳过。"/>
        <TextBlock Text="联网 · dscan.info / dscan.icu" Margin="10,0,0,0" Foreground="{DynamicResource SubText}" FontSize="12"/>
       </WrapPanel>
-       <TextBlock Name="RangeInfo" Margin="0,9,0,0" FontSize="12" Foreground="{DynamicResource SubText}"/>
+        <TextBlock Name="RangeInfo" Margin="0,9,0,0" FontSize="12" Foreground="{DynamicResource SubText}"/>
      </StackPanel>
      </Border>
     </Grid>
+    <Border Grid.Column="1" Name="ReviewPanel" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Top" Width="520" MaxHeight="810" Margin="0,92,12,12" Padding="17,14" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8">
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Name="ReviewBody">
+       <CheckBox Name="AutoCovertReview" Content="自动隐投核验" ToolTip="默认关闭。开启后会按下方规则向 ESI／zKillboard 提交角色名或 ID。手动核验可单独使用。"/>
+      </StackPanel>
+     </ScrollViewer>
+    </Border>
    </Grid>
   </Grid>
   </Viewbox>

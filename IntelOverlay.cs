@@ -467,7 +467,7 @@ namespace LocalWatch
                 d.DrawText(heading,new Point(box.X+10,box.Y+6));
                 if(explain){
                     var center=new Point(box.X+10+Math.Min(heading.Width,width-headerReserve)+12,box.Y+14);
-                    DrawHistoryMark(d,center,accent,watch.Help);
+                    DrawHistoryMark(d,center,accent,String.IsNullOrEmpty(watch.Name)?watch.Help:PilotHover(watch.Name,watch));
                 }
                 d.DrawText(Note(item.ShortTime,"#C1C6CD",11,40),new Point(box.Right-63,box.Y+8));
                 var close=new Rect(box.Right-25,box.Top+1,24,24);

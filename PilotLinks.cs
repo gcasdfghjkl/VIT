@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -15,8 +16,8 @@ namespace LocalWatch
         {
             if(closed || Settings.FavoriteName(name)=="")return;
             if(!config.AutoCovertReview){
-                Get<Grid>("OptionsBar").Visibility=Visibility.Visible;
-                Write("Hover","未启动 · 请在「声音与预警」中开启「自动隐投核验」，再单击角色旁的「未触发」。");return;
+                ShowReviewPanel();
+                Write("Hover","未启动 · 请在隐投预警面板开启「自动隐投核验」，再单击角色旁的「未触发」。");return;
             }
             var now=DateTime.UtcNow;
             CovertRecord record;
@@ -28,21 +29,73 @@ namespace LocalWatch
                 // Review-only rows have a short request lifetime, never a ledger sighting.
                 CovertRecord pending;
                 if(Chart.ReviewOnly.TryGetValue(name,out pending) && pending.ActiveAt(now) && pending.ReviewStatus!="")return;
-                Chart.ReviewOnly[name]=new CovertRecord{ManualReview=true,SeenTicks=now.Ticks,UntilTicks=now.AddMinutes(5).Ticks};
+                Chart.ReviewOnly[name]=new CovertRecord{ManualReview=true,ReviewReason="手动核验",SeenTicks=now.Ticks,UntilTicks=now.AddMinutes(5).Ticks};
             }
             UpdateOverlay();Write("Hover",name+" · 已请求手动核验");
         }
-        internal static bool CanAutoReview(bool enabled,string name,CovertRecord record,DateTime now)
+        internal enum ReviewRule { None, Manual, Horkkisen, Bare, KnownHull, UnknownHull }
+        // Authorize the original trigger, not a different rule that happened to
+        // become true while the request was running (notably after ESI found an ID).
+        internal bool ReviewAllowed(ReviewRule rule,string name,CovertRecord r,DateTime now)
         {
-            return enabled && record.ActiveAt(now) && (record.HorkReviewAt(now) || record.RepeatedBare ||
-                (record.HullTicks==record.SeenTicks && CovertRules.ReviewHull(record.Hull) && (record.PilotId>0 || Lookup.KnownId(name)>0)));
+            if(!r.ActiveAt(now))return false;
+            if(rule==ReviewRule.Manual)return true;
+            if(!config.AutoCovertReview)return false;
+            switch(rule){
+                case ReviewRule.Horkkisen:return config.ReviewHorkkisen && r.HorkReviewAt(now);
+                case ReviewRule.Bare:return config.ReviewBare && r.BareCount>=config.ReviewBareCount;
+                case ReviewRule.KnownHull:return config.ReviewKnownHull && r.HullTicks==r.SeenTicks && CovertRules.ReviewHull(r.Hull) && (r.PilotId>0 || Lookup.KnownId(name)>0);
+                case ReviewRule.UnknownHull:return config.ReviewUnknownHull && r.DirectReviewHull && r.HullTicks==r.SeenTicks && CovertRules.StrongReviewHull(r.Hull);
+                default:return false;
+            }
+        }
+        ReviewRule AutoRule(string name,CovertRecord r,DateTime now,out string reason)
+        {
+            if(!r.ActiveAt(now)){reason="目击已结束";return ReviewRule.None;}
+            if(!config.AutoCovertReview){reason="自动隐投核验已关闭";return ReviewRule.None;}
+            if(ReviewAllowed(ReviewRule.Horkkisen,name,r,now)){reason="霍尔吉森 · 明确角色";return ReviewRule.Horkkisen;}
+            if(ReviewAllowed(ReviewRule.Bare,name,r,now)){reason="连续无舰型报告 · 已达 "+config.ReviewBareCount+" 次";return ReviewRule.Bare;}
+            if(r.HullTicks==r.SeenTicks && CovertRules.ReviewHull(r.Hull)){
+                if(r.PilotId>0 || Lookup.KnownId(name)>0){
+                    if(config.ReviewKnownHull){reason="已知 ID · "+r.Hull;return ReviewRule.KnownHull;}
+                    reason="已知 ID 线索舰型核验已关闭";
+                }else if(ReviewAllowed(ReviewRule.UnknownHull,name,r,now)){
+                    reason="未知 ID · 首次明确高危舰型 · "+r.Hull;return ReviewRule.UnknownHull;
+                }else reason=r.DirectReviewHull && CovertRules.StrongReviewHull(r.Hull)?"未知 ID 高危舰型解析已关闭":"未知 ID · 未明确报告高危舰型";
+            }else if(r.HorkReviewAt(now))reason="霍尔吉森核验已关闭";
+            else if(r.BareCount>0)reason="连续无舰型报告 · "+r.BareCount+" / "+config.ReviewBareCount+" 次";
+            else if(!config.ReviewBare && r.HullTicks!=r.SeenTicks)reason="连续无舰型核验已关闭";
+            else reason="本次未明确报告隐投线索舰型";
+            return ReviewRule.None;
+        }
+        internal bool CanAutoReview(string name,CovertRecord record,DateTime now)
+        {
+            string reason;
+            return AutoRule(name,record,now,out reason)!=ReviewRule.None;
+        }
+        CancellationTokenSource reviewCancellation;
+        Func<bool> reviewCurrent;
+        CovertRecord runningReview;
+        void RefreshReviewPermissions(DateTime now)
+        {
+            if(reviewCurrent!=null && !reviewCurrent()){
+                if(runningReview.Reviewing)runningReview.ResetReview();
+                reviewCancellation.Cancel();
+            }
+            foreach(var pair in config.Covert){
+                var r=pair.Value;
+                if(!config.AutoCovertReview || !config.ReviewBare)r.ClearBare();
+                string reason;
+                r.AutoReviewEligible=AutoRule(pair.Key,r,now,out reason)!=ReviewRule.None;
+                if(!r.ManualReview && !r.Reviewing && r.CheckUntil<=now)r.ReviewReason=reason;
+            }
         }
         internal bool RequestReview(string name,CovertRecord record)
         {
             CovertRecord current;
             if(closed || !config.Covert.TryGetValue(name,out current) || current!=record || !record.ActiveAt(DateTime.UtcNow) ||
-                record.ManualReview || record.Verification.EndsWith("核验中",StringComparison.Ordinal))return false;
-            record.ResetReview();record.ManualReview=true;return true;
+                record.ManualReview || record.Reviewing)return false;
+            record.ResetReview();record.ManualReview=true;record.ReviewReason="手动核验";return true;
         }
         internal IEnumerable<string> Candidates()
         {
@@ -51,17 +104,17 @@ namespace LocalWatch
                 CovertRecord live;
                 if(!pair.Value.ActiveAt(now) || (config.Covert.TryGetValue(pair.Key,out live) && live.ActiveAt(now)))Chart.ReviewOnly.Remove(pair.Key);
             }
-            return config.Covert.Concat(Chart.ReviewOnly).Where(p=>!String.IsNullOrWhiteSpace(p.Key) && p.Value.ActiveAt(now) && p.Value.CheckUntil<=now &&
-                (p.Value.ManualReview || CanAutoReview(config.AutoCovertReview,p.Key,p.Value,now)))
-                .OrderByDescending(p=>p.Value.ManualReview).ThenByDescending(p=>p.Value.HorkReviewAt(now)).ThenByDescending(p=>p.Value.Priority).ThenBy(p=>p.Value.CheckUntil)
+            return config.Covert.Concat(Chart.ReviewOnly).Where(p=>!String.IsNullOrWhiteSpace(p.Key) && p.Value.ActiveAt(now) && !p.Value.Reviewing && p.Value.CheckUntil<=now &&
+                (p.Value.ManualReview || CanAutoReview(p.Key,p.Value,now)))
+                .OrderByDescending(p=>p.Value.ManualReview).ThenByDescending(p=>config.ReviewHorkkisen && p.Value.HorkReviewAt(now)).ThenByDescending(p=>p.Value.Priority).ThenBy(p=>p.Value.CheckUntil)
                 .ThenByDescending(p=>p.Value.SeenTicks).Select(p=>p.Key);
         }
-        bool StillTracking(string name,CovertRecord record,bool manual,bool transient)
+        bool StillTracking(string name,CovertRecord record,ReviewRule rule,bool transient)
         {
             CovertRecord current;
             if(transient && config.Covert.TryGetValue(name,out current) && current.ActiveAt(DateTime.UtcNow))return false;
             return !closed && (transient?Chart.ReviewOnly:config.Covert).TryGetValue(name,out current) && current==record &&
-                record.Verification!="" && record.ActiveAt(DateTime.UtcNow) && (manual || CanAutoReview(config.AutoCovertReview,name,record,DateTime.UtcNow));
+                record.Reviewing && ReviewAllowed(rule,name,record,DateTime.UtcNow);
         }
         async void VerifyNext()
         {
@@ -73,21 +126,31 @@ namespace LocalWatch
                     CovertRecord record;
                     bool transient=Chart.ReviewOnly.TryGetValue(name,out record);
                     if(!transient)record=config.Covert[name];
-                    bool manual=record.ManualReview;
-                    record.ResetReview();record.Verification="ESI 核验中";
+                    string reason="手动核验";
+                    var rule=record.ManualReview?ReviewRule.Manual:AutoRule(name,record,DateTime.UtcNow,out reason);
+                    if(rule==ReviewRule.None)continue;
+                    record.ResetReview();record.Verification="ESI 核验中";record.ReviewReason=reason;
+                    runningReview=record;
+                    reviewCancellation=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+                    var token=reviewCancellation.Token;
+                    reviewCurrent=()=>!token.IsCancellationRequested && StillTracking(name,record,rule,transient);
                     string status="ESI 查询失败";
                     DateTime retry=default(DateTime);
                     try{
-                        var p=(await Lookup.Resolve(Lookup.Names(name))).Single();
-                        if(!StillTracking(name,record,manual,transient))continue;
-                        if(!p.Found)status="ESI 未匹配";
+                        RefreshReviewPanel();
+                        var names=Lookup.Names(name);
+                        var pilots=rule==ReviewRule.Manual?await Lookup.Resolve(names):await Lookup.Resolve(names,reviewCurrent);
+                        if(!reviewCurrent())continue;
+                        var p=pilots.SingleOrDefault();
+                        if(p==null || !p.Found)status="ESI 未匹配";
                         else if(!String.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase) || (record.PilotId!=0 && record.PilotId!=p.Id))status="ESI 身份不符";
                         else{
                             record.Verification="zKB 核验中";status="zKB 核验失败";
                             if(record.PilotId==0){record.PilotId=p.Id;if(!transient)board.Save();UpdateOverlay();}
-                            if(!StillTracking(name,record,manual,transient))continue;
-                            var result=await Threat.ReviewHistory(p.Id,p.Name,lifetime.Token);
-                            if(!StillTracking(name,record,manual,transient))continue;
+                            if(!reviewCurrent())continue;
+                            RefreshReviewPanel();
+                            var result=await Threat.ReviewHistory(p.Id,p.Name,token);
+                            if(!reviewCurrent())continue;
                             var tags=result.Tags;record.VerificationDetail=result.Detail;
                             status=result.Status;retry=tags.RecheckAt;
                             record.Merge(tags);
@@ -101,10 +164,12 @@ namespace LocalWatch
                         }
                     }
                     finally{
-                        if(StillTracking(name,record,manual,transient)){
+                        if(reviewCurrent()){
                             record.Verification=status;
                             record.CheckUntil=retry==default(DateTime)?DateTime.UtcNow.AddMinutes(2):retry;
-                        }else record.ResetReview();
+                        }else if(record.Reviewing)record.ResetReview();
+                        reviewCurrent=null;runningReview=null;
+                        reviewCancellation.Dispose();reviewCancellation=null;
                     }
                     UpdateOverlay();
                     await Task.Delay(1250,lifetime.Token);

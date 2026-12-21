@@ -1,5 +1,7 @@
 # VIT UI ↔ Code-Behind Interface Contracts
 
+3.0.1-beta.1: lead adds Main.xaml `SituationStrip` (StackPanel), `ChannelTools` (StackPanel), `ReviewPanel` (Border) containing `ReviewBody` (StackPanel), `ReviewSettings` (Button). Move existing `AutoCovertReview` checkbox into ReviewBody; retain old names/keys. SetupReviewPanel / ShowReviewPanel / RefreshReviewPanel, SetupChannelFilters / FilterChannelRows and SetupSituation / RefreshSituation in Tactical partials. Keep six map tabs first, live situation second, no mode tabs.
+
 2.11.3 proposal: add Main.xaml CheckBox `AutoCovertReview` in OptionsBar, bound to `Settings.AutoCovertReview` (default false). Clicking persists the setting and refreshes Tactical.UpdateOverlay(). Existing XAML names and keys remain unchanged.
 
 2.10.8 removal requested by user: Location.xaml removes Portal, Callback, Client, Connect, Pilot and Forget together with Reports.cs bindings and SSO implementation. Retain Heading, Manual, Note, Select, Box, ClearBox, Save and Cancel. Public unauthenticated ESI lookups remain. Lead owns this synchronized change.

@@ -119,8 +119,8 @@ namespace LocalWatch
                 Check(changesView.ScrollableWidth<1 && changesView.VerticalOffset>=changesView.ScrollableHeight-1 && win.Get<Button>("CloseChanges").ActualHeight>0,"long update guide scrolls to risk and contact while keeping close available");
                 var body=new System.Text.StringBuilder();CollectText((DependencyObject)win.Content,body);
                 Check((string)win.Tag==Updater.CurrentVersion && body.ToString().Contains(Updater.CurrentVersion),"release guide must match this build");
-                foreach(string phrase in new[]{ExpectedSupport,Dashboard.SourceWarning,"启用本地预警功能（灰度）","快速预警","最近 1 小时","记忆 3 天","堵门党","疑隐投","低嫌疑","待复核","播放两遍","受害者名","请禁用游戏频道的「浅色背景」。","风险须知","账号风险","反馈群 1134050509","使用感受","反馈 BUG"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
-                foreach(string term in new[]{"默认关闭","星图气泡","ESS","桌面滑条","自动换行","双向距离","战报入口","时长与大小"})Check(body.ToString().Contains(term),"update guide: "+term);
+                foreach(string phrase in new[]{ExpectedSupport,Dashboard.SourceWarning,"启用本地预警功能（灰度）","快速预警","最近 1 小时","记忆 3 天","堵门党","疑似投子","低嫌疑","待复核","播放两遍","受害者名","请禁用游戏频道的「浅色背景」。","风险须知","账号风险","反馈群 1134050509","使用感受","反馈 BUG"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
+                foreach(string term in new[]{"未知 ID 高危舰型解析默认关闭","星图气泡","4-H 伞图","战术态势","确认投子","金色角标","合并重复报点","核验队列"})Check(body.ToString().Contains(term),"update guide: "+term);
                 Check(win.Get<Button>("OpenRiskNotice")!=null,"release notes link to full risk notice");
                 win.Get<Button>("CloseChanges").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             };

@@ -77,6 +77,8 @@ namespace LocalWatch
         public bool TrackReports=true;
         public bool DScanEnabled;
         public bool AutoCovertReview;
+        public bool ReviewHorkkisen=true,ReviewBare=true,ReviewKnownHull=true,ReviewUnknownHull;
+        public int ReviewBareCount=3;
         public Dictionary<string,CovertRecord> Covert=new Dictionary<string,CovertRecord>(StringComparer.OrdinalIgnoreCase);
         public List<string> MarkedDroppers=new List<string>();
         public Dictionary<string,HullReview> HullReviews=new Dictionary<string,HullReview>(StringComparer.OrdinalIgnoreCase);
@@ -170,6 +172,12 @@ namespace LocalWatch
             if(fields.TryGetValue("MapAnchor",out value) && !Int32.TryParse(Convert.ToString(value,CultureInfo.InvariantCulture),out anchor))fields.Remove("MapAnchor");
             if(fields.TryGetValue("MapPage",out value) && !(value is string))fields.Remove("MapPage");
             if(fields.TryGetValue("WindowMaximized",out value) && !(value is bool))fields.Remove("WindowMaximized");
+            foreach(string key in new[]{"AutoCovertReview","ReviewHorkkisen","ReviewBare","ReviewKnownHull","ReviewUnknownHull"})
+                if(fields.TryGetValue(key,out value) && !(value is bool))fields.Remove(key);
+            if(fields.TryGetValue("ReviewBareCount",out value)){
+                int count;
+                fields["ReviewBareCount"]=Int32.TryParse(Convert.ToString(value,CultureInfo.InvariantCulture),out count)?Math.Max(2,Math.Min(5,count)):3;
+            }
             foreach(string key in new[]{"WindowWidth","WindowHeight"}){
                 double extent;
                 if(fields.TryGetValue(key,out value) && (!Double.TryParse(Convert.ToString(value,CultureInfo.InvariantCulture),NumberStyles.Float,CultureInfo.InvariantCulture,out extent) ||

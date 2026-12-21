@@ -336,7 +336,7 @@ namespace LocalWatch
             NearestStar=n;
             NearestJumps=n==null?-1:jumps[n.Id];
             b.IsEnabled=n!=null;
-            b.Content=n==null?"无可达警报":"警报 "+n.DisplayName+" "+AlertDistance(n.Name,jumps[n.Id]);
+            b.Content=n==null?"最近威胁 · 无可达警报":"最近威胁  "+n.DisplayName+" "+AlertDistance(n.Name,jumps[n.Id]);
         }
         Star distanceFrom,distanceTo;
         void UpdateDistance()

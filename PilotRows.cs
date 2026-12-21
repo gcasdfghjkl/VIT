@@ -11,6 +11,14 @@ namespace LocalWatch
         internal Func<string,bool> IsFavorite=name=>false;
         internal Action<string> ToggleFavorite;
         internal readonly List<Tuple<Rect,string,string>> ReviewMarks=new List<Tuple<Rect,string,string>>();
+        // A pilot can be visible in both a live report and an event replay.
+        // Associate details with the rendered row, not just the pilot's name.
+        readonly List<Tuple<Rect,string,string>> pilotDetails=new List<Tuple<Rect,string,string>>();
+        internal string PilotDetailAt(Point point,string name)
+        {
+            foreach(var row in pilotDetails)if(row.Item1.Contains(point) && row.Item2==name)return row.Item3;
+            return null;
+        }
         internal string ReviewRequestAt(Point point)
         {
             foreach(var mark in ReviewMarks)if(mark.Item1.Contains(point))return mark.Item3;
@@ -27,13 +35,12 @@ namespace LocalWatch
             string status=record==null?"":record.ReviewStatus;
             return status!=""?status:AutoReviewEnabled?"未触发":"未启动";
         }
-        void AddReviewHit(string name,string status,Rect hit)
+        static string ReviewText(CovertRecord record,string status)
         {
-            var record=ReviewRecord(name);
-            string help=status=="未启动"?"未启动 · 可在声音与预警设置中开启自动隐投核验。":
-                status=="未触发"?"未触发 · 单击手动核验此角色（ESI／zKillboard）。":
-                record==null?status:record.ReviewHelp(status);
-            ReviewMarks.Add(Tuple.Create(hit,name+"\n"+help,status=="未触发" || status=="未启动"?name:null));
+            if(status=="未启动")return "未启动 · 单击「未启动」打开「隐投预警」面板。";
+            if(status=="未触发")return status+(record==null || String.IsNullOrEmpty(record.ReviewReason)?"":" · "+record.ReviewReason)+
+                "\n单击「未触发」手动核验此角色（ESI／zKillboard）。";
+            return record==null?status:record.ReviewHelp(status);
         }
         static readonly PilotTag[] AllTags={PilotTag.Dropper,PilotTag.Gang,PilotTag.Harmless};
         static readonly double[] TagWidths={30,30,42};
@@ -69,22 +76,86 @@ namespace LocalWatch
         {
             return watch!=null && watch.HasCovertHistory || record!=null && record.Rank>=2;
         }
-        string HistoryHelp(string name,PilotWatch watch,CovertRecord record)
+        // Only the ledger owns automatic identities. A watch rank also covers
+        // temporary hull and tackle alerts, and is not a persisted pilot tag.
+        internal bool AutoDropper(string name)
         {
+            var record=RowRecord(name);
+            return record!=null && record.Rank==3 && !record.Manual && (GetTag(name)&PilotTag.Dropper)==0;
+        }
+        static string Identity(CovertRecord record,PilotWatch watch)
+        {
+            if(record!=null && record.Rank>=2)return record.Rank==3?"确认投子":"疑似投子";
+            if((record!=null && (record.Rank==1 || record.Firepower)) || (watch!=null && watch.Firepower))return "隐投火力";
+            return "";
+        }
+        // Explain a single observation, never a synthetic combination of old
+        // counters with a later partial response. Mirrors Threat.Classify.
+        static string EvidenceText(Threat.ActivityTags tags)
+        {
+            long total=(long)tags.White+tags.Black;
+            bool zero=tags.BlopsKnown && tags.Blops==0;
+            if(tags.Black>=6)return "黑灯 "+tags.Black+" ≥ 6";
+            if(tags.Losses>=4 && tags.Black>=1)return "相关舰损 ≥ "+tags.Losses+"（门槛 4）且黑灯 "+tags.Black+" ≥ 1";
+            if(zero && total>=5)return "BLOPS 为 0 且诱导合计 "+total+" ≥ "+(total>=8?8:5);
+            if(tags.Losses>=4)return "相关舰损 ≥ "+tags.Losses+"（门槛 4）";
+            if(tags.Blops>=3 && total>=3)return "BLOPS "+tags.Blops+" ≥ 3 且诱导合计 "+total+" ≥ 3";
+            if(tags.Blops>=1 && total>=5)return "BLOPS "+tags.Blops+" ≥ 1 且诱导合计 "+total+" ≥ 5";
+            if(tags.RecentCovert)return "近 90 天有隐秘诱导装配损失";
+            return tags.Blops>=5?"BLOPS "+tags.Blops+" ≥ 5（火力）":"";
+        }
+        internal string PilotHover(string name,PilotWatch watch=null)
+        {
+            if(watch!=null && !String.Equals(watch.Name,name,StringComparison.OrdinalIgnoreCase))watch=null;
+            var record=RowRecord(name);var review=ReviewRecord(name);
             var parts=new List<string>{name};
-            if(record!=null && record.Rank>=2)parts.Add(record.Rank>=3?"确认投子 · 本机历史身份":"疑似投子 · 本机历史身份");
+            var tags=GetTag(name);
+            string identity=Identity(record,watch);
+            if(identity!=""){
+                bool manual=record!=null && record.Manual || (tags&PilotTag.Dropper)!=0;
+                var source=record==null?"":record.Source;
+                parts.Add("身份："+identity+" · "+(manual?"手动":"自动")+" · 本机历史身份"+(String.IsNullOrEmpty(source)?"":" · "+source));
+            }
+            if(tags!=PilotTag.None)parts.Add("已有标记："+TagName(tags));
+            if(watch!=null && watch.Rank>0){
+                string hull=CovertRules.PilotHull(watch.Evidence,name);
+                parts.Add("现场："+WatchLevel(watch)+(hull==""?"":" · "+hull)+(watch.Partners.Length==0?"":" · 搭档 "+String.Join("、",watch.Partners)));
+            }
+            string status=VisibleReview(review);
+            parts.Add("核验："+ReviewText(review,status));
+            if(ShortReview(status,watch,review)=="低嫌疑" && identity=="")parts.Add("低嫌疑仅表示本次未命中隐投规则，不代表安全。");
+            if(review!=null && review!=record && review.Tags.Known){
+                string basis=EvidenceText(review.Tags);
+                parts.Add("本次核验（临时）："+review.Tags.Status+(basis==""?"":" · "+basis));
+            }
+            var activity=record!=null?record.Tags:watch!=null?watch.Tags:default(Threat.ActivityTags);
+            string evidence=EvidenceText(activity);
+            if(evidence=="" && record!=null && record.Black>=6)evidence="上次黑灯 "+record.Black+" ≥ 6";
+            if(evidence!="")parts.Add("历史依据："+evidence);
+            string counters=record==null?activity.RecordText:record.Counters;
+            if(counters!="")parts.Add(counters);
+            if(activity.BlopsKnown || activity.Blops>0)parts.Add("BLOPS ×"+activity.Blops);
+            else if(record!=null && record.Blops.HasValue)parts.Add("上次 BLOPS ×"+record.Blops);
+            if(activity.Losses>0)parts.Add("近 90 天相关舰损 ≥ "+activity.Losses);
+            if(record!=null && record.SeenTicks>0 && record.SeenTicks<=DateTime.MaxValue.Ticks){
+                Star star;
+                string location=map.Stars.TryGetValue(record.SystemId,out star)?star.DisplayName+" · ":"";
+                string hull=String.IsNullOrEmpty(record.Hull)?"":" · "+record.Hull+(record.HullTicks==record.SeenTicks?"":"（记忆）");
+                parts.Add("最后目击："+location+DisplayTime.Convert(new DateTime(record.SeenTicks,DateTimeKind.Utc)).ToString("yyyy-MM-dd HH:mm:ss")+" "+DisplayTime.Zone+hull);
+            }
             if(watch!=null && watch.HasCovertHistory)parts.Add(watch.Tags.Label+" · "+PilotWatch.HistoryHelp);
-            if(record!=null && record.ReviewStatus!="")parts.Add(record.ReviewStatus);
-            string records=record!=null?record.Counters:watch==null?"":watch.Tags.RecordText;
-            if(records!="")parts.Add(records);
             return String.Join("\n",parts);
+        }
+        static string WatchLevel(PilotWatch watch)
+        {
+            return watch.IsTackle?"轻拦联判":watch.Rank==3?"确认投子":watch.Rank==2?"疑似投子":watch.Level;
         }
         string RowMeta(PilotWatch watch,CovertRecord record)
         {
             var parts=new List<string>();
-            if(watch!=null && watch.Rank>0)parts.Add(watch.IsTackle?"轻拦联判":watch.Level);
+            if(watch!=null && watch.Rank>0 && (record==null || record.Rank<2 || watch.IsTackle || watch.Rank>3))parts.Add(WatchLevel(watch));
             bool fire=watch!=null && watch.Firepower || record!=null && record.Firepower;
-            if(fire)parts.Add("活跃隐投火力");
+            if(fire && record!=null && record.Rank>=2)parts.Add("活跃隐投火力");
             string records=record!=null?record.Counters:watch==null?"":watch.Tags.RecordText;
             if(records!="")parts.Add(records);
             if(watch!=null && watch.Rank==5 && watch.Partners.Length>0)parts.Add("搭档 "+String.Join("、",watch.Partners));
@@ -95,37 +166,36 @@ namespace LocalWatch
         {
             internal string Name,Caption,Status,Meta,Color;
             internal PilotWatch Watch;
-            internal CovertRecord Record;
             internal bool History,Whaler;
-            internal FormattedText Review,Enhanced;
+            internal FormattedText Review,Enhanced,Identity;
             internal double Reserve,PreferredWidth,Height;
         }
         PilotLayout MeasurePilot(Signal report,string name)
         {
             var watch=RowWatch(report,name);var record=RowRecord(name);
-            var p=new PilotLayout{Name=name,Watch=watch,Record=record,Meta=RowMeta(watch,record),Whaler=watch!=null && watch.Whaler};
+            var p=new PilotLayout{Name=name,Watch=watch,Meta=RowMeta(watch,record),Whaler=watch!=null && watch.Whaler};
             p.Height=p.Whaler || p.Meta!=""?34:20;
             p.History=HasHistory(watch,record) && !(report.Targets.Length==1 && watch!=null && watch.Confirmed);
             var review=ReviewRecord(name);
             p.Status=VisibleReview(review);
             string label=ShortReview(p.Status,watch,review);
-            p.Review=Note(label,ReviewColor(label),11,36);
+            string identity=Identity(record,watch);
+            if(label=="低嫌疑" && identity!="")label="已核验";
+            p.Review=Note(label,ReviewColor(label),11,64);
+            if(identity!="")p.Identity=Note(identity,ReviewColor(identity),11,64);
             if(report.Colored)p.Enhanced=Note("[增]","#67E8F9",11,26);
             bool favorite=IsFavorite(name);
             p.Caption=favorite?"★ "+name:name;
             p.Color=favorite?"#FFE081":p.History?"#FFF4FF":"#93DBFF";
-            p.Reserve=TagGap+(p.History?21:0)+p.Review.Width+6+(p.Enhanced==null?0:p.Enhanced.Width+6);
+            p.Reserve=TagGap+(p.Identity!=null?p.Identity.Width+6:p.History?21:0)+p.Review.Width+6+(p.Enhanced==null?0:p.Enhanced.Width+6);
             p.PreferredWidth=Math.Max(TagBarWidth+p.Reserve+Math.Max(20,NaturalWidth(p.Caption,13)),
                 (p.Whaler?85:0)+NaturalWidth(p.Meta,10.5));
             return p;
         }
-        internal string PilotHover(string name)
-        {
-            return name+"  ·  "+VisibleReview(ReviewRecord(name))+"  ·  左键打开 zKillboard  ·  右键"+(IsFavorite(name)?"取消":"添加")+"特别关注";
-        }
         internal static string ReviewColor(string label)
         {
-            return label=="疑隐投"?"#FF967A":label=="低嫌疑"?"#76E8C4":
+            return label=="确认投子"?"#FFB4D8":label=="疑似投子"?"#FF967A":label=="隐投火力"?"#FFC36B":
+                label=="低嫌疑"?"#A0B6CF":label=="已核验"?"#CED7E4":
                 label=="未启动" || label=="未触发"?"#B8BDD0":label=="待核验" || label=="核验中"?"#D1D5DB":"#FFD479";
         }
         internal static string ShortReview(string status,PilotWatch watch=null,CovertRecord record=null)
@@ -134,8 +204,10 @@ namespace LocalWatch
             if(status=="排队核验" || status=="等待核验")return "待核验";
             if(status.Contains("核验中"))return "核验中";
             // Verification describes source coverage; use the existing evidence ranks for risk.
-            if((watch!=null && watch.Rank>0 && !watch.IsTackle) || (record!=null && record.Rank>=2))return "疑隐投";
-            if(status=="已核验")return record!=null && record.ReviewStatus==status && record.Tags.Verification==status && record.Tags.Rank<2?"低嫌疑":"待复核";
+            if(status=="已核验"){
+                if(record==null || record.ReviewStatus!=status || record.Tags.Verification!=status)return "待复核";
+                return Identity(record,watch)=="" && record.Tags.Rank==0 && (watch==null || watch.Rank==0)?"低嫌疑":"已核验";
+            }
             if(status.Contains("限流"))return "限流中";
             if(status.Contains("字段不全"))return "待复核";
             if(status.Contains("部分核验"))return "待复核";
@@ -160,13 +232,16 @@ namespace LocalWatch
             double cy=bar.Top+bar.Height/2;
             d.DrawRoundedRectangle(Ink("#18181C"),PenOf("#3F3F46",0.8),bar,3,3);
             var activeTags=GetTag(name);
+            bool automatic=AutoDropper(name);
             double x=bar.Left;
             var divider=PenOf("#2E2E36",0.8);
             for(int i=0;i<AllTags.Length;i++){
                 double w=TagWidths[i]*scale;
                 var seg=new Rect(x,bar.Y,w,bar.Height);
-                bool active=(activeTags&AllTags[i])!=0;
+                bool corner=automatic && AllTags[i]==PilotTag.Dropper;
+                bool active=corner || (activeTags&AllTags[i])!=0;
                 if(active)d.DrawRoundedRectangle(Ink(TagBg[i]),null,new Rect(x+0.5,seg.Y+0.5,w-1,seg.Height-1),2.5,2.5);
+                if(corner)d.DrawEllipse(Ink("#FFD36A"),null,new Point(seg.Right-2.7*scale,seg.Top+2.7),2*scale,2*scale);
                 if(i>0)d.DrawLine(divider,new Point(x,bar.Y+2),new Point(x,bar.Bottom-2));
                 var label=Note(TagName(AllTags[i]),active?TagFg[i]:"#A1A1AA",11*scale,w-2);
                 DrawRowText(d,label,x+Math.Max(1,(w-label.Width)/2),cy);
@@ -196,7 +271,7 @@ namespace LocalWatch
         }
         double DrawPilot(DrawingContext d,Signal report,PilotLayout pilot,Point at,double width)
         {
-            var watch=pilot.Watch;var record=pilot.Record;
+            var watch=pilot.Watch;
             string name=pilot.Name,meta=pilot.Meta;
             bool whaler=pilot.Whaler,hasHistory=pilot.History;
             double height=pilot.Height;
@@ -205,20 +280,31 @@ namespace LocalWatch
             // Snap the shared centre once rather than rounding each label independently.
             var row=new Rect(at.X,Math.Round((at.Y+8)*renderDpi)/renderDpi-9,width,18);
             double center=row.Top+row.Height/2;
+            string help=PilotHover(name,watch);
+            pilotDetails.Add(Tuple.Create(row,name,help));
             width-=DrawTagBar(d,name,row,20+pilot.Reserve)+TagGap;
             string fill=watch==null || watch.Rank==0?hasHistory?"#65316F":"":watch.Rank==5?"#71351F":watch.Rank>=4?"#7F1D2D":watch.Rank==3?"#64233D":watch.Rank==2?"#4C285F":"#493720";
             var background=new Rect(row.Left-3,row.Top,width+6,row.Height);
             if(fill!="")d.DrawRoundedRectangle(Ink(fill),null,background,4,4);
-            if(hasHistory){
-                DrawHistoryMark(d,new Point(at.X+width-8,center),watch!=null && watch.Rank>=4?"#FFD36A":"#FFE1FA",HistoryHelp(name,watch,record));
-                width-=21;
-            }else if(report.Targets.Length>1 && report.ShuttleRow(name)){
+            if(!hasHistory && report.Targets.Length>1 && report.ShuttleRow(name)){
                 d.DrawRoundedRectangle(Ink("#45454F"),null,background,4,4);
+            }
+            // The identity itself replaces the '?' hit when present. Keep the
+            // independent review action even when a historical identity exists.
+            if(pilot.Identity!=null){
+                double left=at.X+width-pilot.Identity.Width;
+                DrawRowText(d,pilot.Identity,left,center);
+                HistoryMarks.Add(Tuple.Create(new Rect(left-2,row.Top,pilot.Identity.Width+4,row.Height),help));
+                width-=pilot.Identity.Width+6;
+            }else if(hasHistory){
+                DrawHistoryMark(d,new Point(at.X+width-8,center),watch!=null && watch.Rank>=4?"#FFD36A":"#FFE1FA",help);
+                width-=21;
             }
             if(review!=null){
                 double left=at.X+width-review.Width;
                 DrawRowText(d,review,left,center);
-                AddReviewHit(name,pilot.Status,new Rect(left-2,row.Top,review.Width+4,row.Height));
+                ReviewMarks.Add(Tuple.Create(new Rect(left-2,row.Top,review.Width+4,row.Height),help,
+                    pilot.Status=="未触发" || pilot.Status=="未启动"?name:null));
                 width-=review.Width+6;
             }
             if(enhanced!=null)width-=enhanced.Width+6;

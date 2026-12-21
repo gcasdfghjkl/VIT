@@ -168,6 +168,7 @@ namespace LocalWatch
         internal List<Signal> ScanRows=new List<Signal>();
         public List<Signal> Positions=new List<Signal>();
         public string Status="";
+        internal int MatchedChannels {get;private set;}
         public static string DefaultPath {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"EVE","logs","Chatlogs");}}
         class Session
         {
@@ -370,7 +371,7 @@ namespace LocalWatch
             }
             var keys=ChannelIntel.Terms(extra);
             var dir=new DirectoryInfo(path);
-            if(!dir.Exists){scanAfter=DateTime.MinValue;ScreenMatches=new Signal[0];Status="未找到日志目录";Positions=new List<Signal>();Events=new List<Signal>();Intel=new List<Signal>();ReportHistory=new List<Signal>();ClearOverflow=new List<Signal>();ScanRows=new List<Signal>();sessions.Clear();return;}
+            if(!dir.Exists){MatchedChannels=0;scanAfter=DateTime.MinValue;ScreenMatches=new Signal[0];Status="未找到日志目录";Positions=new List<Signal>();Events=new List<Signal>();Intel=new List<Signal>();ReportHistory=new List<Signal>();ClearOverflow=new List<Signal>();ScanRows=new List<Signal>();sessions.Clear();return;}
             // Check byte lengths between directory scans. New channels or a rotated log force rediscovery.
             if(!changed && DateTime.UtcNow<scanAfter && directoryTime==dir.LastWriteTimeUtc &&
                 sessions.All(p=>SameSize(p.Key,p.Value.Offset)))return;
@@ -463,7 +464,8 @@ namespace LocalWatch
             ClearOverflow=sessions.Values.SelectMany(s=>s.RecentIntel).Where(e=>keys.Length==0?e.Local:ChannelIntel.MatchAny(e.Channel,keys))
                 .Concat(matching.Skip(400).Where(e=>e.AffectsQuietPeriod && e.Time>cutoff))
                 .GroupBy(e=>new{e.Time,e.Kind,e.At.Id}).Select(g=>g.First()).ToList();
-            int matched=files.Where(f=>ChannelIntel.MatchAny(f.Channel,keys)).Select(f=>f.Channel).Distinct().Count();
+            int matched=files.Where(f=>ChannelIntel.MatchAny(f.Channel,keys)).Select(f=>f.Channel).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            MatchedChannels=keys.Length==0?0:matched;
             Status=keys.Length>0?(matched==0?"未匹配情报频道":matched+" 个频道 "+Intel.Count+" 条报告"):sessions.Count==0?"等待本地频道日志":Positions.Count+" 个角色 本地频道";
             if(errors>0)Status+=" "+errors+" 份读取失败";
         }

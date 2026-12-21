@@ -122,6 +122,17 @@ namespace LocalWatch
         }
         readonly System.Windows.Controls.ToolTip historyTip=new System.Windows.Controls.ToolTip{
             Placement=System.Windows.Controls.Primitives.PlacementMode.Mouse,IsHitTestVisible=false};
+        readonly System.Windows.Controls.TextBlock historyText=new System.Windows.Controls.TextBlock{MaxWidth=420,TextWrapping=TextWrapping.Wrap};
+        void ShowHistoryTip(string text)
+        {
+            historyText.Text=text;historyTip.Content=historyText;historyTip.PlacementTarget=this;historyTip.IsOpen=true;
+        }
+        void ShowPilotTip(Point point,string name,string action)
+        {
+            ClearHover();Cursor=Cursors.Hand;overPilot=name;
+            if(Hover!=null)Hover(name+"  ·  "+action);
+            ShowHistoryTip(PilotDetailAt(point,name)+"\n"+action);
+        }
         string HelpAt(Point at){return ReviewAt(at)??HistoryAt(at);}
         void HideHistoryTip(){if(historyTip.IsOpen){historyTip.IsOpen=false;Cursor=Cursors.Hand;}}
         public StarChart(Universe u)
@@ -141,7 +152,7 @@ namespace LocalWatch
                 else if(CancelAt(at))e.Handled=true;
             };
             MouseLeftButtonDown+=(s,e)=>{
-                StopZoom();down=e.GetPosition(this);pressedClose=CloseAt(down.Value);pressPilot=PilotAt(down.Value);
+                HideHistoryTip();StopZoom();down=e.GetPosition(this);pressedClose=CloseAt(down.Value);pressPilot=PilotAt(down.Value);
                 pressTag=TagAt(down.Value);pressTagMenu=TagMenuAt(down.Value);
                 if(pressTagMenu!=null)e.Handled=true;
                 sx=x;sy=y;moved=false;CaptureMouse();
@@ -150,31 +161,30 @@ namespace LocalWatch
                 var point=e.GetPosition(this);
                 var help=HelpAt(point);
                 if(!down.HasValue && help!=null){
-                    ClearHover();Cursor=ReviewRequestAt(point)!=null?Cursors.Hand:Cursors.Help;historyTip.PlacementTarget=this;
-                    historyTip.Content=help;historyTip.IsOpen=true;return;
+                    ClearHover();Cursor=ReviewRequestAt(point)!=null?Cursors.Hand:Cursors.Help;
+                    ShowHistoryTip(help);return;
                 }
-                HideHistoryTip();
                 if(down.HasValue){
                     Vector delta=point-down.Value;
                     if(pressTagMenu!=null){if(delta.Length>3)moved=true;return;}
                     if(!moved && delta.Length>3){moved=true;Manual();ClearHover();}
                     if(moved){x=sx-delta.X/zoom;y=sy-delta.Y/zoom;InvalidateVisual();}
                 }else{
-                    if(CloseAt(point)!=null){ClearHover();overPilot="";Hover("关闭这条气泡，保留地图标记和声音预警");return;}
+                    if(CloseAt(point)!=null){HideHistoryTip();ClearHover();overPilot="";Hover("关闭这条气泡，保留地图标记和声音预警");return;}
                     var menuPilot=TagMenuAt(point);
                     if(menuPilot!=null){
-                        ClearHover();Cursor=Cursors.Hand;overPilot=menuPilot;
-                        if(Hover!=null)Hover(menuPilot+"  ·  更多身份（可多选）："+String.Join("、",MenuTags.Select(TagName)));
+                        ShowPilotTip(point,menuPilot,"更多身份（可多选）："+String.Join("、",MenuTags.Select(TagName)));
                         return;
                     }
                     var tag=TagAt(point);
                     if(tag!=null){
-                        ClearHover();overPilot=tag.Item1;
                         bool same=(GetTag(tag.Item1)&tag.Item2)!=0;
-                        Hover(tag.Item1+"  ·  "+(same?"移除":"添加")+"「"+TagName(tag.Item2)+"」  ·  身份可多选");return;
+                        bool auto=tag.Item2==PilotTag.Dropper && AutoDropper(tag.Item1);
+                        ShowPilotTip(point,tag.Item1,auto?"金色角标 · 单击撤销自动投子标记":(same?"移除":"添加")+"「"+TagName(tag.Item2)+"」  ·  身份可多选");return;
                     }
                     string link=PilotAt(point);
-                    if(link!=null){ClearHover();overPilot=link;Hover(PilotHover(link));return;}
+                    if(link!=null){ShowPilotTip(point,link,"左键打开 zKillboard  ·  右键"+(IsFavorite(link)?"取消":"添加")+"特别关注");return;}
+                    HideHistoryTip();
                     if(overPilot!=null){overPilot=null;RefreshHover();}
                     var found=Closest(point);
                     Cursor=IsUnclickable(found)?Cursors.No:Cursors.Hand;
@@ -449,7 +459,7 @@ namespace LocalWatch
         protected override void OnRender(DrawingContext d)
         {
             renderDpi=VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            PilotLinks.Clear();MarkButtons.Clear();TagButtons.Clear();TagMenuButtons.Clear();CloseButtons.Clear();HistoryMarks.Clear();ReviewMarks.Clear();
+            PilotLinks.Clear();MarkButtons.Clear();TagButtons.Clear();TagMenuButtons.Clear();CloseButtons.Clear();HistoryMarks.Clear();ReviewMarks.Clear();pilotDetails.Clear();
             d.PushTransform(new ScaleTransform(ActualWidth/1100,ActualHeight/650));
             if(!InClusterView)d.DrawDrawing(sky);
             else d.DrawRectangle(Ink(Themes.Current.ChartSky),null,new Rect(0,0,1100,650));

@@ -87,10 +87,59 @@ namespace LocalWatch
                 using(var file=File.Create("check/pilot-alignment.png"))png.Save(file);
             }
         }
+        static void PilotIdentityChecks(Universe atlas)
+        {
+            var now=DateTime.UtcNow;var at=atlas.Find("4-HWWF");
+            string[] names={"Ada","Ada II","Scout","Manual"};
+            var report=new Signal{At=at,Time=now,Kind="危险",Text="4-HWWF",Colored=true,Targets=names};
+            var frame=new IntelFrame();frame.Bubbles.Add(report);
+            var chart=new StarChart(atlas){AutoReviewEnabled=true};chart.FitRegion(at);chart.SetIntel(frame,90);
+            chart.PilotTags["Ada"]=PilotTag.Gang|PilotTag.Solo;
+            chart.PilotTags["Manual"]=PilotTag.Dropper|PilotTag.Whaler;
+            var confirmed=frame.Records["Ada"]=new CovertRecord{SeenTicks=now.Ticks,SystemId=at.Id,Hull="掘金者级",HullTicks=now.Ticks,
+                Verification="部分核验 · 损失页失败",ReviewReason="本人触发",UntilTicks=now.AddMinutes(3).Ticks};
+            confirmed.Merge(Threat.Classify(new Threat.ActivityTags{Black=26,BlackKnown=true}));
+            frame.Records["Ada II"]=new CovertRecord{Rank=2,SeenTicks=now.AddMinutes(-1).Ticks,SystemId=atlas.Find("Jita").Id,ReviewReason="缺少角色 ID"};
+            frame.Records["Scout"]=new CovertRecord{Rank=1,Blops=5,SeenTicks=now.Ticks,ManualReview=true,UntilTicks=now.AddMinutes(3).Ticks};
+            frame.Records["Manual"]=new CovertRecord{Rank=3,Manual=true,Source="手动确认"};
+            foreach(int width in new[]{1100,260}){
+                var size=new Size(width,680);chart.Measure(size);chart.Arrange(new Rect(size));chart.InvalidateVisual();chart.UpdateLayout();
+                var image=new RenderTargetBitmap(width,680,96,96,PixelFormats.Pbgra32);image.Render(chart);
+                var drawings=BubbleDrawings(VisualTreeHelper.GetDrawing(chart)).ToArray();
+                var shapes=drawings.OfType<GeometryDrawing>().Where(g=>g.Brush is SolidColorBrush).ToArray();
+                string[] expected={"确认投子","疑似投子","隐投火力","确认投子"};
+                string[] states={"待复核","未触发","待核验","未触发"};
+                for(int i=0;i<names.Length;i++){
+                    string name=names[i];var link=chart.PilotLinks.Single(l=>l.Item2==name).Item1;
+                    var button=chart.MarkButtons.Single(l=>l.Item2==name).Item1;
+                    var cell=new Rect(link.Left,link.Top,button.Left-link.Left,link.Height);
+                    string visible=String.Concat(drawings.OfType<GlyphRunDrawing>().Where(g=>g.GlyphRun.Characters!=null && cell.Contains(g.GlyphRun.BaselineOrigin))
+                        .Select(g=>new string(g.GlyphRun.Characters.ToArray())));
+                    Check(visible.Contains(expected[i]) && visible.Contains(states[i]),"full identity and separate verification: "+name+" at "+width+" "+visible);
+                    var local=shapes.Where(g=>button.Contains(g.Geometry.Bounds.TopLeft+new Vector(g.Geometry.Bounds.Width/2,g.Geometry.Bounds.Height/2)));
+                    Check(local.Any(g=>g.Geometry is EllipseGeometry && g.Brush.ToString()=="#FFFFD36A")== (name=="Ada") &&
+                        local.Any(g=>g.Geometry is RectangleGeometry && g.Brush.ToString()=="#FF863969")== (name=="Ada" || name=="Manual"),
+                        "gold dot only on automatic confirmation; manual fill retained: "+name);
+                    string help=chart.PilotDetailAt(link.TopLeft,name);
+                    Check(help==chart.PilotDetailAt(button.TopLeft,name) && help.Contains(expected[i]) && chart.PilotDetailAt(link.TopLeft,names[(i+1)%names.Length])==null,
+                        "name and tag share this row's evidence only: "+name);
+                }
+                Check(chart.ReviewMarks.All(m=>!chart.TagButtons.Any(t=>m.Item1.IntersectsWith(t.Item1)) && !chart.HistoryMarks.Any(h=>m.Item1.IntersectsWith(h.Item1)) &&
+                    !chart.PilotLinks.Any(l=>m.Item1.IntersectsWith(l.Item1))),"identity, review and actions remain separate at "+width);
+            }
+            string detail=chart.PilotHover("Ada");string other=chart.PilotHover("Ada II");
+            Check(detail.Contains("黑灯 26 ≥ 6") && detail.Contains("zKillboard 历史核验") && detail.Contains("本人触发") && detail.Contains("最后目击") &&
+                detail.Contains("4-HWWF") && detail.Contains("掘金者级") && !other.Contains("黑灯") && other.Contains("缺少角色 ID") && other.Contains("吉他") && !other.Contains("4-HWWF"),"per-pilot thresholds, reason and actual sighting: "+detail+" / "+other);
+            Check(chart.AutoDropper("ADA") && !chart.AutoDropper("Ada II") && !chart.AutoDropper("Manual") && chart.GetTag("Ada")== (PilotTag.Gang|PilotTag.Solo) &&
+                chart.GetTag("Manual")== (PilotTag.Dropper|PilotTag.Whaler) && chart.PilotTags.Count==2 && chart.Marked.Count==0,"automatic indication never writes through to manual tags");
+            chart.ReviewOnly["Transient"]=new CovertRecord{Rank=3,SeenTicks=now.Ticks,UntilTicks=now.AddMinutes(1).Ticks};
+            Check(!chart.AutoDropper("Transient") && !chart.PilotHover("Transient").Contains("最后目击"),"review-only request is neither a real sighting nor a persistent identity");
+        }
         static void OverlayChecks(Universe atlas)
         {
             EssBubbleChecks(atlas);
             PilotAlignmentChecks(atlas);
+            PilotIdentityChecks(atlas);
             var chart=new StarChart(atlas);
             var at=atlas.Find("4-HWWF");
             chart.FitRegion(at);
@@ -140,10 +189,11 @@ namespace LocalWatch
             Check(chart.HistoryMarks.Count==2 && chart.TagButtons.Count==9 && chart.TagMenuButtons.Count==3,"independent histories and tags");
             Check(StarChart.ShortReview("已核验 · 诱导字段不全")=="待复核" && StarChart.ShortReview("ESI 限流")=="限流中","compact review preserves missing-field and retry distinction");
             var verified=new CovertRecord{SeenTicks=now.Ticks,Verification="已核验",Tags=Threat.CheckedSources(new Threat.ActivityTags{WhiteKnown=true,BlackKnown=true},true,true,now,DateTime.MinValue)};
-            Check(StarChart.ShortReview("已核验",null,verified)=="低嫌疑" && StarChart.ShortReview("已核验",new PilotWatch{Rank=2},verified)=="疑隐投","current evidence overrides a complete negative lookup");
+            Check(StarChart.ShortReview("已核验",null,verified)=="低嫌疑" && StarChart.ShortReview("已核验",new PilotWatch{Rank=2},verified)=="已核验","current evidence prevents a low-suspicion label");
             verified.Rank=3;
             Check(StarChart.ShortReview("排队核验",null,verified)=="待核验" && StarChart.ShortReview("ESI 核验中",null,verified)=="核验中","history cannot hide queue and active verification");
-            Check(StarChart.ShortReview("部分核验 · 统计失败",null,verified)=="疑隐投" && StarChart.ReviewColor("疑隐投")!=StarChart.ReviewColor("低嫌疑"),"known risk survives incomplete data and has distinct ink");
+            Check(StarChart.ShortReview("部分核验 · 统计失败",null,verified)=="待复核" && StarChart.ReviewColor("确认投子")!=StarChart.ReviewColor("疑似投子") &&
+                StarChart.ReviewColor("低嫌疑")=="#A0B6CF","incomplete verification remains separate from identity; low suspicion uses grey-blue ink");
             Check(StarChart.TagName(PilotTag.Bucket)=="踢桶人" && StarChart.TagName(PilotTag.Whaler)=="捕鲸者","bucket and whaler tag captions");
             foreach(var link in chart.PilotLinks){
                 var buttons=chart.TagButtons.Where(k=>k.Item2==link.Item2).ToArray();
