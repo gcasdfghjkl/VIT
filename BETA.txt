@@ -1,4 +1,4 @@
-Vale Intel Tool (VIT)    2.12.2    正式版    Windows x64
+Vale Intel Tool (VIT)    2.12.3    正式版    Windows x64
 ====================================================================
 
 请勿下载任何他人、群或第三方分享的 VIT 版本，仅使用 GitHub Release 和反馈群 1134050509 提供的最新版本。程序未签名，下载后请核对发布页同名 .sha256 与 ZIP 的 SHA-256。
@@ -23,6 +23,12 @@ https://support.eveonline.com/hc/en-us/articles/8564030965660-Third-Party-Polici
 • 联网还包括：获取战报、按配置同步跳桥并更新作者跳桥清单、访问已配置的订阅来源。手动打开 BR 主站/备用入口会访问 br.evetools.org 或 warbeacon.net。点击「读取 DScan」且该功能已开启时，会访问所选情报频道关联的 dscan.info 或 dscan.icu，向对方暴露 IP 和读取的扫描 ID；程序不会代替你上传扫描。
 • 更新只访问固定官方 GitHub 仓库的 Releases 最新正式版跳转、main 分支 Raw latest.json 与 Releases API，并下载发布包和校验文件；经你确认后才替换 VIT.exe。升级保留设置和个人 JumpBridges.txt（含手改内容），但旧令牌、Client ID 等账号授权信息不再迁入或保存。账号绑定、私有位置与私有建筑查询自 2.10.8 起已彻底移除；公开且无需登录的 ESI 角色名／ID、KM 等核验继续保留，跳桥只保留个人／手动、作者与 HTTPS 订阅来源，不再通过 ESI 账号自动发现。
 
+【2.12.3 正式版更新】
+• 窗口与星图页：下次启动记住主窗口大小、是否最大化及最后使用的星图页；无效或不可见的星图锚点回退到总览。
+• 默认频道：全新配置的频道情报默认关键词为 wc.Vale 与 wc.Dek，支持换行或逗号分隔、大小写不限、按片段匹配；已有自定义频道配置保持不变。
+• 星图核验状态标签：点击「未启动」会打开「声音与预警设置」并说明如何启用「自动隐投核验」，不会自动开启开关或发起外发。开关开启后点击「未触发」可为该角色发起一次手动核验，即使尚无隐投台账记录也可建立短暂的仅核验状态。实际排队、结果、失败与限流以当时状态为准。
+• 账号风险照旧：VIT 不是 CCP 官方产品，未获 CCP 许可或背书。自动读屏、OCR 与开启自动隐投核验都可能带来账号和数据外发风险，请先阅读完整风险须知、EULA 与 CCP 第三方政策。
+
 【2.12.2 正式版】
 
 一、本次更新
@@ -39,9 +45,9 @@ https://support.eveonline.com/hc/en-us/articles/8564030965660-Third-Party-Polici
 
 【下载与核验】
 GitHub Releases：https://github.com/gcasdfghjkl/VIT/releases
-2.12.2 发布页：https://github.com/gcasdfghjkl/VIT/releases/tag/v2.12.2
-正式版说明与校验值：https://github.com/gcasdfghjkl/VIT/releases/tag/v2.12.2
-升级请下载完整 ZIP 并核对发布页同名 .sha256。2.8.0.9 及更早版本请手动安装 2.12.2；2.9.0 起支持自动更新，旧版本若未提示，可直接从 GitHub Release 手动下载并核对 SHA-256。程序未签名。
+2.12.3 发布页：https://github.com/gcasdfghjkl/VIT/releases/tag/v2.12.3
+正式版说明与校验值：https://github.com/gcasdfghjkl/VIT/releases/tag/v2.12.3
+升级请下载完整 ZIP 并核对发布页同名 .sha256。2.8.0.9 及更早版本请手动安装 2.12.3；2.9.0 起支持自动更新，旧版本若未提示，可直接从 GitHub Release 手动下载并核对 SHA-256。程序未签名。
 
 【反馈与支持】
 欢迎加入反馈群 1134050509，分享使用感受、反馈 BUG；也可在 https://github.com/gcasdfghjkl/VIT/issues 提交（请先移除个人信息，模板见 FEEDBACK.txt）。

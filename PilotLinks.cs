@@ -11,6 +11,27 @@ namespace LocalWatch
     partial class Tactical
     {
         bool verifyWatches,checking,openingPilot;
+        void ReviewFromChart(string name)
+        {
+            if(closed || Settings.FavoriteName(name)=="")return;
+            if(!config.AutoCovertReview){
+                Get<Grid>("OptionsBar").Visibility=Visibility.Visible;
+                Write("Hover","未启动 · 请在「声音与预警」中开启「自动隐投核验」，再单击角色旁的「未触发」。");return;
+            }
+            var now=DateTime.UtcNow;
+            CovertRecord record;
+            config.Covert.TryGetValue(name,out record);
+            if(record!=null && record.ReviewStatus!="")return;
+            if(record!=null && record.ActiveAt(now)){
+                if(!RequestReview(name,record))return;
+            }else{
+                // Review-only rows have a short request lifetime, never a ledger sighting.
+                CovertRecord pending;
+                if(Chart.ReviewOnly.TryGetValue(name,out pending) && pending.ActiveAt(now) && pending.ReviewStatus!="")return;
+                Chart.ReviewOnly[name]=new CovertRecord{ManualReview=true,SeenTicks=now.Ticks,UntilTicks=now.AddMinutes(5).Ticks};
+            }
+            UpdateOverlay();Write("Hover",name+" · 已请求手动核验");
+        }
         internal static bool CanAutoReview(bool enabled,string name,CovertRecord record,DateTime now)
         {
             return enabled && record.ActiveAt(now) && (record.HorkReviewAt(now) || record.RepeatedBare ||
@@ -26,15 +47,20 @@ namespace LocalWatch
         internal IEnumerable<string> Candidates()
         {
             var now=DateTime.UtcNow;
-            return config.Covert.Where(p=>!String.IsNullOrWhiteSpace(p.Key) && p.Value.ActiveAt(now) && p.Value.CheckUntil<=now &&
+            foreach(var pair in Chart.ReviewOnly.ToArray()){
+                CovertRecord live;
+                if(!pair.Value.ActiveAt(now) || (config.Covert.TryGetValue(pair.Key,out live) && live.ActiveAt(now)))Chart.ReviewOnly.Remove(pair.Key);
+            }
+            return config.Covert.Concat(Chart.ReviewOnly).Where(p=>!String.IsNullOrWhiteSpace(p.Key) && p.Value.ActiveAt(now) && p.Value.CheckUntil<=now &&
                 (p.Value.ManualReview || CanAutoReview(config.AutoCovertReview,p.Key,p.Value,now)))
                 .OrderByDescending(p=>p.Value.ManualReview).ThenByDescending(p=>p.Value.HorkReviewAt(now)).ThenByDescending(p=>p.Value.Priority).ThenBy(p=>p.Value.CheckUntil)
                 .ThenByDescending(p=>p.Value.SeenTicks).Select(p=>p.Key);
         }
-        bool StillTracking(string name,CovertRecord record,bool manual)
+        bool StillTracking(string name,CovertRecord record,bool manual,bool transient)
         {
             CovertRecord current;
-            return !closed && config.Covert.TryGetValue(name,out current) && current==record &&
+            if(transient && config.Covert.TryGetValue(name,out current) && current.ActiveAt(DateTime.UtcNow))return false;
+            return !closed && (transient?Chart.ReviewOnly:config.Covert).TryGetValue(name,out current) && current==record &&
                 record.Verification!="" && record.ActiveAt(DateTime.UtcNow) && (manual || CanAutoReview(config.AutoCovertReview,name,record,DateTime.UtcNow));
         }
         async void VerifyNext()
@@ -44,26 +70,28 @@ namespace LocalWatch
                 while(!closed){
                     var name=Candidates().FirstOrDefault();
                     if(name==null)return;
-                    var record=config.Covert[name];
+                    CovertRecord record;
+                    bool transient=Chart.ReviewOnly.TryGetValue(name,out record);
+                    if(!transient)record=config.Covert[name];
                     bool manual=record.ManualReview;
                     record.ResetReview();record.Verification="ESI 核验中";
                     string status="ESI 查询失败";
                     DateTime retry=default(DateTime);
                     try{
                         var p=(await Lookup.Resolve(Lookup.Names(name))).Single();
-                        if(!StillTracking(name,record,manual))continue;
+                        if(!StillTracking(name,record,manual,transient))continue;
                         if(!p.Found)status="ESI 未匹配";
                         else if(!String.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase) || (record.PilotId!=0 && record.PilotId!=p.Id))status="ESI 身份不符";
                         else{
                             record.Verification="zKB 核验中";status="zKB 核验失败";
-                            if(record.PilotId==0){record.PilotId=p.Id;board.Save();UpdateOverlay();}
-                            if(!StillTracking(name,record,manual))continue;
+                            if(record.PilotId==0){record.PilotId=p.Id;if(!transient)board.Save();UpdateOverlay();}
+                            if(!StillTracking(name,record,manual,transient))continue;
                             var result=await Threat.ReviewHistory(p.Id,p.Name,lifetime.Token);
-                            if(!StillTracking(name,record,manual))continue;
+                            if(!StillTracking(name,record,manual,transient))continue;
                             var tags=result.Tags;record.VerificationDetail=result.Detail;
                             status=result.Status;retry=tags.RecheckAt;
                             record.Merge(tags);
-                            if(tags.Known)board.Save();
+                            if(tags.Known && !transient)board.Save();
                         }
                     }catch(Exception ex){
                         if(closed)return;
@@ -73,7 +101,7 @@ namespace LocalWatch
                         }
                     }
                     finally{
-                        if(StillTracking(name,record,manual)){
+                        if(StillTracking(name,record,manual,transient)){
                             record.Verification=status;
                             record.CheckUntil=retry==default(DateTime)?DateTime.UtcNow.AddMinutes(2):retry;
                         }else record.ResetReview();
@@ -102,6 +130,7 @@ namespace LocalWatch
     partial class StarChart
     {
         internal Action<string> PilotChosen,ToggleDropper;
+        internal readonly Dictionary<string,CovertRecord> ReviewOnly=new Dictionary<string,CovertRecord>(StringComparer.OrdinalIgnoreCase);
         internal Action<string,PilotTag> SetPilotTag;
         internal HashSet<string> Marked=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         internal Dictionary<string,PilotTag> PilotTags=new Dictionary<string,PilotTag>(StringComparer.OrdinalIgnoreCase);

@@ -74,8 +74,53 @@ namespace LocalWatch
             Check(!pending.DeleteAt(new System.Drawing.Point(-280,90)) && pending.DeleteAt(new System.Drawing.Point(-140,88))
                 && pending.Items.Count==2 && pending.Items[0]==zones[1].Zone,"delete pending non-last on negative screen");
         }
+        static void RestoreChecks()
+        {
+            var damaged=Settings.Parse("{\"WindowWidth\":\"NaN\",\"WindowHeight\":null,\"MapAnchor\":9999999999,\"MapPage\":{},\"WindowMaximized\":1,\"ChannelKeys\":\"Fleet\"}");
+            Check(damaged.WindowWidth==0 && damaged.WindowHeight==0 && !damaged.WindowMaximized && damaged.MapAnchor==0 && damaged.MapPage=="Projection" && damaged.EffectiveChannels()=="Fleet","damaged view settings preserve channel selection");
+            Check(Dashboard.WindowExtent(0,1618,1000,1920)==1618 && Dashboard.WindowExtent(Double.NaN,960,640,768)==760 &&
+                Dashboard.WindowExtent(5,960,640,1080)==640 && Dashboard.WindowExtent(5000,1618,1000,1440)==1432,"window defaults and work-area limits");
+            var cfg=new Settings();var board=new Dashboard(cfg,false);var map=board.Tactical.Map;
+            var codec=new System.Web.Script.Serialization.JavaScriptSerializer();
+            Func<Dashboard> reopen=()=>new Dashboard(Settings.Parse(codec.Serialize(cfg)),false,map);
+            board.Main.Width=1123;board.Main.Height=707;board.RememberWindowSize();cfg.WindowMaximized=true;
+            var restored=reopen();
+            Check(restored.Main.WindowState==WindowState.Maximized && restored.Main.Width==Dashboard.WindowExtent(1123,1618,1000,SystemParameters.WorkArea.Width) &&
+                restored.Main.Height==Dashboard.WindowExtent(707,960,640,SystemParameters.WorkArea.Height),"maximized startup retains normal dimensions");
+            cfg.WindowMaximized=false;
+            Check(board.Tactical.Chart.Projecting && board.Tactical.Chart.Selected.Name=="4-HWWF","no saved page opens umbrella");
+            Action<string> click=name=>board.Main.Get<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            cfg.WestTopology=false;
+            foreach(var index in new[]{1,2,3}){
+                board.Tactical.OpenCluster(index);var cluster=reopen().Tactical.Chart;
+                Check(cluster.RegionCluster==index && cluster.Topology==(index!=2),"restore cluster and layout "+index);
+            }
+            var jita=map.Find("Jita");board.Tactical.Select(jita,true);
+            var fit=reopen().Tactical.Chart;
+            Check(cfg.MapPage=="Fit" && fit.Regional && !fit.Projecting && fit.Selected==jita,"restore fit region using stable system ID");
+            click("All");var nearby=reopen().Tactical.Chart;
+            Check(cfg.MapPage=="Nearby" && !nearby.Regional && nearby.Selected==jita,"restore nearby center");
+            click("UniverseFit");var all=reopen().Tactical.Chart;
+            Check(cfg.MapPage=="All" && !all.Regional && all.Selected==null,"restore entire universe without nearby fallback");
+            cfg.MapPage="Fit";cfg.MapAnchor=-1;
+            Check(reopen().Tactical.Chart.Selected.Name=="4-HWWF","missing fit region falls back to umbrella");
+            cfg.MapPage="unknown";Check(reopen().Tactical.Chart.Selected.Name=="4-HWWF","unknown page falls back to umbrella");
+            var t=board.Tactical;var chart=t.Chart;
+            var options=board.Main.Get<Grid>("OptionsBar");options.Visibility=Visibility.Collapsed;
+            chart.ReviewRequested("Ada");
+            Check(options.Visibility==Visibility.Visible && board.Main.Get<TextBlock>("Hover").Text.Contains("开启「自动隐投核验」"),"disabled chart review opens settings with guidance");
+            chart.ReviewRequested("Ada");
+            Check(options.Visibility==Visibility.Visible && !cfg.AutoCovertReview && board.Main.Get<CheckBox>("AutoCovertReview").IsChecked==false && !t.Candidates().Any(),"repeated disabled click keeps settings open without opt-in or request");
+            cfg.AutoCovertReview=true;chart.ReviewRequested("Ada");var pending=chart.ReviewOnly["Ada"];chart.ReviewRequested("Ada");
+            Check(t.Candidates().Single()=="Ada" && chart.ReviewOnly["Ada"]==pending && chart.PilotHover("Ada").Contains("排队核验") && !cfg.Covert.ContainsKey("Ada"),"review-only request deduplicated without ledger sighting");
+            var now=DateTime.UtcNow;
+            var live=cfg.Covert["Ada"]=new CovertRecord{SeenTicks=now.Ticks,UntilTicks=now.AddMinutes(2).Ticks};
+            Check(!t.Candidates().Any() && !chart.ReviewOnly.ContainsKey("Ada"),"real sighting supersedes temporary review");
+            chart.ReviewRequested("Ada");Check(live.ManualReview && t.Candidates().Single()=="Ada","active chart review uses manual queue");
+        }
         static void LaunchChecks()
         {
+            RestoreChecks();
             var defaults=Settings.Parse("{\"Version\":2}");
             Check(defaults.AutoMonitor && !defaults.LocalAllowed() && Launch.ReadyText(defaults).Contains("关闭"),"old config requires explicit preview enablement");
             defaults.LocalPreview=defaults.PreviewAccepted=defaults.LocalRiskAccepted=true;

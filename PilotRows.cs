@@ -10,7 +10,12 @@ namespace LocalWatch
     {
         internal Func<string,bool> IsFavorite=name=>false;
         internal Action<string> ToggleFavorite;
-        internal readonly List<Tuple<Rect,string>> ReviewMarks=new List<Tuple<Rect,string>>();
+        internal readonly List<Tuple<Rect,string,string>> ReviewMarks=new List<Tuple<Rect,string,string>>();
+        internal string ReviewRequestAt(Point point)
+        {
+            foreach(var mark in ReviewMarks)if(mark.Item1.Contains(point))return mark.Item3;
+            return null;
+        }
         internal string ReviewAt(Point point)
         {
             foreach(var mark in ReviewMarks)if(mark.Item1.Contains(point))return mark.Item2;
@@ -24,11 +29,11 @@ namespace LocalWatch
         }
         void AddReviewHit(string name,string status,Rect hit)
         {
-            var record=RowRecord(name);
+            var record=ReviewRecord(name);
             string help=status=="未启动"?"未启动 · 可在声音与预警设置中开启自动隐投核验。":
-                status=="未触发"?"未触发 · 自动隐投核验已开启，当前没有待处理的核验或有效结果。":
+                status=="未触发"?"未触发 · 单击手动核验此角色（ESI／zKillboard）。":
                 record==null?status:record.ReviewHelp(status);
-            ReviewMarks.Add(Tuple.Create(hit,name+"\n"+help));
+            ReviewMarks.Add(Tuple.Create(hit,name+"\n"+help,status=="未触发" || status=="未启动"?name:null));
         }
         static readonly PilotTag[] AllTags={PilotTag.Dropper,PilotTag.Gang,PilotTag.Harmless};
         static readonly double[] TagWidths={30,30,42};
@@ -47,6 +52,13 @@ namespace LocalWatch
             if(String.IsNullOrWhiteSpace(name))return null;
             return Intel.Watches.FirstOrDefault(w=>w.Latest==report &&
                 String.Equals(w.Name,name,StringComparison.OrdinalIgnoreCase));
+        }
+        CovertRecord ReviewRecord(string name)
+        {
+            var ledger=RowRecord(name);
+            CovertRecord pending;
+            return !String.IsNullOrWhiteSpace(name) && ReviewOnly.TryGetValue(name,out pending) && pending.ActiveAt(DateTime.UtcNow) &&
+                (ledger==null || (!ledger.ActiveAt(DateTime.UtcNow) && ledger.ReviewStatus==""))?pending:ledger;
         }
         CovertRecord RowRecord(string name)
         {
@@ -94,8 +106,9 @@ namespace LocalWatch
             var p=new PilotLayout{Name=name,Watch=watch,Record=record,Meta=RowMeta(watch,record),Whaler=watch!=null && watch.Whaler};
             p.Height=p.Whaler || p.Meta!=""?34:20;
             p.History=HasHistory(watch,record) && !(report.Targets.Length==1 && watch!=null && watch.Confirmed);
-            p.Status=VisibleReview(record);
-            string label=ShortReview(p.Status,watch,record);
+            var review=ReviewRecord(name);
+            p.Status=VisibleReview(review);
+            string label=ShortReview(p.Status,watch,review);
             p.Review=Note(label,ReviewColor(label),11,36);
             if(report.Colored)p.Enhanced=Note("[增]","#67E8F9",11,26);
             bool favorite=IsFavorite(name);
@@ -108,7 +121,7 @@ namespace LocalWatch
         }
         internal string PilotHover(string name)
         {
-            return name+"  ·  "+VisibleReview(RowRecord(name))+"  ·  左键打开 zKillboard  ·  右键"+(IsFavorite(name)?"取消":"添加")+"特别关注";
+            return name+"  ·  "+VisibleReview(ReviewRecord(name))+"  ·  左键打开 zKillboard  ·  右键"+(IsFavorite(name)?"取消":"添加")+"特别关注";
         }
         internal static string ReviewColor(string label)
         {

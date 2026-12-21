@@ -137,6 +137,7 @@ namespace LocalWatch
             Chart=new StarChart(Map);Get<Border>("Plot").Child=Chart;
             Chart.Chosen=s=>Select(s,false);
             Chart.PilotChosen=OpenPilot;
+            Chart.ReviewRequested=ReviewFromChart;
             Chart.IsFavorite=name=>config.Favorites.ContainsKey(name);
             Chart.ToggleFavorite=name=>Write("Hover",ToggleFavorite(name));
             Get<Button>("EditFavorites").Click+=delegate{
@@ -169,7 +170,7 @@ namespace LocalWatch
             Get<Button>("Locate").Click+=delegate{
                 if(Chart.Home!=null){
                     var home=Chart.Home;
-                    if(!Chart.Regional && home.Plotted){Chart.FocusStar(home);Select(home,false,true);}
+                    if(!Chart.Regional && home.Plotted){Chart.FocusStar(home);MapMode("All",home);Select(home,false,true);}
                     else if(Chart.InProjection(home)){Select(home,true);follow=true;}
                     else Select(home,true,true);
                 }
@@ -266,8 +267,9 @@ namespace LocalWatch
                 b.Visibility=Visibility.Collapsed;
             };
             Window.Closed+=delegate{closed=true;timer.Stop();logTimer.Stop();lifetime.Cancel();if(feed!=null)feed.Cancel();};
+            follow=false;
             ChooseHome(new List<Signal>(),false);
-            OpenUmbrella();
+            RestoreMapPage();
             ShowLog(new List<Signal>(),"读取中…");PaintFeed();
             UpdateClock();
             if(!interactive)return;
@@ -296,7 +298,7 @@ namespace LocalWatch
             if(closed || !config.FirstRunSeen || ServicesRunning)return;
             verifyWatches=true;
             LoadPersonal(PersonalPath);RebuildRoutes();
-            if(Chart.Selected==null)OpenNearby();
+            if(Chart.Selected==null && currentMode!="All")OpenNearby();
             timer.Start();logTimer.Start();Reload();StartFeed();SyncBridges();
         }
         void OpenNearby()
@@ -304,7 +306,7 @@ namespace LocalWatch
             follow=false;
             var at=new[]{Chart.Selected,Chart.Home,Map.Find("4-HWWF")}.FirstOrDefault(s=>s!=null && s.Plotted);
             if(at==null)Chart.All();else Chart.FocusStar(at);
-            MapMode("All");
+            MapMode("All",at);
             if(at!=null)Select(at,false);
         }
         void ChooseChannel()

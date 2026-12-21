@@ -40,6 +40,7 @@ namespace LocalWatch
         }
         public Action<Star> Chosen;
         public Action<string> Hover;
+        internal Action<string> ReviewRequested;
         Typeface font=Themes.ActiveMapTypeface;
         double renderDpi=1;
         readonly Pen line=PenOf("#34506B",0.85),dim=PenOf("#283D56",0.55),near=PenOf("#638DB9",1.35);
@@ -149,7 +150,7 @@ namespace LocalWatch
                 var point=e.GetPosition(this);
                 var help=HelpAt(point);
                 if(!down.HasValue && help!=null){
-                    ClearHover();Cursor=Cursors.Help;historyTip.PlacementTarget=this;
+                    ClearHover();Cursor=ReviewRequestAt(point)!=null?Cursors.Hand:Cursors.Help;historyTip.PlacementTarget=this;
                     historyTip.Content=help;historyTip.IsOpen=true;return;
                 }
                 HideHistoryTip();
@@ -184,7 +185,8 @@ namespace LocalWatch
             };
             MouseLeftButtonUp+=(s,e)=>{
                 var pressedMenu=pressTagMenu;
-                bool click=down.HasValue && !moved && HelpAt(down.Value)==null;down=null;ReleaseMouseCapture();
+                var start=down;
+                bool click=down.HasValue && !moved;down=null;ReleaseMouseCapture();
                 var menuPilot=TagMenuAt(e.GetPosition(this));
                 if(pressedMenu!=null || menuPilot!=null){
                     e.Handled=true;
@@ -193,7 +195,12 @@ namespace LocalWatch
                 }
                 if(click){
                     var at=e.GetPosition(this);var link=PilotAt(at);
-                    if(HelpAt(at)!=null)return;
+                    string reviewStart=start.HasValue?ReviewRequestAt(start.Value):null;
+                    string reviewEnd=ReviewRequestAt(at);
+                    if(reviewStart!=null && reviewEnd!=null && String.Equals(reviewStart,reviewEnd,StringComparison.OrdinalIgnoreCase) && ReviewRequested!=null){
+                        ReviewRequested(reviewEnd);e.Handled=true;return;
+                    }
+                    if(start.HasValue && HelpAt(start.Value)!=null || HelpAt(at)!=null)return;
                     var close=CloseAt(at);
                     if(pressedClose!=null||close!=null){if(close!=null&&close==pressedClose)DismissBubble(close);return;}
                     var tag=TagAt(at);

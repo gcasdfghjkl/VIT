@@ -3,6 +3,7 @@
 > Updated by DSH Coordinator / `fast-worker`. Shared-file locks (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) must be recorded here before editing.
 
 ## Active Locks
+- 2.12.3: lead owns Main.xaml and Chart.cs. feature-state owns core persistence/defaults/manual review across App.cs, Monitor.cs, Desktop.cs, Tactical.cs, Navigation.cs, PilotLinks.cs and tests. docs-state owns README.md, ReleaseNotes.md, BETA.txt, FEEDBACK.txt. No XAML contract changes planned.
 - None. 2.12.2: audit122, ui122 and test122 reviewed pilot row alignment, docs122 synchronized guides. Lead aligned text and hit areas, verified ink offsets at 96/120/144/192 DPI. Staged Overlay 175, Welcome 77, Integration 688 (940 checks), PackBeta -Staged passed. No XAML contract change.
 - None. 2.12.1: audit121 reviewed edge placement, ui121 reviewed the update page, tests121 implemented and tested variable-height desktop cards, docs121 synced docs. Lead integrated adaptive map bubbles, ESS glyph regression, update page and release. No XAML Name/key changes. Staged Overlay 144, Edge 64, Welcome 77, Integration 688, Map 913 (1886 checks), PackBeta -Staged passed. All locks released.
 - None. 2.11.4: audit214 reviewed report boundaries, review214 added opt-in Horkkisen and three bare reports, motion214 implemented map rings, docs214 updated documentation. Lead integrated list arrivals, inline verification, settings migration and overlap tests. No XAML Name/key changes. Staged Intel 172, Overlay 138, Integration 688, Covert 164, Map 913, Welcome 77, Workspace 50, Threat 32, OCR 109, Sound 140, DScan 54 (2537 checks). PackBeta -Staged passed.
@@ -16,6 +17,9 @@
 
 ## Pending Handoffs
 - **COVERT-V6 — 已授权 2.10.1**：见 [隐投标定、预警及本地目击记录](covert-v6.md)。同步开发更新三级容错、合并按钮。仅测试 Covert 和 Update。
+
+## Task Queue (2.12.3 in progress, unreleased)
+- **2.12.3 — In progress; planned, not yet verified**: lead owns XAML and shared chart/UI work (`Main.xaml`, `Chart.cs`); feature-state owns core C# persistence/defaults/manual-review work (`App.cs`, `Monitor.cs`, `Desktop.cs`, `Tactical.cs`, `Navigation.cs`, `PilotLinks.cs`) and tests; docs-state owns `README.md`, `ReleaseNotes.md`, `BETA.txt`, `FEEDBACK.txt`. Planned user-facing changes: restore window size, maximized state and last chart page on next launch; default chat keywords `wc.Vale` + `wc.Dek`; clickable pilot-review status labels on the chart (disabled `未启动` guides to the auto covert-review setting; enabled `未触发` requests a manual review even without an existing ledger record). No XAML Name/x:Key contract change planned. Documentation marks all three as 2.12.3 unreleased/planned and keeps the current 2.12.2 text and account-risk warning; implementation, verification, version, binaries and release assets remain pending/untouched by docs-state.
 
 ## Diagnostics (v2.9.2)
 - **UPDATE-DIAG — 已定位，未修复**：2026-12-19 11:32 UTC+8 本机 CheckAsync 实测 GitHub API HTTP 403，匿名 core 额度 60/60；官方 releases/latest 网页 302 指向 v2.9.2。Gemini 4 Neon 只读复核：手动重试仍请求同一接口，失败原因被统一显示。Update 41 项通过，真实元数据隔离回放 2.9.1 → 2.9.2、2.9.2 无更新均正确。

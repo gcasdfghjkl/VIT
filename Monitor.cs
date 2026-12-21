@@ -94,11 +94,15 @@ namespace LocalWatch
         public int SpikeThreshold=10,ExcludedSpikeThreshold=20;
         public List<string> ExcludedSystems=new List<string>{"4-HWWF"};
         public string ChannelKeys=null;
-        public string EffectiveChannels(){return ChannelKeys??(String.IsNullOrWhiteSpace(IntelChannel)?"wc.Vale":IntelChannel);}
+        public string EffectiveChannels(){return ChannelKeys??(String.IsNullOrWhiteSpace(IntelChannel)?"wc.Vale\r\nwc.Dek":IntelChannel);}
         public bool RedOnly;
         public bool AutoMonitor=true,LocalTime=true;
         public bool UseBridges,Dotlan,RangeEnabled;
         public bool WestTopology=true,NorthTopology=true;
+        public string MapPage="Projection";
+        public int MapAnchor;
+        public double WindowWidth,WindowHeight;
+        public bool WindowMaximized;
         public int RangeLy=6;
         public string Bridges="",Rally="";
         public long FeedUpdated;
@@ -161,6 +165,16 @@ namespace LocalWatch
             object verified;
             fields.TryGetValue("VerifiedPilots",out verified);
             fields.Remove("VerifiedPilots");
+            // Ignore malformed optional view state without discarding unrelated preferences.
+            object value;int anchor;
+            if(fields.TryGetValue("MapAnchor",out value) && !Int32.TryParse(Convert.ToString(value,CultureInfo.InvariantCulture),out anchor))fields.Remove("MapAnchor");
+            if(fields.TryGetValue("MapPage",out value) && !(value is string))fields.Remove("MapPage");
+            if(fields.TryGetValue("WindowMaximized",out value) && !(value is bool))fields.Remove("WindowMaximized");
+            foreach(string key in new[]{"WindowWidth","WindowHeight"}){
+                double extent;
+                if(fields.TryGetValue(key,out value) && (!Double.TryParse(Convert.ToString(value,CultureInfo.InvariantCulture),NumberStyles.Float,CultureInfo.InvariantCulture,out extent) ||
+                    !(extent>0) || Double.IsInfinity(extent)))fields.Remove(key);
+            }
             var s=codec.ConvertToType<Settings>(fields);
             if(!fields.ContainsKey("LocalPreview") && s.LocalRiskAccepted && s.FirstRunSeen)
                 s.LocalPreview=s.PreviewAccepted=true;

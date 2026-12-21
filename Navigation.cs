@@ -122,7 +122,34 @@ namespace LocalWatch
                 try{Clipboard.SetText(Get<TextBlock>("RouteLine").Text);Write("Hover","已复制选中星系的路线");}
                 catch{Write("Hover","剪贴板不可用");}
             };
-            RebuildRoutes();SetRange(config.RangeEnabled,false);MapMode("All");
+            RebuildRoutes();SetRange(config.RangeEnabled,false);
+        }
+        bool mapReady;
+        void RestoreMapPage()
+        {
+            Star anchor;
+            UpdateKbTabs();
+            switch(config.MapPage){
+                case "MapNorth":OpenCluster(1);break;
+                case "MapWest":OpenCluster(2);break;
+                case "UmbrellaIslands":OpenCluster(3);break;
+                case "All":
+                    Chart.All();MapMode("All");
+                    // The universe overview needs the actual viewport, not the constructor's 0×0.
+                    RoutedEventHandler fit=null;
+                    fit=delegate{Chart.Loaded-=fit;if(config.MapPage=="All")Chart.All();};
+                    Chart.Loaded+=fit;
+                    break;
+                case "Fit":case "Nearby":
+                    if(!Map.Stars.TryGetValue(config.MapAnchor,out anchor) || !anchor.Plotted || anchor.Id==ChannelIntel.HorkkisenId){
+                        OpenUmbrella();break;
+                    }
+                    if(config.MapPage=="Fit")Select(anchor,true);
+                    else{Chart.FocusStar(anchor);MapMode("All",anchor);Select(anchor,false);}
+                    break;
+                default:OpenUmbrella();break;
+            }
+            mapReady=true;
         }
         internal void LocateEvent(Star target)
         {
@@ -210,9 +237,9 @@ namespace LocalWatch
         void FitMap(Star s)
         {
             Chart.Topology=config.Dotlan;
-            Chart.FitRegion(s);MapMode(!Chart.Regional?"All":"Fit");
+            Chart.FitRegion(s);if(Chart.Regional)MapMode("Fit",s);else MapMode("All");
         }
-        void MapMode(string key)
+        void MapMode(string key,Star anchor=null)
         {
             bool umbrella=key=="Projection";
             bool special=Chart.Projecting;
@@ -245,6 +272,12 @@ namespace LocalWatch
             currentMode=key;
             UpdateMapTabs();
             if(Chart!=null){pointer=null;ShowRoute(null);}
+            string page=key=="All" && anchor!=null?"Nearby":key;
+            int id=anchor==null?0:anchor.Id;
+            if(config.MapPage!=page || config.MapAnchor!=id){
+                config.MapPage=page;config.MapAnchor=id;
+                if(mapReady)board.Save();
+            }
         }
         string currentMode="All";
         void UpdateMapTabs()

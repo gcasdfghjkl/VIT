@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.12.2.0")]
-[assembly: AssemblyFileVersion("2.12.2.0")]
-[assembly: AssemblyInformationalVersion("2.12.2")]
+[assembly: AssemblyVersion("2.12.3.0")]
+[assembly: AssemblyFileVersion("2.12.3.0")]
+[assembly: AssemblyInformationalVersion("2.12.3")]
 
 namespace LocalWatch
 {
@@ -362,15 +362,8 @@ namespace LocalWatch
             Main.Get<Button>("WinClose").Click+=delegate{Main.Close();};
             Main.Get<Button>("UpdateBadge").Click+=delegate{UpdateClicked(Main);};
             RenderUpdate();
-            Main.StateChanged+=delegate{
-                var maxBtn=Main.Get<Button>("WinMax");
-                bool maxed=Main.WindowState==WindowState.Maximized;
-                maxBtn.Content=maxed?"\uE923":"\uE922";
-                maxBtn.ToolTip=maxed?"向下还原":"最大化";
-            };
+            SetupWindowSize();
             Main.Get<Button>("TimeMode").Click+=delegate{ToggleTime();};
-            Main.Width=Math.Min(1618,SystemParameters.WorkArea.Width-8);
-            Main.Height=Math.Min(960,SystemParameters.WorkArea.Height-8);
             var viewport=Main.Get<Grid>("WindowArea");
             var workspace=Main.Get<Grid>("Workspace");
             viewport.SizeChanged+=(s,e)=>{

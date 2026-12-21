@@ -29,7 +29,7 @@ namespace LocalWatch
             get{
                 var attr=Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(AssemblyInformationalVersionAttribute),false)
                     .OfType<AssemblyInformationalVersionAttribute>().FirstOrDefault();
-                return attr!=null && !String.IsNullOrWhiteSpace(attr.InformationalVersion)?attr.InformationalVersion.Trim():"2.12.2";
+                return attr!=null && !String.IsNullOrWhiteSpace(attr.InformationalVersion)?attr.InformationalVersion.Trim():"2.12.3";
             }
         }
         static int[] ParseParts(string ver,out bool isBeta,out int betaNum)
@@ -89,7 +89,7 @@ namespace LocalWatch
     static class Brand
     {
         public const string Title="Vale Intel Tool";
-        public const string Agent="ValeIntelTool/2.12.2";
+        public const string Agent="ValeIntelTool/2.12.3";
         public static readonly DrawingImage Mark=Load("VIT.xaml"),Wordmark=Load("Wordmark.xaml");
         static DrawingImage Load(string resource)
         {
@@ -119,6 +119,35 @@ namespace LocalWatch
         Forms.ContextMenuStrip trayMenu;
         System.Drawing.Icon trayIcon;
         WindowState restoreState=WindowState.Normal;
+        internal static double WindowExtent(double saved,double fallback,double minimum,double work)
+        {
+            return Math.Max(minimum,Math.Min(saved>0 && !Double.IsInfinity(saved)?saved:fallback,work-8));
+        }
+        void SetupWindowSize()
+        {
+            var work=SystemParameters.WorkArea;
+            Main.Width=WindowExtent(config.WindowWidth,1618,Main.MinWidth,work.Width);
+            Main.Height=WindowExtent(config.WindowHeight,960,Main.MinHeight,work.Height);
+            restoreState=config.WindowMaximized?WindowState.Maximized:WindowState.Normal;
+            Main.WindowState=restoreState;
+            Action updateState=delegate{
+                if(Main.WindowState!=WindowState.Minimized)restoreState=Main.WindowState;
+                config.WindowMaximized=restoreState==WindowState.Maximized;
+                var maxBtn=Main.Get<Button>("WinMax");
+                maxBtn.Content=config.WindowMaximized?"\uE923":"\uE922";
+                maxBtn.ToolTip=config.WindowMaximized?"向下还原":"最大化";
+            };
+            updateState();
+            Main.StateChanged+=delegate{updateState();};
+            // RestoreBounds is available only while the native window still exists.
+            Main.Closing+=delegate{RememberWindowSize();};
+        }
+        internal void RememberWindowSize()
+        {
+            var bounds=Main.RestoreBounds;
+            config.WindowWidth=bounds.IsEmpty?Main.Width:bounds.Width;
+            config.WindowHeight=bounds.IsEmpty?Main.Height:bounds.Height;
+        }
         internal bool HasTray {get{return tray!=null && tray.Visible;}}
         internal void SetupTray()
         {
@@ -140,8 +169,7 @@ namespace LocalWatch
                 tray.MouseClick+=(s,e)=>{if(e.Button==Forms.MouseButtons.Left)RestoreMain();};
                 tray.Visible=true;
                 Main.StateChanged+=delegate{
-                    if(Main.WindowState!=WindowState.Minimized)restoreState=Main.WindowState;
-                    else if(HasTray&&!editing&&!exiting)Main.Hide();
+                    if(Main.WindowState==WindowState.Minimized && HasTray&&!editing&&!exiting)Main.Hide();
                 };
                 Main.Closed+=delegate{RemoveTray();};
             }catch(Exception){RemoveTray();Log("无法启用系统托盘，将保留任务栏按钮。",true);}

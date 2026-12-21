@@ -1,3 +1,17 @@
+## Vale Intel Tool 2.12.3 · 正式版
+
+> [!WARNING]
+> **账号风险照旧且必须先读完整须知。** VIT 不是 CCP 官方产品，也未获 CCP 许可或背书。本地名单监控与彩色频道识别的自动读屏、OCR 仍可能导致账号被临时限制甚至永久封禁。关闭本地名单预警只停用本地名单监控，不消除彩色频道 OCR 的账号风险。开启「自动隐投核验」或点击发起核验仍可能向 ESI／zKillboard 提交角色名或角色 ID。请先阅读 [《VIT 使用前风险须知》（2.9.2 定稿原文）](https://github.com/gcasdfghjkl/VIT/blob/v2.9.2/.agents/collab/risk-notice.md)、[EVE Online EULA](https://support.eveonline.com/hc/en-us/articles/8413329735580-EVE-Online-End-User-License-Agreement) 与 [CCP 第三方政策](https://support.eveonline.com/hc/en-us/articles/8564030965660-Third-Party-Policies)。
+
+### 本次更新
+
+- **记住主窗口与最后星图页**：下次启动恢复上次的窗口大小、是否最大化，以及最后使用的星图页。无效或不可见的星图锚点回退到总览。
+- **默认频道扩展为 `wc.Vale` 与 `wc.Dek`**：全新配置的频道关键词包含 `wc.Vale` 与 `wc.Dek`，支持逗号或换行分隔、大小写不限、按片段匹配。已有自定义频道配置保持不变。
+- **星图角色核验状态可点击**：点击 `未启动` 会打开「声音与预警」设置并说明如何启用「自动隐投核验」，不会替用户开启开关或发起外发。开关开启后点击 `未触发` 会为该角色发起一次手动核验，即使尚无隐投台账记录也可建立短暂的仅核验状态。实际排队、结果、失败与限流以当时状态为准。
+- **回归验证**：Bridges 8、Welcome 77、Workspace 67、Map 913、OCR 109、Threat 32、Overlay 175、Integration 689，共 2,070 项受影响模块检查通过。
+
+---
+
 ## Vale Intel Tool 2.12.2 · 正式版
 
 > [!IMPORTANT]
@@ -25,7 +39,7 @@
 - **改动范围**：本次仅调整星图气泡角色行的垂直对齐并保留 2.12.1 自适应排版，不改动预警触发规则、距离计算、停留时长、缩放设置、联网或外发范围；相关设置与风险确认规则均照旧。身份标签、气泡提示与核验结果只是线索，不代表实际意图、在场、实际能力或安全。
 - **保留的边界**：2.9.2 完整风险须知原文与醒目关键风险提示继续保留，本版不改写定稿原文；**关于** 和 **本次更新** 的「风险须知」入口、新安装默认关闭与首次开启的两次确认规则继续保留。账号风险不因界面调整或关闭本地预警而降低；公开且无需登录的 ESI、zKillboard 等核验仍会按需联网。手动或自动标签、核验结果与提示都只是线索，不代表实际意图、在场、实际能力或安全。
 
-「启用本地预警功能（灰度）」对新安装默认关闭；账号风险不因本次功能变化或关闭本地预警而降低。完整风险原文、边界与示例见 [VIT 使用前风险须知（2.9.2 定稿）](https://github.com/gcasdfghjkl/VIT/blob/v2.9.2/.agents/collab/risk-notice.md)、[README](https://github.com/gcasdfghjkl/VIT/blob/v2.12.2/README.md) 与 [HELP](https://github.com/gcasdfghjkl/VIT/blob/v2.12.2/HELP.md)。
+「启用本地预警功能（灰度）」对新安装默认关闭；账号风险不因本次功能变化或关闭本地预警而降低。完整风险原文、边界与示例见 [VIT 使用前风险须知（2.9.2 定稿）](https://github.com/gcasdfghjkl/VIT/blob/v2.9.2/.agents/collab/risk-notice.md)、[README](https://github.com/gcasdfghjkl/VIT/blob/v2.12.3/README.md) 与 [HELP](https://github.com/gcasdfghjkl/VIT/blob/v2.12.3/HELP.md)。
 
 ### 升级提示
 

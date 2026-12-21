@@ -381,7 +381,9 @@ namespace LocalWatch
             ChannelIntel.Context(unrelated,trip.Take(1).ToList());
             Check(unrelated.At==null,"unrelated clear not applied");
             var cfg=Settings.Parse("{\"Version\":2}");
-            Check(cfg.EffectiveChannels()=="wc.Vale" && cfg.BubbleSeconds==90 && cfg.RiskSeconds==180 && cfg.TrackReports,"default intel rules");
+            Check(ChannelIntel.Terms(cfg.EffectiveChannels()).SequenceEqual(new[]{"wc.Vale","wc.Dek"}) && cfg.BubbleSeconds==90 && cfg.RiskSeconds==180 && cfg.TrackReports,"default intel rules");
+            Check(Settings.Parse(codec.Serialize(new Settings{ChannelKeys="wc.Vale"})).EffectiveChannels()=="wc.Vale" &&
+                Settings.Parse(codec.Serialize(new Settings{IntelChannel="Fleet"})).EffectiveChannels()=="Fleet","explicit single channel and legacy selection take precedence");
             var moved=Settings.Parse(codec.Serialize(new Settings{Version=3,BubbleSeconds=75,RiskSeconds=150}));
             Check(moved.BubbleSeconds==90 && moved.RiskSeconds==180,"upgrade old intel defaults");
             moved.BubbleSeconds=75;moved.RiskSeconds=150;
