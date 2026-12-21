@@ -102,7 +102,8 @@ namespace LocalWatch
             p.Caption=favorite?"★ "+name:name;
             p.Color=favorite?"#FFE081":p.History?"#FFF4FF":"#93DBFF";
             p.Reserve=TagGap+(p.History?21:0)+p.Review.Width+6+(p.Enhanced==null?0:p.Enhanced.Width+6);
-            p.PreferredWidth=TagBarWidth+p.Reserve+Math.Max(20,Note(p.Caption,p.Color,13,344).Width);
+            p.PreferredWidth=Math.Max(TagBarWidth+p.Reserve+Math.Max(20,NaturalWidth(p.Caption,13)),
+                (p.Whaler?85:0)+NaturalWidth(p.Meta,10.5));
             return p;
         }
         internal string PilotHover(string name)

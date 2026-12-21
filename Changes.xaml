@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- Title="Vale Intel Tool · 本次更新" Tag="2.11.4" Width="770" Height="736" MinWidth="400" MinHeight="330"
+ Title="Vale Intel Tool · 本次更新" Tag="2.12.1" Width="770" Height="736" MinWidth="400" MinHeight="330"
  WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource CanvasBg}"
  Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}" FontSize="14"
  TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
@@ -19,10 +19,11 @@
    <StackPanel>
     <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="6" Padding="15,12">
      <StackPanel>
-        <TextBlock Text="自动隐投核验 · 默认关闭" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
-        <TextBlock Text="在「声音与预警设置」开启后，霍尔吉森危险报告中的每位明确角色立即优先排队，不限船型。同一角色连续三次有效预警均无船型，也会自动排队。两种情况都可先向 ESI 查询角色 ID，再向 zKillboard 核验。已有 ID 且匹配隐投线索舰型的规则不变。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
-        <TextBlock Text="气泡中每个角色名后都显示核验状态。没有结果时，关闭显示「未启动」，开启但尚未满足条件显示「未触发」。仍可在「角色标记」中手动核验。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
-        <TextBlock Text="新情报和 zKB 战报短暂滑入，星图在对应位置显示短动效。普通预警默认从 150 秒延至 180 秒，气泡从 75 秒延至 90 秒，非默认时长保持不变。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
+        <TextBlock Text="星图气泡 · 按文字调整宽度" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock Text="气泡会为星系名、双向跳数、状态和角色信息留足空间，星图较窄时标题自动换行。查看 ESS 警报时，可以同时看到完整状态和倒计时。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
+        <TextBlock Text="桌面滑条 · 长消息自动换行" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,12,0,0"/>
+        <TextBlock Text="角色名、星系或正文较长时，滑条会增高，下方提醒顺次排列。双向距离和战报入口不再挤占长消息的空间。短提示仍用原来的紧凑布局。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
+        <TextBlock Text="超长消息仍会省略末尾。可在「声音与预警设置 → 时长与大小」调整滑条停留时间和大小。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
         <TextBlock Text="使用提醒" FontSize="14" FontWeight="SemiBold" Margin="0,10,0,0"/>
         <TextBlock Text="远距离预警与普通事件使用中距离首音，带轻微短回声。霍尔吉森原旋律播放两遍，中间停顿 200 毫秒。&#10;身份栏保留投子、小队、无威胁。箭头菜单提供单浪、踢桶人、捕鲸者和新增的堵门党，均可独立多选。&#10;成功的角色名与 ID 对应关系在本机记忆 3 天，跨重启复用，不延长 zKB 证据刷新周期。&#10;使用增强频道识别请禁用游戏频道的「浅色背景」。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
          <TextBlock Text="橙红「疑隐投」表示已有隐投线索；青绿「低嫌疑」表示两路核验成功、黑白诱导字段齐全且未见隐投预警线索，不代表安全；琥珀「待复核」表示缺项或部分失败。悬停查看核验详情。堵门党只作手动描述，不自动推断。" TextWrapping="Wrap" LineHeight="21" Margin="0,5,0,0"/>

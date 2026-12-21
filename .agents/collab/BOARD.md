@@ -3,6 +3,7 @@
 > Updated by DSH Coordinator / `fast-worker`. Shared-file locks (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) must be recorded here before editing.
 
 ## Active Locks
+- None. 2.12.1: audit121 reviewed edge placement, ui121 reviewed the update page, tests121 implemented and tested variable-height desktop cards, docs121 synced docs. Lead integrated adaptive map bubbles, ESS glyph regression, update page and release. No XAML Name/key changes. Staged Overlay 144, Edge 64, Welcome 77, Integration 688, Map 913 (1886 checks), PackBeta -Staged passed. All locks released.
 - None. 2.11.4: audit214 reviewed report boundaries, review214 added opt-in Horkkisen and three bare reports, motion214 implemented map rings, docs214 updated documentation. Lead integrated list arrivals, inline verification, settings migration and overlap tests. No XAML Name/key changes. Staged Intel 172, Overlay 138, Integration 688, Covert 164, Map 913, Welcome 77, Workspace 50, Threat 32, OCR 109, Sound 140, DScan 54 (2537 checks). PackBeta -Staged passed.
 - None. 2.11.3 shipped at 49f4ac2, locks released.
 - None. 2.11.2: compact212 measured cards, audit212 checked dependencies, docs212 synced docs. Lead integrated line alignment, footer gap and evidence-based status colors. No contract changes. Staged Overlay 132, Workspace 50, Sound 140, Covert 144, Welcome 70, Integration 682; PackBeta -Staged passed.

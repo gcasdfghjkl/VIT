@@ -2,14 +2,54 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace LocalWatch
 {
     partial class Tests
     {
+        static System.Collections.Generic.IEnumerable<Drawing> BubbleDrawings(DrawingGroup group)
+        {
+            foreach(var part in group.Children){
+                if(part is DrawingGroup){foreach(var child in BubbleDrawings((DrawingGroup)part))yield return child;}
+                else yield return part;
+            }
+        }
+        static void EssBubbleChecks(Universe atlas)
+        {
+            var at=atlas.Find("5ZO-NZ");var now=DateTime.UtcNow;
+            var alert=new Signal{Time=now,At=at,Kind="危险",Text="5ZO-NZ ESS 3+",Quantity="3+",Jumps=18,Outbound=12,ShowOutbound=true,
+                EssTheft=true,EssRaid=true,EssDurationSeconds=188,EssEndUtc=now.AddSeconds(188)};
+            var frame=new IntelFrame();frame.EssAlerts.Add(at.Id,alert);
+            var chart=new StarChart(atlas);chart.FitRegion(at);chart.SetIntel(frame,90);
+            double fullHeight=0;
+            foreach(int width in new[]{1100,260}){
+                var size=new Size(width,680);chart.Measure(size);chart.Arrange(new Rect(size));chart.InvalidateVisual();chart.UpdateLayout();
+                var image=new RenderTargetBitmap(width,680,96,96,PixelFormats.Pbgra32);image.Render(chart);
+                var close=chart.CloseButtons.Single().Item1;
+                var drawings=BubbleDrawings(VisualTreeHelper.GetDrawing(chart)).ToArray();
+                var box=drawings.OfType<GeometryDrawing>().Where(g=>g.Geometry is RectangleGeometry && g.Pen!=null)
+                    .Select(g=>g.Geometry.Bounds).Single(r=>Math.Abs(r.Right-close.Right-1)<.1 && Math.Abs(r.Top-close.Top+1)<.1);
+                var natural=new FormattedText(alert.Place+" "+alert.JumpBadge+"  "+alert.EssTitle,System.Globalization.CultureInfo.CurrentUICulture,
+                    FlowDirection.LeftToRight,Themes.ActiveUiTypeface,13,Brushes.White,1);
+                var visible=String.Concat(drawings.OfType<GlyphRunDrawing>().Where(g=>box.Contains(g.GlyphRun.BaselineOrigin))
+                    .Select(g=>new string(g.GlyphRun.Characters.ToArray()))).Replace(" ","");
+                Check(visible.Contains("5ZO-NZ距我18跳/我到12跳ESS正在被抢夺") && visible.Contains("倒计时") && visible.Contains("3+人") && !visible.Contains("…"),
+                    "ESS glyphs include complete status, jumps, countdown and count: "+visible);
+                if(width==1100){
+                    Check(box.Width>=natural.Width+77 && box.Width<natural.Width+82,"ESS reserves full heading plus clock and close");
+                    fullHeight=box.Height;
+                }else Check(box.Width<=width-12 && box.Height>fullHeight+10,"narrow ESS wraps above countdown");
+                Check(box.Left>=5 && box.Right<width && chart.CloseAt(new Point(close.X+12,close.Y+12))==alert.BubbleKey,"ESS bubble stays on chart with active close");
+                var crop=new CroppedBitmap(image,new Int32Rect((int)box.Left-3,(int)box.Top-3,(int)box.Width+7,(int)box.Height+7));
+                var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(crop));
+                using(var file=File.Create("check/ess-"+width+".png"))png.Save(file);
+            }
+        }
         static void OverlayChecks(Universe atlas)
         {
+            EssBubbleChecks(atlas);
             var chart=new StarChart(atlas);
             var at=atlas.Find("4-HWWF");
             chart.FitRegion(at);
@@ -138,7 +178,7 @@ namespace LocalWatch
             Check(bubbleWidth()<=344 && bubbleWidth()>=shortWidth,"two distances share header space instead of adding 105 pixels");
             report.SpecialWatch=true;report.SpecialTag=new string('长',60);report.Targets=new[]{new string('W',60)};render();
             var longLink=chart.PilotLinks.Single().Item1;var cross=chart.CloseButtons.Single().Item1;
-            Check(bubbleWidth()==344 && longLink.Right<chart.TagButtons.First().Item1.Left && chart.PilotAt(new Point(longLink.X+5,longLink.Y+5))==report.Targets[0] &&
+            Check(bubbleWidth()>344 && bubbleWidth()<=size.Width*.65 && longLink.Right<chart.TagButtons.First().Item1.Left && chart.PilotAt(new Point(longLink.X+5,longLink.Y+5))==report.Targets[0] &&
                 chart.CloseAt(new Point(cross.X+12,cross.Y+12))==report.BubbleKey,"long name and title are bounded while full ID and close remain clickable");
             var mixed=new Signal{Time=now,Text="4-HWWF Vex Marlow Shuttle, PilotTwo nv"};
             ChannelIntel.Analyze(atlas,mixed,false,null,new string[0]);

@@ -15,6 +15,61 @@ namespace LocalWatch
     partial class Tests
     {
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd,int index);
+        static void CheckEdgeText(Border card,TextBlock text)
+        {
+            // Measure the full string without the card's height cap or ellipsis.
+            var full=new TextBlock{Text=text.Text,FontFamily=text.FontFamily,FontSize=text.FontSize,
+                FontWeight=text.FontWeight,FontStyle=text.FontStyle,Padding=text.Padding,
+                LineHeight=text.LineHeight,LineStackingStrategy=text.LineStackingStrategy,TextWrapping=text.TextWrapping};
+            full.Measure(new System.Windows.Size(text.TextWrapping==TextWrapping.NoWrap?double.PositiveInfinity:text.ActualWidth,double.PositiveInfinity));
+            var bounds=text.TransformToAncestor(card).TransformBounds(new Rect(text.RenderSize));
+            var clip=System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(text);
+            Check((clip==null || (clip.Bounds.Width+1>=text.ActualWidth && clip.Bounds.Height+1>=text.ActualHeight)) &&
+                text.ActualWidth>0 && text.ActualWidth+1>=full.DesiredSize.Width && text.ActualHeight+1>=full.DesiredSize.Height &&
+                bounds.Left>=-1 && bounds.Top>=-1 && bounds.Right<=card.ActualWidth+1 && bounds.Bottom<=card.ActualHeight+1,
+                "edge fits full text inside card: "+text.Text);
+        }
+        static void EdgeLongCards()
+        {
+            var favorite=new EdgeItem(0,Cue.FavoritePilot,1,"Alexandria Nightfall  ·  4-HWWF",
+                "侦察员报告特别关注角色已进入本地，同行舰队包括多艘重型拦截舰和后勤巡洋舰，请附近成员立即撤离并保持警戒。",
+                distance:Signal.DistanceLabel(12,10,true));
+            var battle=new EdgeItem(0,Cue.BattleReport,1,"4-HWWF  /  H-5GUI","战报已生成，点击右侧链接查看参战双方舰船及损失明细。",
+                primary:"https://br.evetools.org/br/123",backup:"https://warbeacon.net/br/123");
+            var panel=new StackPanel{Background=UI.Ink("#0B1421")};
+            foreach(var item in new[]{favorite,battle}){
+                var card=EdgeWindow.Card(item,item==battle);card.Margin=new Thickness(0,3,0,3);panel.Children.Add(card);
+            }
+            panel.Measure(new System.Windows.Size(312,double.PositiveInfinity));
+            var preview=new Window{Content=panel,Width=330,Height=Math.Ceiling(panel.DesiredSize.Height)+40};
+            Render(preview,"edge-long");
+            foreach(Border card in panel.Children){
+                var item=card==panel.Children[0]?favorite:battle;
+                var body=(StackPanel)card.Child;
+                var heading=(DockPanel)body.Children[0];var row=(DockPanel)body.Children[1];
+                Check(card.ActualWidth==292 && card.ActualHeight>54 && body.ActualHeight<=card.ActualHeight+1,"edge long card grows vertically: "+item.Label);
+                CheckEdgeText(card,heading.Children.OfType<TextBlock>().Single(t=>t.Text==item.Title));
+                CheckEdgeText(card,row.Children.OfType<TextBlock>().Single(t=>t.Text==item.Detail));
+                if(item==favorite){
+                    var distance=heading.Children.OfType<TextBlock>().Single(t=>t.Text==item.Distance);
+                    Check(DockPanel.GetDock(distance)==Dock.Top,"edge moves long title distance to its own line");
+                    CheckEdgeText(card,distance);
+                }
+                else{
+                    var strip=(StackPanel)body.Tag;
+                    Check(DockPanel.GetDock(strip)==Dock.Bottom,"edge separates links from long battle text");
+                    var links=strip.Children.OfType<TextBlock>().ToArray();
+                    Check(links.Select(t=>t.Tag).SequenceEqual(new object[]{battle.Link,battle.BackupLink}),"edge keeps both BR link targets in order");
+                    foreach(var link in links)CheckEdgeText(card,link);
+                }
+            }
+            preview.Close();
+            var capped=EdgeWindow.Card(new EdgeItem(0,Cue.Initial,1,new string('长',200),new string('文',300)));
+            capped.Measure(new System.Windows.Size(292,double.PositiveInfinity));
+            var rows=((StackPanel)capped.Child).Children.OfType<DockPanel>().ToArray();
+            var title=rows[0].Children.OfType<TextBlock>().Last();var detail=rows[1].Children.OfType<TextBlock>().Single();
+            Check(title.DesiredSize.Height==3*title.LineHeight && detail.DesiredSize.Height==5*detail.LineHeight,"edge caps very long content at three and five lines");
+        }
         static void EdgeChecks()
         {
             var queue=new EdgeQueue();
@@ -40,6 +95,7 @@ namespace LocalWatch
             var natural=new TextBlock{Text=distance.Text,FontFamily=distance.FontFamily,FontSize=distance.FontSize};
             natural.Measure(new System.Windows.Size(double.PositiveInfinity,double.PositiveInfinity));
             Check(distance.Text=="距我6跳 / 我到2跳" && distance.ActualWidth+1>=natural.DesiredSize.Width && entries[1].Distance=="距我3跳","edge reserves a separate column for directional hops");
+            EdgeLongCards();
             var mirror=new EdgeWindow(true);mirror.Enqueue(Cue.Wormhole,1,"4-HWWF","侦察员 WH");
             var leftCard=((Canvas)mirror.Content).Children.OfType<Border>().Single();
             Check(leftCard.Width==292 && leftCard.Height==54 && leftCard.BorderThickness.Right==4 && ((System.Windows.Media.TranslateTransform)leftCard.RenderTransform).X<0,"compact mirrored card enters from left");mirror.Close();
@@ -50,12 +106,28 @@ namespace LocalWatch
             shell.Enqueue(Cue.Local,3,"4-HWWF","本地");
             for(int i=0;i<8;i++)shell.Enqueue(Cue.Initial,1,"远距 "+i,"预警");
             var host=(Canvas)shell.Content;
+            var mixed=new EdgeWindow();var stack=(Canvas)mixed.Content;
+            mixed.Enqueue(Cue.Local,3,"4-HWWF",new string('警',50),reportKey:"long");
+            mixed.Enqueue(Cue.BigLoss,3,"夜神级","损失",123456789);
+            for(int i=0;i<4;i++)mixed.Enqueue(Cue.Initial,1,"远距 "+i,"预警");
             var frame=new DispatcherFrame();
             var tick=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(450)};
             tick.Tick+=delegate{tick.Stop();frame.Continue=false;};tick.Start();Dispatcher.PushFrame(frame);
             var transforms=host.Children.OfType<Border>().Select(card=>(System.Windows.Media.TranslateTransform)card.RenderTransform).ToArray();
             Check(transforms.Length==5 && transforms.All(t=>t.X==0) && transforms.Select(t=>t.Y).SequenceEqual(new double[]{0,60,120,180,240}) && Canvas.GetTop(host.Children.OfType<TextBlock>().Single())==300,"notifications fill downward and fold below");
             Check(host.Children.OfType<TextBlock>().Single().Text.Contains("4  条"),"actual fold label");shell.Close();
+            var cards=stack.Children.OfType<Border>().ToArray();double top=0;
+            Check(cards.Length==5 && cards[0].Height>54 && cards[1].Height==54,"mixed stack includes expanded and compact cards");
+            foreach(var card in cards){
+                var translation=(System.Windows.Media.TranslateTransform)card.RenderTransform;
+                Check(translation.X==0 && translation.Y==top,"mixed stack settles at measured height plus gap");
+                top+=card.Height+6;
+            }
+            Check(Canvas.GetTop(stack.Children.OfType<TextBlock>().Single())==top && stack.Height==top+30,"mixed fold follows measured stack");
+            Check(EdgeWindow.FitScale(150,new Rectangle(-1024,0,1024,495),new DpiScale(1.5,1.5),stack.Height)<1,"expanded stack fits small high-DPI monitor");
+            mixed.Retract(new System.Collections.Generic.HashSet<string>{"long"});
+            Check(!mixed.IsVisible && stack.Height==270 && stack.Children.OfType<Border>().First()==cards[1] &&
+                ((System.Windows.Media.TranslateTransform)cards[1].RenderTransform).X==0,"hidden stack shrinks without showing or replaying entry");mixed.Close();
             var oldPrefs=Settings.Parse("{}");Check(oldPrefs.EdgeAlerts && !oldPrefs.BigLossAlerts,"legacy preferences edge defaults");
             Check(oldPrefs.EdgeSeconds==5 && oldPrefs.EntrySeconds==8 && oldPrefs.LossSeconds==12,"legacy durations");
             Check(oldPrefs.EdgeScale==100 && Settings.Parse("{\"EdgeScale\":65}").EdgeScale==75 && Settings.Parse("{\"EdgeScale\":160}").EdgeScale==150,"legacy and bounded edge scale");

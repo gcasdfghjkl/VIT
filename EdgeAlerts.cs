@@ -70,6 +70,7 @@ namespace LocalWatch
         public const int Capacity=5;
         public readonly List<EdgeItem> Items=new List<EdgeItem>();
         public int Folded {get;private set;}
+        public void Clear(){Items.Clear();Folded=0;}
         public bool Expire(long now)
         {
             bool changed=Items.RemoveAll(e=>now>=e.Until+200)>0;
@@ -92,7 +93,10 @@ namespace LocalWatch
     // even when the next monitor is immediately adjacent. Never activate it.
     sealed class EdgeWindow : Window
     {
-        const int CardWidth=292,Stride=60,StackHeight=Stride*EdgeQueue.Capacity+30;
+        const int CardWidth=292,CompactHeight=54,Gap=6,FoldHeight=30;
+        const int StackHeight=(CompactHeight+Gap)*EdgeQueue.Capacity+FoldHeight;
+        Window mainWindow;
+        Settings preferences;
         double scale=1;
         readonly bool fromLeft;
         const int ExStyle=-20,TransparentStyle=0x20,ToolWindow=0x80,NoActivate=0x08000000;
@@ -124,7 +128,7 @@ namespace LocalWatch
             timer.Tick+=delegate{
                 UpdateLinks();
                 if(!queue.Expire(clock.ElapsedMilliseconds))return;
-                LayoutCards();if(queue.Items.Count==0){timer.Stop();Hide();}
+                LayoutCards();
             };
             Closed+=delegate{timer.Stop();CloseLinks();};
         }
@@ -139,8 +143,16 @@ namespace LocalWatch
             var link=Text(caption,12,"#7DD3FC");link.TextDecorations=TextDecorations.Underline;
             link.Height=20;link.Padding=new Thickness(5,0,0,0);link.Tag=url;strip.Children.Add(link);
         }
+        static void Wrap(TextBlock text,int lines,double lineHeight)
+        {
+            text.TextWrapping=TextWrapping.Wrap;
+            text.LineStackingStrategy=LineStackingStrategy.BlockLineHeight;
+            text.LineHeight=lineHeight;text.MaxHeight=lines*lineHeight;
+        }
         internal static Border Card(EdgeItem item,bool left=false)
         {
+            const double inner=CardWidth-4-20;
+            var unconstrained=new Size(double.PositiveInfinity,double.PositiveInfinity);
             var body=new StackPanel{Margin=new Thickness(10,0,10,0),VerticalAlignment=VerticalAlignment.Center};
             var heading=new DockPanel();
             var badge=Text(item.Label,12,item.Color);badge.FontWeight=FontWeights.Bold;badge.Margin=new Thickness(0,0,10,0);
@@ -152,20 +164,34 @@ namespace LocalWatch
                 var mark=Text(" ? ",12,item.Color);mark.Height=20;help.Children.Add(mark);
                 heading.Children.Add(help);body.Tag=help;
             }
+            heading.Children.Add(name);
             if(!String.IsNullOrEmpty(item.Distance)){
                 var distance=Text(item.Distance,12,"#D4D4D8");distance.Margin=new Thickness(5,0,0,0);
-                DockPanel.SetDock(distance,Dock.Right);heading.Children.Add(distance);
+                heading.Measure(unconstrained);distance.Measure(unconstrained);
+                if(heading.DesiredSize.Width+distance.DesiredSize.Width>inner){
+                    distance.HorizontalAlignment=HorizontalAlignment.Right;
+                    DockPanel.SetDock(distance,Dock.Top);heading.Children.Insert(0,distance);
+                }else{
+                    DockPanel.SetDock(distance,Dock.Right);heading.Children.Insert(heading.Children.Count-1,distance);
+                }
             }
-            heading.Children.Add(name);body.Children.Add(heading);
+            Wrap(name,3,20);body.Children.Add(heading);
             var row=new DockPanel{Margin=new Thickness(0,2,0,0)};
+            var detail=Text(item.Detail,12,"#D4D4D8");
             if(item.Link!=null || item.BackupLink!=null){
                 var strip=new StackPanel{Orientation=Orientation.Horizontal};
                 AddLink(strip,item.IsBattle?"主站 ↗":"打开 zKB ↗",item.Link);
                 AddLink(strip,"备用入口 ↗",item.BackupLink);
-                DockPanel.SetDock(strip,Dock.Right);row.Children.Add(strip);body.Tag=strip;
+                strip.Measure(unconstrained);detail.Measure(unconstrained);
+                if(strip.DesiredSize.Width+detail.DesiredSize.Width>inner){
+                    strip.HorizontalAlignment=HorizontalAlignment.Right;DockPanel.SetDock(strip,Dock.Bottom);
+                }else DockPanel.SetDock(strip,Dock.Right);
+                row.Children.Add(strip);body.Tag=strip;
             }
-            row.Children.Add(Text(item.Detail,12,"#D4D4D8"));body.Children.Add(row);
-            return new Border{Width=CardWidth,Height=54,Background=UI.Ink("#FB18181C"),CornerRadius=new CornerRadius(1),
+            Wrap(detail,5,18);row.Children.Add(detail);body.Children.Add(row);
+            body.Measure(new Size(CardWidth-4,double.PositiveInfinity));
+            double height=Math.Max(CompactHeight,Math.Ceiling(body.DesiredSize.Height)+12);
+            return new Border{Width=CardWidth,Height=height,Background=UI.Ink("#FB18181C"),CornerRadius=new CornerRadius(1),
                 BorderThickness=left?new Thickness(0,0,4,0):new Thickness(4,0,0,0),BorderBrush=UI.Ink(item.Color),Child=body};
         }
         // The stack stays WS_EX_TRANSPARENT. Only the settled link strip gets its own
@@ -178,15 +204,17 @@ namespace LocalWatch
         void UpdateLinks()
         {
             if(!IsVisible)return;
+            double next=0;
             foreach(var item in queue.Items){
+                var card=views[item];double y=next;next+=card.Height+Gap;
                 if(item.Link==null && item.BackupLink==null && item.Label!=PilotWatch.HistoryLabel)continue;
                 Popup old;
                 if(item.Until<=clock.ElapsedMilliseconds){
                     if(links.TryGetValue(item,out old)){old.IsOpen=false;links.Remove(item);}continue;
                 }
                 if(links.ContainsKey(item))continue;
-                var card=views[item];var shift=(TranslateTransform)card.RenderTransform;
-                if(shift.X!=0 || shift.Y!=queue.Items.IndexOf(item)*Stride)continue;
+                var shift=(TranslateTransform)card.RenderTransform;
+                if(shift.X!=0 || shift.Y!=y)continue;
                 var anchor=(StackPanel)((StackPanel)card.Child).Tag;
                 if(anchor.ActualWidth<1)continue;
                 // PlacementTarget supplies the transformed origin, not the size of this separate HWND.
@@ -207,22 +235,27 @@ namespace LocalWatch
         {
             return new DoubleAnimation(to,TimeSpan.FromMilliseconds(ms)){EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut}};
         }
-        void LayoutCards()
+        void LayoutCards(bool reveal=false)
         {
             CloseLinks();
             foreach(var key in views.Keys.Except(queue.Items).ToList()){panel.Children.Remove(views[key]);views.Remove(key);}
             fold.Visibility=queue.Folded>0?Visibility.Visible:Visibility.Collapsed;
             fold.Text="已折叠  "+queue.Folded+"  条较早提醒";
-            Canvas.SetTop(fold,queue.Items.Count*Stride);
-            for(int i=0;i<queue.Items.Count;i++){
-                var item=queue.Items[i];double y=i*Stride;
+            double next=0;
+            foreach(var item in queue.Items){
+                double y=next;
                 Border card;
                 if(views.TryGetValue(item,out card)){
+                    next+=card.Height+Gap;
                     var shift=(TranslateTransform)card.RenderTransform;
-                    var move=Slide(y,160);move.From=shift.Y;
-                    shift.BeginAnimation(TranslateTransform.YProperty,move);continue;
+                    if(shift.Y!=y){
+                        var move=Slide(y,160);move.From=shift.Y;
+                        shift.BeginAnimation(TranslateTransform.YProperty,move);
+                    }
+                    continue;
                 }
                 views[item]=card=Card(item,fromLeft);panel.Children.Add(card);
+                next+=card.Height+Gap;
                 double offset=fromLeft?-CardWidth:CardWidth;
                 var transform=new TranslateTransform(offset,y);card.RenderTransform=transform;
                 var hold=TimeSpan.FromMilliseconds(Math.Max(200,item.Until-clock.ElapsedMilliseconds));
@@ -236,6 +269,12 @@ namespace LocalWatch
                     card.BeginAnimation(OpacityProperty,pulse);
                 }
             }
+            Canvas.SetTop(fold,next);
+            if(queue.Items.Count==0){timer.Stop();Hide();return;}
+            double height=next+(queue.Folded>0?FoldHeight:-Gap);
+            bool resized=panel.Height!=height;
+            panel.Height=height;
+            if(mainWindow!=null && (reveal || (IsVisible && resized)))Position(mainWindow,preferences);
         }
         internal static Screen Destination(string device,IntPtr main)
         {
@@ -244,43 +283,55 @@ namespace LocalWatch
         internal void Retract(HashSet<string> keys)
         {
             if(queue.Items.RemoveAll(i=>i.ReportKey!=null && keys.Contains(i.ReportKey))==0)return;
-            LayoutCards();if(queue.Items.Count==0){timer.Stop();Hide();}
+            LayoutCards();
         }
-        internal static double FitScale(int percent,Rectangle work,DpiScale dpi)
+        internal static double FitScale(int percent,Rectangle work,DpiScale dpi,double height=StackHeight)
         {
-            return Math.Min(percent/100.0,Math.Min(work.Width/(CardWidth*dpi.DpiScaleX),work.Height/(StackHeight*dpi.DpiScaleY)));
+            return Math.Min(percent/100.0,Math.Min(work.Width/(CardWidth*dpi.DpiScaleX),work.Height/(height*dpi.DpiScaleY)));
+        }
+        bool Suppress()
+        {
+            // Never revive a rejected stack on expiry or on the next notification.
+            queue.Clear();LayoutCards();return false;
         }
         internal bool Position(Window main,Settings settings)
         {
             CloseLinks();
-            var work=Destination(settings.EdgeScreen,new WindowInteropHelper(main).Handle).WorkingArea;
+            var screen=Destination(settings.EdgeScreen,new WindowInteropHelper(main).Handle);
+            var work=screen.WorkingArea;
             var hwnd=new WindowInteropHelper(this).EnsureHandle();
             // Let Windows send WM_DPICHANGED on the target monitor while hidden.
-            if(!IsVisible && !SetWindowPos(hwnd,IntPtr.Zero,work.Left,work.Top,0,0,0x0015))return false;
+            if(IsVisible && Screen.FromHandle(hwnd).DeviceName!=screen.DeviceName)Hide();
+            if(!IsVisible && !SetWindowPos(hwnd,IntPtr.Zero,work.Left,work.Top,1,1,0x0014))return Suppress();
             var dpi=VisualTreeHelper.GetDpi(this);
-            scale=FitScale(settings.EdgeScale,work,dpi);
+            scale=FitScale(settings.EdgeScale,work,dpi,panel.Height);
             int w=Math.Min(work.Width,(int)Math.Ceiling(CardWidth*scale*dpi.DpiScaleX));
-            int h=Math.Min(work.Height,(int)Math.Ceiling(StackHeight*scale*dpi.DpiScaleY));
+            int h=Math.Min(work.Height,(int)Math.Ceiling(panel.Height*scale*dpi.DpiScaleY));
             var desired=new Rectangle(fromLeft?work.Left:work.Right-w,Math.Min(work.Top+12,work.Bottom-h),w,h);
             var zones=settings.Zones.Where(z=>z.Enabled).SelectMany(z=>new[]{z,z.Location==null?null:z.Location.Box})
                 .Concat(new[]{settings.LogZone}).Where(z=>z!=null && z.Configured()).Select(z=>z.Bounds()).ToArray();
             var target=Dashboard.PlaceWindow(desired,work,w,h,zones);
-            if(zones.Any(z=>z.IntersectsWith(target))){Hide();return false;}
+            if(!work.Contains(target) || zones.Any(z=>z.IntersectsWith(target)))return Suppress();
             panel.LayoutTransform=new ScaleTransform(scale,scale);
-            Width=CardWidth*scale;Height=StackHeight*scale;
-            if(!IsVisible)Show();
-            if(!SetWindowPos(hwnd,new IntPtr(-1),target.X,target.Y,w,h,0x0010)){Hide();return false;}
+            Width=CardWidth*scale;Height=panel.Height*scale;
+            if(!SetWindowPos(hwnd,new IntPtr(-1),target.X,target.Y,w,h,0x0010))return Suppress();
+            if(!IsVisible){
+                Show();
+                // WPF may reapply its startup coordinates when first shown.
+                if(!SetWindowPos(hwnd,new IntPtr(-1),target.X,target.Y,w,h,0x0010))return Suppress();
+            }
             return true;
         }
         public void Push(Window main,Settings settings,Cue cue,int level,string title,string detail,long killId,string primary=null,string backup=null,string distance=null,string label=null,string[] pilots=null,string reportKey=null)
         {
-            if(!IsVisible && !Position(main,settings))return;
+            mainWindow=main;preferences=settings;
             Enqueue(cue,level,title,detail,killId,settings,primary,backup,distance,label,pilots,reportKey);
         }
         internal void Enqueue(Cue cue,int level,string title,string detail,long killId=0,Settings settings=null,string primary=null,string backup=null,string distance=null,string label=null,string[] pilots=null,string reportKey=null)
         {
             long now=clock.ElapsedMilliseconds;
-            queue.Add(new EdgeItem(now,cue,level,title,detail,killId,settings,primary,backup,distance,label,pilots){ReportKey=reportKey},now);LayoutCards();timer.Start();
+            queue.Add(new EdgeItem(now,cue,level,title,detail,killId,settings,primary,backup,distance,label,pilots){ReportKey=reportKey},now);
+            LayoutCards(true);if(queue.Items.Count>0)timer.Start();
         }
     }
 

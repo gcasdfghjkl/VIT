@@ -136,17 +136,27 @@ namespace LocalWatch
         {
             return a!=null && a.Plotted && (cluster==null || layout.ContainsKey(a.Id)) && Inside(P(a));
         }
-        FormattedText Note(string value,string color,double size,double width)
+        FormattedText Note(string value,string color,double size,double width,int lines=1)
         {
-            string key=color+"|"+size+"|"+width+"|"+renderDpi+"|"+value;
+            string key=color+"|"+size+"|"+width+"|"+lines+"|"+renderDpi+"|"+value;
             FormattedText text;
             if(!noteCache.TryGetValue(key,out text)){
                 if(noteCache.Count>=512)noteCache.Clear();
                 text=new FormattedText(value,CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,uiFont,size,Ink(color),renderDpi)
-                    {MaxTextWidth=width,MaxLineCount=1,Trimming=TextTrimming.CharacterEllipsis};
+                    {MaxTextWidth=width,MaxLineCount=lines,Trimming=TextTrimming.CharacterEllipsis};
                 noteCache.Add(key,text);
             }
             return text;
+        }
+        // Measure before constraining the line. Measuring an ellipsized run feeds its
+        // shortened width back into layout and can never grow a clipped bubble.
+        double NaturalWidth(string value,double size)
+        {
+            return String.IsNullOrEmpty(value)?0:Math.Ceiling(Note(value,"#FFFFFF",size,4096).WidthIncludingTrailingWhitespace)+2;
+        }
+        static double LineSpace(FormattedText text)
+        {
+            return text==null?0:Math.Max(20,Math.Ceiling(text.Height)+2);
         }
         void Trail(DrawingContext d,Trace track,DateTime now)
         {
@@ -398,31 +408,48 @@ namespace LocalWatch
                 var pilotRows=pilots.Select(name=>MeasurePilot(item,name)).ToArray();
                 bool explain=soloFocus && watch.Confirmed && statusTitle==watch.Level;
                 double headerReserve=explain?98:77;
-                // Distances are part of the heading, not extra columns on every pilot row.
-                double preferred=notice!=null?344:scan?360:clear?224:pilotRows.Length>0?Math.Max(252,20+pilotRows.Max(r=>r.PreferredWidth)):
-                    ess?268:missing?248:crowd?272:focus||track!=null?264:lowPri?242:loss?250:254;
-                if(jumpTag!="" || pilotRows.Length>0)preferred=Math.Max(preferred,headerReserve+Note(title,accent,13,344).Width);
-                double width=Math.Min(ActualWidth-15,Math.Min(scan?360:344,Math.Ceiling(preferred)));
-                double pilotHeight=pilotRows.Sum(r=>r.Height);
-                double height=clear?32:33+pilotHeight+20*((row!=""?1:0)+(detail!=""?1:0)+(scan?1:0));
-                // Keep the full verification roster in the ledger even on small maps.
-                if(height>ActualHeight-12 && pilotRows.Length>0){
-                    if(row=="")height+=20;
-                    int count=pilotRows.Length;
-                    while(count>0 && height>ActualHeight-12)height-=pilotRows[--count].Height;
-                    row="另有 "+(pilotRows.Length-count)+" 位角色 · 在「角色标记」查看核验状态";
-                    pilotRows=pilotRows.Take(count).ToArray();
+                string scanText=scan?"DScan  "+item.Scan.Summary:"";
+                string rowColor=ess||missing?"#FDE68A":valuable?"#FFDF6A":lowPri?"#A1A1AA":"#F6F2E9";
+                double preferred=Math.Max(clear?224:252,headerReserve+NaturalWidth(title,13));
+                if(!clear){
+                    double content=Math.Max(NaturalWidth(row,13),Math.Max(NaturalWidth(detail,11.5),NaturalWidth(scanText,12)));
+                    if(pilotRows.Length>0)content=Math.Max(content,pilotRows.Max(r=>r.PreferredWidth));
+                    preferred=Math.Max(preferred,20+content);
                 }
-                Rect box=ChooseBox(p,width,height,taken,points);
+                // Leave room for other systems on dense maps. Try a narrower wrapped
+                // layout if a wide bubble cannot avoid the HUD or an earlier report.
+                double width=Math.Min(ActualWidth-15,Math.Min(Math.Max(420,Math.Floor(ActualWidth*.65)),Math.Ceiling(preferred)));
+                double height,headerExtra;
+                FormattedText heading,scanLine,rowLine,detailLine;
+                Rect box;
+                int count;
+                for(;;){
+                    heading=Note(title,accent,13,width-headerReserve,3);
+                    headerExtra=LineSpace(heading)-20;
+                    scanLine=scan?Note(scanText,"#67E8F9",12,width-20,2):null;
+                    rowLine=String.IsNullOrEmpty(row)?null:Note(row,rowColor,13,width-20,3);
+                    detailLine=String.IsNullOrEmpty(detail)?null:Note(detail,accent,11.5,width-20,2);
+                    count=pilotRows.Length;
+                    height=headerExtra+(clear?32:33+pilotRows.Sum(r=>r.Height)+LineSpace(scanLine)+LineSpace(rowLine)+LineSpace(detailLine));
+                    // Keep the full verification roster in the ledger even on small maps.
+                    if(height>ActualHeight-12 && count>0){
+                        height+=20-LineSpace(rowLine);
+                        do{height-=pilotRows[--count].Height;}while(count>0 && height>ActualHeight-12);
+                        rowLine=Note("另有 "+(pilotRows.Length-count)+" 位角色 · 在「角色标记」查看核验状态",rowColor,13,width-20);
+                    }
+                    box=height>ActualHeight-12?Rect.Empty:ChooseBox(p,width,height,taken,points);
+                    if(!box.IsEmpty || width<=344)break;
+                    width=344;
+                }
                 // Prioritize a requested event over labels, but never over the distance HUD.
                 if(box.IsEmpty && notice!=null){
                     double bottom=hud.IsEmpty?ActualHeight:hud.Top;
-                    int count=pilotRows.Length;
-                    while(count>0 && height>bottom-15)height-=pilotRows[--count].Height;
-                    if(count<pilotRows.Length){
-                        pilotRows=pilotRows.Take(count).ToArray();
-                        row="其余角色请在「角色标记」查看核验状态";
+                    if(count>0 && height>bottom-15){
+                        height+=20-LineSpace(rowLine);
+                        while(count>0 && height>bottom-15)height-=pilotRows[--count].Height;
+                        rowLine=Note("其余角色请在「角色标记」查看核验状态",rowColor,13,width-20);
                     }
+                    if(height>ActualHeight-12)continue;
                     box=new Rect(Math.Max(6,Math.Min(ActualWidth-width-6,p.X-width/2)),p.Y<bottom/2?Math.Max(6,bottom-height-9):6,width,height);
                     if(box.IntersectsWith(hud) || (notice!=replay && replay!=null && taken.Any(b=>b.IntersectsWith(box))))continue;
                 }
@@ -437,7 +464,6 @@ namespace LocalWatch
                 d.DrawLine(line,p+dir*12,edge);
                 d.DrawRoundedRectangle(Ink("#96030810"),null,new Rect(box.X+2,box.Y+3,width,height),8,8);
                 d.DrawRoundedRectangle(Ink(ess?"#FC2A1E08":crowd?"#FC6E0D22":valuable?"#FC2E2410":soloFocus?"#FC2C1734":loss?"#FA1E1520":clear?"#F80B2B2D":missing?"#F51B1810":lowPri?"#EB141418":track!=null?"#FB241E1D":"#FB271B24"),line,box,7,7);
-                var heading=Note(title,accent,13,width-headerReserve);
                 d.DrawText(heading,new Point(box.X+10,box.Y+6));
                 if(explain){
                     var center=new Point(box.X+10+Math.Min(heading.Width,width-headerReserve)+12,box.Y+14);
@@ -450,11 +476,12 @@ namespace LocalWatch
                 d.DrawLine(cross,new Point(close.X+8,close.Y+9),new Point(close.X+16,close.Y+17));
                 d.DrawLine(cross,new Point(close.X+16,close.Y+9),new Point(close.X+8,close.Y+17));
                 if(!clear){
-                    double top=box.Y+27;
-                    foreach(var pilot in pilotRows)top+=DrawPilot(d,item,pilot,new Point(box.X+10,top),width-20);
-                    if(scan){d.DrawText(Note("DScan  "+item.Scan.Summary,"#67E8F9",12,width-20),new Point(box.X+10,top));top+=20;}
-                    if(row!=""){d.DrawText(Note(row,ess?"#FDE68A":valuable?"#FFDF6A":lowPri?"#A1A1AA":missing?"#FDE68A":"#F6F2E9",13,width-20),new Point(box.X+10,top));top+=20;}
-                    if(detail!="")d.DrawText(Note(detail,accent,11.5,width-20),new Point(box.X+10,top));
+                    double top=box.Y+27+headerExtra;
+                    for(int i=0;i<count;i++)top+=DrawPilot(d,item,pilotRows[i],new Point(box.X+10,top),width-20);
+                    foreach(var text in new[]{scanLine,rowLine,detailLine}){
+                        if(text==null)continue;
+                        d.DrawText(text,new Point(box.X+10,top));top+=LineSpace(text);
+                    }
                 }
                 d.Pop();
             }
