@@ -131,12 +131,20 @@ namespace LocalWatch
             if(status.Contains("超时"))return "已超时";
             return "未查成";
         }
-        double DrawTagBar(DrawingContext d,string name,Point at,double width,double reserve)
+        // Font line boxes include different amounts of leading for Latin and CJK.
+        // Align the visible ink of each single-line run to the same button centre.
+        static void DrawRowText(DrawingContext d,FormattedText text,double left,double center)
+        {
+            double mid=text.Extent>0?text.Height+text.OverhangAfter-text.Extent/2:text.Height/2;
+            d.DrawText(text,new Point(left,center-mid));
+        }
+        double DrawTagBar(DrawingContext d,string name,Rect row,double reserve)
         {
             // Only compress the bar when the name and its badges need the space.
-            double scale=Math.Min(1,(width-Math.Max(68,reserve))/TagBarWidth);
+            double scale=Math.Min(1,(row.Width-Math.Max(68,reserve))/TagBarWidth);
             double barWidth=TagBarWidth*scale;
-            var bar=new Rect(at.X+width-barWidth,at.Y-1,barWidth,18);
+            var bar=new Rect(row.Right-barWidth,row.Top,barWidth,row.Height);
+            double cy=bar.Top+bar.Height/2;
             d.DrawRoundedRectangle(Ink("#18181C"),PenOf("#3F3F46",0.8),bar,3,3);
             var activeTags=GetTag(name);
             double x=bar.Left;
@@ -148,7 +156,7 @@ namespace LocalWatch
                 if(active)d.DrawRoundedRectangle(Ink(TagBg[i]),null,new Rect(x+0.5,seg.Y+0.5,w-1,seg.Height-1),2.5,2.5);
                 if(i>0)d.DrawLine(divider,new Point(x,bar.Y+2),new Point(x,bar.Bottom-2));
                 var label=Note(TagName(AllTags[i]),active?TagFg[i]:"#A1A1AA",11*scale,w-2);
-                d.DrawText(label,new Point(x+Math.Max(1,(w-label.Width)/2),bar.Y+(bar.Height-label.Height)/2));
+                DrawRowText(d,label,x+Math.Max(1,(w-label.Width)/2),cy);
                 // Leave the divider itself outside the adjacent hit rectangles.
                 var hit=new Rect(x+0.5,seg.Y,w-1,seg.Height);
                 TagButtons.Add(Tuple.Create(hit,name,AllTags[i]));
@@ -159,7 +167,7 @@ namespace LocalWatch
             bool selected=MenuTags.Any(tag=>(activeTags&tag)!=0);
             if(selected)d.DrawRoundedRectangle(Ink("#155E75"),null,menu,2,2);
             d.DrawLine(divider,new Point(x,bar.Y+2),new Point(x,bar.Bottom-2));
-            double cx=x+10*scale,cy=bar.Y+9;
+            double cx=x+10*scale;
             var pen=PenOf(selected?"#CFFAFE":"#D4D4D8",1.5);
             d.DrawLine(pen,new Point(cx-4*scale,cy-2),new Point(cx,cy+2));
             d.DrawLine(pen,new Point(cx,cy+2),new Point(cx+4*scale,cy-2));
@@ -170,7 +178,7 @@ namespace LocalWatch
         {
             d.DrawEllipse(null,PenOf(color,1),center,7,7);
             var question=Note("?",color,11,14);
-            d.DrawText(question,new Point(center.X-question.Width/2,center.Y-question.Height/2));
+            DrawRowText(d,question,center.X-question.Width/2,center.Y);
             HistoryMarks.Add(Tuple.Create(new Rect(center.X-10,center.Y-9,20,18),help));
         }
         double DrawPilot(DrawingContext d,Signal report,PilotLayout pilot,Point at,double width)
@@ -181,26 +189,30 @@ namespace LocalWatch
             double height=pilot.Height;
             double fullWidth=width;
             var review=pilot.Review;var enhanced=pilot.Enhanced;
-            width-=DrawTagBar(d,name,at,width,20+pilot.Reserve)+TagGap;
+            // Snap the shared centre once rather than rounding each label independently.
+            var row=new Rect(at.X,Math.Round((at.Y+8)*renderDpi)/renderDpi-9,width,18);
+            double center=row.Top+row.Height/2;
+            width-=DrawTagBar(d,name,row,20+pilot.Reserve)+TagGap;
             string fill=watch==null || watch.Rank==0?hasHistory?"#65316F":"":watch.Rank==5?"#71351F":watch.Rank>=4?"#7F1D2D":watch.Rank==3?"#64233D":watch.Rank==2?"#4C285F":"#493720";
-            if(fill!="")d.DrawRoundedRectangle(Ink(fill),null,new Rect(at.X-3,at.Y-1,width+6,18),4,4);
+            var background=new Rect(row.Left-3,row.Top,width+6,row.Height);
+            if(fill!="")d.DrawRoundedRectangle(Ink(fill),null,background,4,4);
             if(hasHistory){
-                DrawHistoryMark(d,new Point(at.X+width-8,at.Y+8),watch!=null && watch.Rank>=4?"#FFD36A":"#FFE1FA",HistoryHelp(name,watch,record));
+                DrawHistoryMark(d,new Point(at.X+width-8,center),watch!=null && watch.Rank>=4?"#FFD36A":"#FFE1FA",HistoryHelp(name,watch,record));
                 width-=21;
             }else if(report.Targets.Length>1 && report.ShuttleRow(name)){
-                d.DrawRoundedRectangle(Ink("#45454F"),null,new Rect(at.X-3,at.Y-1,width+6,18),4,4);
+                d.DrawRoundedRectangle(Ink("#45454F"),null,background,4,4);
             }
             if(review!=null){
                 double left=at.X+width-review.Width;
-                d.DrawText(review,new Point(left,at.Y+2));
-                AddReviewHit(name,pilot.Status,new Rect(left-2,at.Y-1,review.Width+4,18));
+                DrawRowText(d,review,left,center);
+                AddReviewHit(name,pilot.Status,new Rect(left-2,row.Top,review.Width+4,row.Height));
                 width-=review.Width+6;
             }
             if(enhanced!=null)width-=enhanced.Width+6;
             var text=Note(pilot.Caption,pilot.Color,13,Math.Max(20,width));
-            var hit=new Rect(at.X,at.Y,Math.Min(Math.Max(20,width),text.Width),18);
-            d.DrawText(text,at);
-            if(enhanced!=null)d.DrawText(enhanced,new Point(hit.Right+3,at.Y+1));
+            var hit=new Rect(row.Left,row.Top,Math.Min(Math.Max(20,width),text.Width),row.Height);
+            DrawRowText(d,text,hit.Left,center);
+            if(enhanced!=null)DrawRowText(d,enhanced,hit.Right+3,center);
             d.DrawLine(PenOf("#7893DBFF",1),hit.BottomLeft,hit.BottomRight);
             PilotLinks.Add(Tuple.Create(hit,name));
             if(height>20){

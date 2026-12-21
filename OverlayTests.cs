@@ -47,9 +47,50 @@ namespace LocalWatch
                 using(var file=File.Create("check/ess-"+width+".png"))png.Save(file);
             }
         }
+        static void PilotAlignmentChecks(Universe atlas)
+        {
+            var at=atlas.Find("KX-2UI");
+            var report=new Signal{At=at,Time=DateTime.UtcNow,Kind="危险",Targets=new[]{"JG52-111"},
+                Jumps=22,Outbound=10,ShowOutbound=true,Summary="船型不明",Text="KX-2UI JG52-111 nv"};
+            var frame=new IntelFrame();frame.Bubbles.Add(report);
+            var chart=new StarChart(atlas){AutoReviewEnabled=true};chart.FitRegion(at);chart.SetIntel(frame,90);
+            var size=new Size(1100,680);chart.Measure(size);chart.Arrange(new Rect(size));
+            foreach(int dpi in new[]{96,120,144,192}){
+                report.Colored=dpi==120 || dpi==192;
+                chart.InvalidateVisual();chart.UpdateLayout();
+                double scale=dpi/96.0;
+                var image=new RenderTargetBitmap((int)(size.Width*scale),(int)(size.Height*scale),dpi,dpi,PixelFormats.Pbgra32);
+                image.Render(chart);
+                var link=chart.PilotLinks.Single().Item1;var status=chart.ReviewMarks.Single().Item1;
+                var arrow=chart.TagMenuButtons.Single().Item1;
+                var cells=new[]{link,status}.Concat(chart.TagButtons.Select(t=>t.Item1)).ToList();
+                if(report.Colored)cells.Add(new Rect(link.Right+2,link.Top,status.Left-link.Right-2,link.Height));
+                Check(cells.All(r=>r.Top==arrow.Top && r.Height==arrow.Height),"one center for pilot, status and controls");
+                var offsets=new System.Collections.Generic.List<double>();
+                foreach(var cell in cells){
+                    // Ignore the border and underline; sample foreground pixels, not the layout box.
+                    int x=(int)Math.Ceiling((cell.Left+1)*scale),y=(int)Math.Ceiling((cell.Top+1)*scale);
+                    int w=(int)Math.Floor((cell.Right-1)*scale)-x,h=(int)Math.Floor((cell.Bottom-1)*scale)-y;
+                    var pixels=new byte[w*h*4];image.CopyPixels(new Int32Rect(x,y,w,h),pixels,w*4,0);
+                    var ink=Enumerable.Range(0,h).Where(i=>Enumerable.Range(0,w).Any(j=>pixels[(i*w+j)*4+1]>100)).ToArray();
+                    double delta=ink.Length==0?double.NaN:y+(ink.First()+ink.Last()+1)*.5-(arrow.Top+9)*scale;
+                    offsets.Add(delta);
+                    Check(Math.Abs(delta)<=1,
+                        "visible glyphs centered at "+dpi+" DPI: "+cell+" rows "+String.Join(",",ink));
+                }
+                Check(offsets.Max()-offsets.Min()<=1,"pilot and tag ink centers differ by at most one pixel at "+dpi+" DPI");
+                if(dpi!=144)continue;
+                var close=chart.CloseButtons.Single().Item1;
+                var crop=new CroppedBitmap(image,new Int32Rect((int)((link.Left-13)*scale),(int)((close.Top-4)*scale),
+                    (int)((close.Right-link.Left+18)*scale),(int)(81*scale)));
+                var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(crop));
+                using(var file=File.Create("check/pilot-alignment.png"))png.Save(file);
+            }
+        }
         static void OverlayChecks(Universe atlas)
         {
             EssBubbleChecks(atlas);
+            PilotAlignmentChecks(atlas);
             var chart=new StarChart(atlas);
             var at=atlas.Find("4-HWWF");
             chart.FitRegion(at);
@@ -110,7 +151,7 @@ namespace LocalWatch
                 var arrow=chart.TagMenuButtons.Single(k=>k.Item2==link.Item2).Item1;
                 var pointMenu=new Point(arrow.X+arrow.Width/2,arrow.Y+9);
                 Check(chart.TagMenuAt(pointMenu)==link.Item2 && chart.TagAt(pointMenu)==null && chart.PilotAt(pointMenu)==null && chart.ReviewAt(pointMenu)==null && chart.HistoryAt(pointMenu)==null && arrow.Left>buttons.Last().Item1.Right,"isolated arrow: "+link.Item2);
-                Check(buttons.All(k=>k.Item1.Top==link.Item1.Top-1 && k.Item1.Height==18 && k.Item1.Left>link.Item1.Right) &&
+                Check(buttons.All(k=>k.Item1.Top==link.Item1.Top && k.Item1.Height==link.Item1.Height && k.Item1.Height==18 && k.Item1.Left>link.Item1.Right) &&
                       arrow.Right-buttons.First().Item1.Left==121,"compact bar shares name line: "+link.Item2);
                 foreach(var button in buttons){
                     var r=button.Item1;
@@ -165,8 +206,10 @@ namespace LocalWatch
                 !chart.PilotLinks.Any(l=>l.Item1.IntersectsWith(k.Item1)) && !chart.HistoryMarks.Any(h=>h.Item1.IntersectsWith(k.Item1))),"minimum chart width preserves compact tag and pilot targets");
             chart.Measure(size);chart.Arrange(new Rect(size));
             frame.Watches.Remove(area);frame.Watches.Remove(b);report.Targets=new[]{"Vex Marlow"};a.Verification=noFields.Verification;render();
-            Check(chart.HistoryMarks.Single().Item1.Top<chart.PilotLinks.Single().Item1.Top,"single pilot keeps header help");
+            Check(chart.HistoryMarks.Single().Item1.Top==chart.PilotLinks.Single().Item1.Top,"unconfirmed history stays centered on the pilot row");
             Check(chart.ReviewMarks.Single().Item1.Left>chart.PilotLinks.Single().Item1.Right && chart.ReviewMarks.Single().Item2.Contains("cyno.covert"),"solo review stays next to ID with its evidence hover");
+            a.Rank=3;chart.InvalidateVisual();chart.UpdateLayout();enhanced.Render(chart);
+            Check(chart.HistoryMarks.Single().Item1.Bottom<chart.PilotLinks.Single().Item1.Top,"confirmed solo pilot keeps help in the header");
             frame.Watches.Clear();report.Colored=false;report.Targets=new[]{"Ada"};render();
             Check(chart.ReviewMarks.Single().Item2.Contains("未启动") && chart.PilotHover("Ada").Contains("未启动"),"disabled status even without a ledger record");
             chart.AutoReviewEnabled=true;render();

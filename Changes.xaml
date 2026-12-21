@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- Title="Vale Intel Tool · 本次更新" Tag="2.12.1" Width="770" Height="736" MinWidth="400" MinHeight="330"
+ Title="Vale Intel Tool · 本次更新" Tag="2.12.2" Width="770" Height="736" MinWidth="400" MinHeight="330"
  WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource CanvasBg}"
  Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}" FontSize="14"
  TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
@@ -19,7 +19,8 @@
    <StackPanel>
     <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="6" Padding="15,12">
      <StackPanel>
-        <TextBlock Text="星图气泡 · 按文字调整宽度" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock Text="星图气泡 · 角色行对齐" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock Text="角色名、增强标记、核验状态和身份按钮现在按文字的可见轮廓垂直居中，链接和按钮的点击区域也对齐了。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
         <TextBlock Text="气泡会为星系名、双向跳数、状态和角色信息留足空间，星图较窄时标题自动换行。查看 ESS 警报时，可以同时看到完整状态和倒计时。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
         <TextBlock Text="桌面滑条 · 长消息自动换行" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,12,0,0"/>
         <TextBlock Text="角色名、星系或正文较长时，滑条会增高，下方提醒顺次排列。双向距离和战报入口不再挤占长消息的空间。短提示仍用原来的紧凑布局。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>

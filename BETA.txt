@@ -1,4 +1,4 @@
-Vale Intel Tool (VIT)    2.12.1    正式版    Windows x64
+Vale Intel Tool (VIT)    2.12.2    正式版    Windows x64
 ====================================================================
 
 请勿下载任何他人、群或第三方分享的 VIT 版本，仅使用 GitHub Release 和反馈群 1134050509 提供的最新版本。程序未签名，下载后请核对发布页同名 .sha256 与 ZIP 的 SHA-256。
@@ -23,13 +23,12 @@ https://support.eveonline.com/hc/en-us/articles/8564030965660-Third-Party-Polici
 • 联网还包括：获取战报、按配置同步跳桥并更新作者跳桥清单、访问已配置的订阅来源。手动打开 BR 主站/备用入口会访问 br.evetools.org 或 warbeacon.net。点击「读取 DScan」且该功能已开启时，会访问所选情报频道关联的 dscan.info 或 dscan.icu，向对方暴露 IP 和读取的扫描 ID；程序不会代替你上传扫描。
 • 更新只访问固定官方 GitHub 仓库的 Releases 最新正式版跳转、main 分支 Raw latest.json 与 Releases API，并下载发布包和校验文件；经你确认后才替换 VIT.exe。升级保留设置和个人 JumpBridges.txt（含手改内容），但旧令牌、Client ID 等账号授权信息不再迁入或保存。账号绑定、私有位置与私有建筑查询自 2.10.8 起已彻底移除；公开且无需登录的 ESI 角色名／ID、KM 等核验继续保留，跳桥只保留个人／手动、作者与 HTTPS 订阅来源，不再通过 ESI 账号自动发现。
 
-【2.12.1 正式版】
+【2.12.2 正式版】
 
 一、本次更新
 
-• 星图气泡排版：气泡按标题、双向跳数、角色行与正文等实际文字宽度展开；星图空间不足时标题换行，并保留时间、关闭按钮与倒计时。
-• 桌面滑条排版：长标题与正文自动换行，卡片高度随内容自适应；同时显示「距我」与「我到」双向距离或出现战报入口时会预留空间，不挤占正文。短提示保持紧凑，超长内容仍有显示上限。
-• 改动范围：本次仅调整桌面滑条与星图气泡排版，不改变预警规则、距离计算、停留时长、缩放设置、联网与外发范围；风险须知、灰度确认、账号风险及公开 ESI／zKillboard 核验照旧。
+• 星图气泡角色行对齐：气泡内角色名、核验状态、增强标记与身份按钮沿同一中心线垂直对齐，保留 2.12.1 自适应排版：气泡按标题、双向跳数、角色行与正文等实际文字宽度展开，星图空间不足时标题换行，并保留时间、关闭按钮与倒计时。
+• 改动范围：本次仅调整星图气泡角色行的垂直对齐并保留 2.12.1 自适应排版，不改变预警规则、距离计算、停留时长、缩放设置、联网与外发范围；风险须知、灰度确认、账号风险及公开 ESI／zKillboard 核验照旧。
 
 二、风险与边界
 • 使用增强频道识别时，请禁用游戏频道的「浅色背景」。
@@ -40,9 +39,9 @@ https://support.eveonline.com/hc/en-us/articles/8564030965660-Third-Party-Polici
 
 【下载与核验】
 GitHub Releases：https://github.com/gcasdfghjkl/VIT/releases
-2.12.1 发布页：https://github.com/gcasdfghjkl/VIT/releases/tag/v2.12.1
-正式版说明与校验值：https://github.com/gcasdfghjkl/VIT/releases/tag/v2.12.1
-升级请下载完整 ZIP 并核对发布页同名 .sha256。2.8.0.9 及更早版本请手动安装 2.12.1；2.9.0 起支持自动更新，旧版本若未提示，可直接从 GitHub Release 手动下载并核对 SHA-256。程序未签名。
+2.12.2 发布页：https://github.com/gcasdfghjkl/VIT/releases/tag/v2.12.2
+正式版说明与校验值：https://github.com/gcasdfghjkl/VIT/releases/tag/v2.12.2
+升级请下载完整 ZIP 并核对发布页同名 .sha256。2.8.0.9 及更早版本请手动安装 2.12.2；2.9.0 起支持自动更新，旧版本若未提示，可直接从 GitHub Release 手动下载并核对 SHA-256。程序未签名。
 
 【反馈与支持】
 欢迎加入反馈群 1134050509，分享使用感受、反馈 BUG；也可在 https://github.com/gcasdfghjkl/VIT/issues 提交（请先移除个人信息，模板见 FEEDBACK.txt）。
