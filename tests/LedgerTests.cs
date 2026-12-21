@@ -19,7 +19,14 @@ namespace LocalWatch
             t.UpdateLedger(frame,rows,now);
             var r=config.Covert[name];
             config.Covert["Other"]=new CovertRecord{SeenTicks=now.Ticks,UntilTicks=now.AddMinutes(1).Ticks};
+            Check(!config.AutoCovertReview && !t.Candidates().Any() && r.ReviewStatus=="","automatic reviews opt in; no phantom queue");
+            Check(t.RequestReview(name,r) && t.Candidates().Single()==name,"manual one-shot review works for new ID when disabled");
+            r.ResetReview();config.AutoCovertReview=true;
+            Check(!t.Candidates().Any(),"unknown ID is never submitted automatically");
             r.PilotId=123;
+            r.HullTicks--;Check(!t.Candidates().Any(),"remembered hull cannot authorize automatic review");r.HullTicks++;
+            r.Hull=Ships.Translate("Vexor");Check(!t.Candidates().Any(),"ordinary hull overrides previous high rank for review");r.Hull=e.Hull;
+            t.ObservePilots(rows,now);
             Check(r.ReviewStatus=="排队核验" && t.Candidates().First()==name,"prioritize direct evidence even with known ID");
             config.Covert.Remove("Other");
             r.Verification="zKB 核验中";
@@ -34,6 +41,7 @@ namespace LocalWatch
             r.Merge(new Threat.ActivityTags{BlopsKnown=true,Blops=2,Known=true,StatsOk=true});
             Check(r.Counters.Contains("上次") && r.Counters.Contains("黑：7") && r.Tags.Rank==0 && r.Tags.Black==0,"last known counts visible but excluded from fresh classification");
             var js=new JavaScriptSerializer();var json=js.Serialize(config);
+            Check(Settings.Parse(json).AutoCovertReview && !Settings.Parse("{\"Version\":3}").AutoCovertReview,"auto review preference round trips and defaults off on upgrade");
             Check(!json.Contains("PRIVATE REPORT"),"ledger excludes chat");
             var restored=js.Deserialize<Settings>(json);CovertRecord.Normalize(restored,now.AddMinutes(6));
             var old=restored.Covert[name.ToUpperInvariant()];
@@ -46,6 +54,18 @@ namespace LocalWatch
             t.RetractPilots(rows);t.ObservePilots(new[]{later},later.Time);
             var kept=config.Covert[name];
             Check(kept.Manual && kept.Rank==2 && kept.Trail.SequenceEqual(new[]{later.At.Id}) && kept.Hull=="","replay preserves manual identity and independent location only");
+            var clear=new Signal{Kind="安全",Text="本地清空",At=later.At,Time=later.Time.AddSeconds(1)};
+            kept.PilotId=888;
+            t.ObservePilots(new[]{clear},clear.Time);
+            Check(config.Covert[name].Manual && config.Covert[name].Rank==2 && config.Covert[name].PilotId==0 && config.Covert[name].State=="已离开","clear detaches active ID but preserves manual identity");
+            var auto=e.Clone();auto.Targets=new[]{"Auto Scout"};auto.Time=clear.Time.AddSeconds(1);
+            var gone=new Signal{At=auto.At,Kind="去向不明",DuPilot="Auto Scout",Time=auto.Time.AddSeconds(1)};
+            t.ObservePilots(new[]{auto},auto.Time);
+            var oldReview=config.Covert["Auto Scout"];oldReview.PilotId=123;oldReview.Verification="zKB 核验中";
+            var back=auto.Clone();back.Hull="";back.Time=gone.Time.AddSeconds(1);back.At=later.At;
+            var sequence=new[]{auto,gone,back};t.ObservePilots(sequence,back.Time);
+            var fresh=config.Covert["Auto Scout"];
+            Check(fresh!=oldReview && fresh.Rank==0 && fresh.PilotId==0 && fresh.ReviewStatus=="" && fresh.Trail.Count==2 && !t.ObservePilots(sequence,back.Time),"DU invalidates pending review before same-batch return, preserves history and is replay-safe");
             var legacy=Settings.Parse(js.Serialize(new{Version=3,MarkedDroppers=new[]{"Old","Explicit"},PilotTags=new{Scout="Solo"},
                 Covert=new{Explicit=new CovertRecord{Manual=true,Rank=3,Source="手动确认"},Auto=new CovertRecord{Rank=3,Source="现场掘金者"}},Favorites=new{Auto="123",Old="456"}}));
             Check(legacy.UnverifiedMarks.Single()=="Old" && legacy.MarkedDroppers.Single()=="Explicit" && legacy.PilotTags["Scout"]=="Solo" && !legacy.Covert.ContainsKey("Auto"),"separate legacy, manual and automatic identities");

@@ -46,6 +46,7 @@ namespace LocalWatch
         {
             memory=new Memory(settings,save,()=>DateTime.UtcNow);
         }
+        internal static long KnownId(string name){return memory.KnownId(name);}
         static bool Fresh(VerifiedPilot p,long now)
         {
             return p.VerifiedTicks>0 && p.VerifiedTicks<=now && now-p.VerifiedTicks<Lifetime;
@@ -71,6 +72,11 @@ namespace LocalWatch
                 this.settings=settings;this.save=save;this.clock=clock;
                 settings.VerifiedPilots=Normalize(settings.VerifiedPilots,clock());
                 cache=settings.VerifiedPilots.ToDictionary(p=>p.Name,StringComparer.OrdinalIgnoreCase);
+            }
+            internal long KnownId(string name)
+            {
+                VerifiedPilot hit;
+                lock(cache)return cache.TryGetValue(name,out hit) && Fresh(hit,clock().Ticks)?hit.Id:0;
             }
             internal async Task<List<Pilot>> Resolve(string[] names,Func<string[],Task<Pilot[]>> fetch)
             {

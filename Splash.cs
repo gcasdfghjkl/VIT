@@ -393,7 +393,7 @@ namespace LocalWatch
             string pct=((int)Math.Round(effective*100)).ToString()+"%";
             Text(d,pct,"Consolas",12.5,"#7DD3FC",556,367,FontWeights.Bold);
             d.DrawLine(StarChart.PenOf("#272D3B",1),new Point(598,367),new Point(598,383));
-            Tracked(d,"V 2.11.2",609,368,101,11,"#94A3B8");
+            Tracked(d,"V 2.11.3",609,368,101,11,"#94A3B8");
 
             d.Pop();
 

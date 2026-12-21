@@ -51,7 +51,7 @@ namespace LocalWatch
             chart.PilotTags["Vex Marlow"]=PilotTag.Whaler|PilotTag.Bucket|PilotTag.Dropper;
             frame.Records["Vex Marlow"]=new CovertRecord{SeenTicks=now.Ticks,UntilTicks=now.AddMinutes(2).Ticks,Verification="已核验"};
             frame.Records["Atlas Scout"]=new CovertRecord{SeenTicks=now.Ticks,UntilTicks=now.AddMinutes(2).Ticks,Verification="部分核验 · 统计失败"};
-            frame.Records["Vex Marlow II"]=new CovertRecord{SeenTicks=now.Ticks,UntilTicks=now.AddMinutes(2).Ticks};
+            frame.Records["Vex Marlow II"]=new CovertRecord{SeenTicks=now.Ticks,UntilTicks=now.AddMinutes(2).Ticks,ManualReview=true};
             b.Tags=new Threat.ActivityTags{Cyno=1};render();
             Check(chart.HistoryMarks.Any(h=>h.Item2.Contains("部分核验 · 统计失败")),"per-pilot verification detail rendered");
             Check(chart.PilotHover("Atlas Scout").Contains("部分核验 · 统计失败") && chart.PilotHover("Vex Marlow II").Contains("排队核验"),"compact rows preserve full verification on name hover");

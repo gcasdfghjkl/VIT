@@ -11,18 +11,31 @@ namespace LocalWatch
     partial class Tactical
     {
         bool verifyWatches,checking,openingPilot;
+        internal static bool CanAutoReview(bool enabled,string name,CovertRecord record,DateTime now)
+        {
+            return enabled && record.ActiveAt(now) && record.HullTicks==record.SeenTicks &&
+                CovertRules.ReviewHull(record.Hull) && (record.PilotId>0 || Lookup.KnownId(name)>0);
+        }
+        internal bool RequestReview(string name,CovertRecord record)
+        {
+            CovertRecord current;
+            if(closed || !config.Covert.TryGetValue(name,out current) || current!=record || !record.ActiveAt(DateTime.UtcNow) ||
+                record.ManualReview || record.Verification.EndsWith("核验中",StringComparison.Ordinal))return false;
+            record.ResetReview();record.ManualReview=true;return true;
+        }
         internal IEnumerable<string> Candidates()
         {
             var now=DateTime.UtcNow;
-            return config.Covert.Where(p=>!String.IsNullOrWhiteSpace(p.Key) && p.Value.ActiveAt(now) && p.Value.CheckUntil<=now)
-                .OrderByDescending(p=>p.Value.Priority).ThenBy(p=>p.Value.CheckUntil)
+            return config.Covert.Where(p=>!String.IsNullOrWhiteSpace(p.Key) && p.Value.ActiveAt(now) && p.Value.CheckUntil<=now &&
+                (p.Value.ManualReview || CanAutoReview(config.AutoCovertReview,p.Key,p.Value,now)))
+                .OrderByDescending(p=>p.Value.ManualReview).ThenByDescending(p=>p.Value.Priority).ThenBy(p=>p.Value.CheckUntil)
                 .ThenByDescending(p=>p.Value.SeenTicks).Select(p=>p.Key);
         }
-        bool StillTracking(string name,CovertRecord record)
+        bool StillTracking(string name,CovertRecord record,bool manual)
         {
             CovertRecord current;
             return !closed && config.Covert.TryGetValue(name,out current) && current==record &&
-                record.Verification!="" && record.ActiveAt(DateTime.UtcNow);
+                record.Verification!="" && record.ActiveAt(DateTime.UtcNow) && (manual || CanAutoReview(config.AutoCovertReview,name,record,DateTime.UtcNow));
         }
         async void VerifyNext()
         {
@@ -32,20 +45,21 @@ namespace LocalWatch
                     var name=Candidates().FirstOrDefault();
                     if(name==null)return;
                     var record=config.Covert[name];
+                    bool manual=record.ManualReview;
                     record.ResetReview();record.Verification="ESI 核验中";
                     string status="ESI 查询失败";
                     DateTime retry=default(DateTime);
                     try{
                         var p=(await Lookup.Resolve(Lookup.Names(name))).Single();
-                        if(!StillTracking(name,record))continue;
+                        if(!StillTracking(name,record,manual))continue;
                         if(!p.Found)status="ESI 未匹配";
                         else if(!String.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase) || (record.PilotId!=0 && record.PilotId!=p.Id))status="ESI 身份不符";
                         else{
                             record.Verification="zKB 核验中";status="zKB 核验失败";
                             if(record.PilotId==0){record.PilotId=p.Id;board.Save();UpdateOverlay();}
-                            if(!StillTracking(name,record))continue;
+                            if(!StillTracking(name,record,manual))continue;
                             var result=await Threat.ReviewHistory(p.Id,p.Name,lifetime.Token);
-                            if(!StillTracking(name,record))continue;
+                            if(!StillTracking(name,record,manual))continue;
                             var tags=result.Tags;record.VerificationDetail=result.Detail;
                             status=result.Status;retry=tags.RecheckAt;
                             record.Merge(tags);
@@ -59,7 +73,7 @@ namespace LocalWatch
                         }
                     }
                     finally{
-                        if(StillTracking(name,record)){
+                        if(StillTracking(name,record,manual)){
                             record.Verification=status;
                             record.CheckUntil=retry==default(DateTime)?DateTime.UtcNow.AddMinutes(2):retry;
                         }else record.ResetReview();

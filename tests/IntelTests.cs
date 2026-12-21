@@ -363,6 +363,16 @@ namespace LocalWatch
         {
             var hork=map.Stars[ChannelIntel.HorkkisenId];
             var now=DateTime.UtcNow;
+            var prior=new Signal{Kind="危险",At=map.Find("T-ZWA1"),Channel="a",Pilot="Scout",Targets=new[]{"Old Name"},Text="T-ZWA1 Old Name Helios",Hull="Helios",Time=now.AddSeconds(-20)};
+            var cleared=new Signal{Channel="b",Pilot="Scout",Text="T-ZWA1 本地清空",Time=now.AddSeconds(-10)};
+            ChannelIntel.Analyze(map,cleared,false,null,new string[0]);
+            var other=new Signal{Kind="危险",At=prior.At,Channel="a",Pilot="Scout",Targets=new[]{"New Name"},Text="T-ZWA1 New Name nv",Time=now};
+            var next=IntelFrame.Build(new[]{prior,cleared,other},now,75,true).ActiveReports[prior.At.Id];
+            Check(cleared.Kind=="安全" && next.Targets.SequenceEqual(other.Targets) && next.Hull=="","cross-channel clear prevents same sender inheriting the previous local roster");
+            var jump=new Signal{Kind="发言",Text="jump H-5GUI",Channel="a",Pilot="Scout",Time=now};
+            cleared.Channel="a";
+            ChannelIntel.Context(jump,new[]{prior,cleared}.ToList(),map);
+            Check(jump.At==map.Find("H-5GUI") && jump.Targets.Length==0 && jump.Hull=="","a jump after local clear cannot resurrect a departed ID");
             var source=new[]{
                 new Signal{Kind="危险",At=hork,Channel="a",Time=now.AddSeconds(-200),SpecialWatch=true,Quantity="7",Text="forming"},
                 new Signal{Kind="危险",At=hork,Channel="b",Time=now.AddSeconds(-150),Targets=new[]{"Vex Marlow"},Text="Vex Marlow",Hull="Heron"},

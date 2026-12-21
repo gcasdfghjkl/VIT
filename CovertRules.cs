@@ -61,6 +61,7 @@ namespace LocalWatch
             }
         }
         internal static bool HasDirectClue(Signal e){return Explicit(e) && Evidence(Canonical(e.Observation==null?e.Hull:e.Observation.Hull))<0;}
+        internal static bool ReviewHull(string hull){return Evidence(Canonical(hull))<0;}
         internal static int HullEvidence(Signal e,out string pilot,bool current=false)
         {
             pilot="";

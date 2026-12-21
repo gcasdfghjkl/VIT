@@ -75,6 +75,7 @@ namespace LocalWatch
         public int BubbleSeconds=75,RiskSeconds=150,WatchSeconds=600,PollMs=500;
         public bool TrackReports=true;
         public bool DScanEnabled;
+        public bool AutoCovertReview;
         public Dictionary<string,CovertRecord> Covert=new Dictionary<string,CovertRecord>(StringComparer.OrdinalIgnoreCase);
         public List<string> MarkedDroppers=new List<string>();
         public Dictionary<string,HullReview> HullReviews=new Dictionary<string,HullReview>(StringComparer.OrdinalIgnoreCase);

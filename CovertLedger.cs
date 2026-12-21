@@ -16,7 +16,7 @@ namespace LocalWatch
         public string State="暂无记录",Hull="",Source="";
         public List<int> Trail=new List<int>();
         public int? White,Black,Blops;
-        internal bool Priority;
+        internal bool Priority,ManualReview,AutoReviewEligible;
         internal Threat.ActivityTags Tags;
         // Keep transient verification state on the exact record, not on a name
         // that may have been cleared or retracted while the request was running.
@@ -26,7 +26,7 @@ namespace LocalWatch
         internal string ReviewStatus {get{
             if(SeenTicks<=DeathTicks || SeenTicks<=DismissedTicks)return "";
             if(Verification!="" && (CheckUntil==default(DateTime) || CheckUntil>DateTime.UtcNow))return Verification;
-            return UntilTicks>DateTime.UtcNow.Ticks?"排队核验":"";
+            return (ManualReview || AutoReviewEligible) && UntilTicks>DateTime.UtcNow.Ticks?"排队核验":"";
         }}
         internal string Counters {get{
             var text=Tags.RecordText;
@@ -53,7 +53,7 @@ namespace LocalWatch
             }
             return detail==""?status:status+"\n"+detail;
         }
-        internal void ResetReview(){CheckUntil=default(DateTime);Verification="";VerificationDetail="";}
+        internal void ResetReview(){ManualReview=false;CheckUntil=default(DateTime);Verification="";VerificationDetail="";}
         internal CovertRecord Snapshot()
         {
             var copy=(CovertRecord)MemberwiseClone();
@@ -128,6 +128,24 @@ namespace LocalWatch
             }
             return changed;
         }
+        bool EndSighting(string name,Signal departure)
+        {
+            CovertRecord r;
+            if(!config.Covert.TryGetValue(name,out r) || r.SystemId!=departure.At.Id || r.SeenTicks>departure.Time.Ticks ||
+                r.SeenTicks<=r.DeathTicks || r.State=="已离开" || r.UntilTicks<departure.Time.Ticks)return false;
+            // Keep historical sightings, KM and counters, but detach the live identity.
+            // Replacing the object also invalidates in-flight checks for this visit.
+            r=config.Covert[name]=r.Snapshot();
+            r.State="已离开";r.UntilTicks=Math.Min(r.UntilTicks,departure.Time.Ticks);r.PilotId=0;
+            r.ResetReview();r.Priority=r.AutoReviewEligible=r.Firepower=false;
+            r.BeforePair=0;r.PairSeenTicks=0;
+            if(!r.Manual){r.Rank=0;r.Source="";}
+            long stamp;
+            if(config.AutoBuckets.TryGetValue(name,out stamp) && stamp<=departure.Time.Ticks)RemoveAutoBucket(name);
+            r.BucketDismissedTicks=Math.Max(r.BucketDismissedTicks,departure.Time.Ticks);
+            beforeSightings.Remove(name);
+            return true;
+        }
         internal bool ObservePilots(IEnumerable<Signal> rows,DateTime now)
         {
             bool dirty=false;
@@ -139,8 +157,18 @@ namespace LocalWatch
             foreach(var key in config.Covert.Where(p=>p.Value.Rank<2 && p.Value.RetainTicks<now.AddDays(-1).Ticks).Select(p=>p.Key).ToArray()){
                 config.Covert.Remove(key);dirty=true;
             }
-            foreach(var e in rows.Where(e=>e.At!=null && e.Kind=="危险" && !e.Local && !e.SpecialWatch && !e.KillReport && !e.Wormhole && e.ScanId==null && e.Scan==null && e.Time<=now && e.Time>now.AddSeconds(-Math.Max(600,config.RiskSeconds))).OrderBy(e=>e.Time)){
-                if(e.Time.Ticks<=config.AutoMarksSince)continue;
+            var events=rows.Where(e=>e.At!=null && !e.Local && e.Time<=now && e.Time.Ticks>config.AutoMarksSince &&
+                (e.Kind=="安全" || e.PartialDeparture || (e.Kind=="危险" && !e.SpecialWatch && !e.KillReport && !e.Wormhole && e.ScanId==null && e.Scan==null && e.Time.Ticks>cutoff))).OrderBy(e=>e.Time).ToList();
+            var systems=new Dictionary<int,HashSet<string>>();
+            foreach(var e in events)if(e.Kind=="安全" && e.DuPilot==null && !systems.ContainsKey(e.At.Id))systems[e.At.Id]=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> present;
+            if(systems.Count>0)foreach(var p in config.Covert)if(systems.TryGetValue(p.Value.SystemId,out present))present.Add(p.Key);
+            foreach(var e in events){
+                if(e.DuPilot!=null){dirty|=EndSighting(e.DuPilot,e);continue;}
+                if(e.Kind=="安全"){
+                    foreach(var pilot in systems[e.At.Id])dirty|=EndSighting(pilot,e);
+                    continue;
+                }
                 bool bucket=!e.Inferred && !BucketLossReport(e) && ChannelIntel.BucketReport(e);
                 foreach(var name in e.Targets){
                     if(String.IsNullOrWhiteSpace(name) || name.Length>37 || (e.Observation!=null && !e.Observation.Names.Contains(name,StringComparer.OrdinalIgnoreCase) && !String.Equals(name,e.HullFollowupPilot,StringComparison.OrdinalIgnoreCase)))continue;
@@ -149,6 +177,7 @@ namespace LocalWatch
                     if(!existed)r=config.Covert[name]=new CovertRecord();
                     if(bucket && e.Time.Ticks>r.BucketDismissedTicks && RememberBucket(name,e.Time.Ticks))dirty=true;
                     if(e.Time.Ticks<=Math.Max(r.SeenTicks,r.DeathTicks))continue;
+                    if(systems.TryGetValue(e.At.Id,out present))present.Add(name);
                     SortedDictionary<long,CovertRecord> history;
                     if(!beforeSightings.TryGetValue(name,out history))beforeSightings[name]=history=new SortedDictionary<long,CovertRecord>();
                     history[e.Time.Ticks]=existed?r.Snapshot():null;
@@ -164,25 +193,24 @@ namespace LocalWatch
                     r.UntilTicks=e.Time.AddSeconds(r.Rank>=3?300:r.Priority?180:config.RiskSeconds).Ticks;
                 }
             }
+            foreach(var pair in config.Covert)pair.Value.AutoReviewEligible=CanAutoReview(config.AutoCovertReview,pair.Key,pair.Value,now);
             return dirty;
         }
         internal bool UpdateLedger(IntelFrame frame,List<Signal> rows,DateTime now)
         {
             bool dirty=false;
             var watches=frame.Watches.Where(w=>!String.IsNullOrEmpty(w.Name)).ToLookup(w=>w.Name,StringComparer.OrdinalIgnoreCase);
-            var clear=rows.Where(e=>e.At!=null && e.Kind=="安全" && e.Time<=now).GroupBy(e=>e.At.Id).ToDictionary(g=>g.Key,g=>g.Max(e=>e.Time.Ticks));
             foreach(var pair in config.Covert){
                 var r=pair.Value;
-                if(r.SeenTicks<=r.DeathTicks)continue;
-                var w=watches[pair.Key].FirstOrDefault();long end;
+                if(r.SeenTicks<=r.DeathTicks || r.State=="已离开")continue;
+                var w=watches[pair.Key].FirstOrDefault();
                 long until=r.UntilTicks;string state=r.State;
                 if(w!=null && w.Latest.Time.Ticks==r.SeenTicks){
                     until=w.Until.Ticks;r.Priority=true;
                     if(state!="移动中")state="预警中";
                     if(w.Rank==5 && !w.IsTackle && !r.Manual && r.Rank<3 && r.SeenTicks>r.DismissedTicks){r.BeforePair=r.Rank;r.PairSeenTicks=r.SeenTicks;r.Rank=3;r.Source="轻拦联判";dirty=true;}
-                }else if(clear.TryGetValue(r.SystemId,out end) && end>=r.SeenTicks){state="已离开";until=Math.Min(until,end);}
-                else if(frame.StandDown.Contains(pair.Key)){state="已回退";until=r.SeenTicks+TimeSpan.FromSeconds(config.RiskSeconds).Ticks;}
-                else if(state!="已离开"){
+                }else if(frame.StandDown.Contains(pair.Key)){state="已回退";until=r.SeenTicks+TimeSpan.FromSeconds(config.RiskSeconds).Ticks;}
+                else{
                     until=Math.Min(until,r.SeenTicks+TimeSpan.FromSeconds(config.RiskSeconds).Ticks);
                     if(until<=now.Ticks)state="已失联";
                 }
@@ -204,6 +232,8 @@ namespace LocalWatch
                     var item=new MenuItem{Header=name+(r.Rank>0?(r.Manual?" [手动]":" [自动]"):"")+"   "+r.State+"   "+loc+"   "+seen+"   "+hull+"   "+r.ReviewStatus,
                         ToolTip=String.Join("\n",new[]{r.ReviewStatus,r.Counters,r.Tags.Known?r.Tags.Status:""}.Where(x=>x!="").Distinct())};
                     if(star!=null){var go=new MenuItem{Header="定位最后目击 · "+loc};go.Click+=delegate{Select(star,true);};item.Items.Add(go);}
+                    var review=new MenuItem{Header="手动核验",IsEnabled=r.ActiveAt(now) && !r.ManualReview && !r.Verification.EndsWith("核验中",StringComparison.Ordinal)};
+                    review.Click+=delegate{if(RequestReview(name,r))UpdateOverlay();};item.Items.Add(review);
                     if(r.KillId>0){Star death;var km=new MenuItem{Header="击毁 · "+(Map.Stars.TryGetValue(r.DeathSystem,out death)?death.DisplayName:"")+"  "+DisplayTime.Clock(new DateTime(r.DeathTicks,DateTimeKind.Utc))+" ↗"};km.Click+=delegate{Open(new Battle{Id=r.KillId}.Link);};item.Items.Add(km);}
                     foreach(int rank in new[]{3,2,0}){
                         var mark=new MenuItem{Header=rank==3?"手动确认":rank==2?"手动疑似":"取消标记",IsChecked=rank!=0 && r.Rank==rank};

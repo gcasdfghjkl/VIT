@@ -169,17 +169,20 @@ namespace LocalWatch
         {
             string body=source.Text;
             var mask=body.ToCharArray();var white=body.ToCharArray();var amber=body.ToCharArray();var pilots=new List<string>();
+            // A URL can span several OCR boxes and contain amber path fragments.
+            var addresses=ChannelIntel.Address.Matches(body).Cast<Match>().ToArray();
             var plainWords=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int n=0,begin=-1,last=-1,plainBegin=-1,plainLast=-1;LinkInk ink=LinkInk.Plain;
             for(int i=0;i<=body.Length;i++){
                 if(i<body.Length && !Char.IsLetterOrDigit(body[i]))continue;
                 var w=i==body.Length?null:color[n];
+                bool address=addresses.Any(m=>i>=m.Index && i<m.Index+m.Length);
                 if(plainBegin>=0 && (w==null || w.Ink!=LinkInk.Plain || (w.Gap && color[n-1]!=w) ||
                     linkBreak.IsMatch(body.Substring(plainLast+1,i-plainLast-1)))){
                     CollectPlain(body,plainBegin,plainLast+1,plainWords);
                     plainBegin=-1;
                 }
-                if(begin>=0 && (w==null || w.Ink!=ink || (w.Gap && color[n-1]!=w) ||
+                if(begin>=0 && (w==null || address || w.Ink!=ink || (w.Gap && color[n-1]!=w) ||
                     linkBreak.IsMatch(body.Substring(last+1,i-last-1)))){
                     if(ink==LinkInk.Channel)Hide(mask,begin,last+1);
                     else Classify(map,body,begin,last+1,mask,pilots,known);
@@ -191,7 +194,7 @@ namespace LocalWatch
                     if(ink==LinkInk.Plain){if(plainBegin<0)plainBegin=i;plainLast=i;}
                     else{
                         white[i]='|';
-                        if(ink!=LinkInk.Unknown && begin<0)begin=i;
+                        if(ink!=LinkInk.Unknown && begin<0 && !address)begin=i;
                     }
                     last=i;n++;
                 }

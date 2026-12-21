@@ -53,15 +53,16 @@ namespace LocalWatch
             using(var font=new Font("Segoe UI",21,System.Drawing.FontStyle.Regular,GraphicsUnit.Pixel))
             using(var amber=new SolidBrush(Color.FromArgb(217,141,0)))
             using(var blue=new SolidBrush(Color.FromArgb(104,104,225))){
-                using(var g=Graphics.FromImage(sheet)){
-                    g.Clear(Color.FromArgb(15,16,18));
-                    g.DrawString("Fleet",font,blue,8,12);g.DrawString("Jita",font,amber,76,12);
-                    g.DrawString("Vexor Navy Issue",font,amber,126,12);g.DrawString("nv",font,Brushes.White,307,12);
-                }
-                var ocr=new ScreenReader().ReadImage(sheet,null);
-                var sample=new Signal{Text="Fleet Jita Vexor Navy Issue nv",Pilot="Scout"};
-                Signal parsed;
-                Check(ocr.Rows.Any(row=>row.Any(w=>w.Ink==LinkInk.Channel) && row.Any(w=>w.Ink==LinkInk.Entity)),"WinRT returns both link colors in a synthetic chat row");
+                 using(var g=Graphics.FromImage(sheet)){
+                     g.Clear(Color.FromArgb(15,16,18));
+                     g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                     g.DrawString("Fleet",font,blue,8,12);g.DrawString("Jita",font,amber,76,12);
+                     g.DrawString("Vexor Navy Issue",font,amber,126,12);g.DrawString("nv",font,Brushes.White,307,12);
+                 }
+                 var ocr=new ScreenReader().ReadImage(sheet,null);
+                 var sample=new Signal{Text="Fleet Jita Vexor Navy Issue nv",Pilot="Scout"};
+                 Signal parsed;
+                 Check(ocr.Rows.Any(row=>row.Any(w=>w.Ink==LinkInk.Channel) && row.Any(w=>w.Ink==LinkInk.Entity)),"WinRT returns both link colors in a synthetic chat row");
                 Check(ocr.Match(atlas,new[]{sample},new string[0]).TryGetValue(sample,out parsed) && parsed.At==atlas.Find("Jita") && parsed.Hull=="狂怒者级海军型" && !parsed.Tags.Contains("集结"),"WinRT chat image to file-backed intel");
             }
             var frame=new ScreenFrame();
@@ -123,6 +124,18 @@ namespace LocalWatch
             var pureRes=wf.Match(atlas,new[]{pureWhite},new string[0])[pureWhite];
             Check(pureRes.Colored && pureRes.At==atlas.Find("T-ZWA1") && pureRes.Hull=="剑齿虎级" && pureRes.Targets.Length==0,"pure white OCR line keeps system and ship but excludes white text as pilot ID");
             Func<string,ScreenWord> white=s=>new ScreenWord(s,LinkInk.Plain);
+            var theft=new Signal{Text="T-ZWA1* ESS link! 5:30 left",Time=frame.At,Pilot="Scout",Channel="wc.Vale"};
+            ChannelIntel.Analyze(atlas,theft,false,null,new string[0]);
+            Check(theft.EssTheft && theft.EssDurationSeconds==330 && theft.Targets.Length==0,"plain log ESS timer is not a pilot");
+            var essFrame=new ScreenFrame();essFrame.Rows.Add(new[]{gold("T-ZWA1"),white("ESS link! 5:30 left")});
+            var timerRow=essFrame.Match(atlas,new[]{theft},new string[0])[theft];
+            Check(timerRow.Targets.Length==0 && timerRow.EssDurationSeconds==330 && timerRow.AmberPilots.Length==0,"white ESS timer keeps countdown but supplies no ID");
+            essFrame.Rows[0]=new[]{gold("T-ZWA1"),gold("ESS link! 5:30 left")};
+            var noisy=essFrame.Match(atlas,new[]{theft},new string[0],new[]{"ESS link","left"})[theft];
+            Check(noisy.Targets.Length==0 && noisy.EssDurationSeconds==330,"amber bleed and previously learned ESS tokens cannot form IDs");
+            var addressRow=new Signal{Text="T-ZWA1* Vex Marlow example.org/pilot/BadName nv",Time=frame.At,Pilot="Scout"};
+            essFrame.Rows[0]=new[]{gold("T-ZWA1"),gold("Vex Marlow"),gold("example.org/pilot/BadName"),white("nv")};
+            Check(essFrame.Match(atlas,new[]{addressRow},new string[0])[addressRow].Targets.SequenceEqual(new[]{"Vex Marlow"}),"amber URL path fragments never turn into names");
             var du=new Signal{Text="Vex Marlow DU",DuPilot="Vex Marlow",Pilot="Scout",Time=frame.At,Channel="wc.Vale"};
             var revoke=new ScreenFrame();revoke.Rows.Add(new[]{white(du.Text)});
             var withdrawn=revoke.Match(atlas,new[]{du},new[]{"forbidden"})[du];

@@ -1,5 +1,7 @@
 # VIT UI ↔ Code-Behind Interface Contracts
 
+2.11.3 proposal: add Main.xaml CheckBox `AutoCovertReview` in OptionsBar, bound to `Settings.AutoCovertReview` (default false). Clicking persists the setting and refreshes Tactical.UpdateOverlay(). Existing XAML names and keys remain unchanged.
+
 2.10.8 removal requested by user: Location.xaml removes Portal, Callback, Client, Connect, Pilot and Forget together with Reports.cs bindings and SSO implementation. Retain Heading, Manual, Note, Select, Box, ClearBox, Save and Cancel. Public unauthenticated ESI lookups remain. Lead owns this synchronized change.
 
 2.10.8 additional: Main.xaml ScreenFieldsButton (Button below ScreenLogButton), ScreenFieldsPanel (Border), ScreenFields (TextBlock) for on-demand in-memory matched fields via Tactical.cs. No screenshots saved; no previous names removed.

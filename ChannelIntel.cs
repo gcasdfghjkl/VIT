@@ -32,9 +32,11 @@ namespace LocalWatch
         static readonly Regex bucketDenied=new Regex(@"没有|不是|并非|未见|没在|不踢|没踢|无人在|\b(?:no|not|without)\b",Flags);
         static readonly Regex nvWord=new Regex(@"(?<![a-z0-9])nv(?![a-z0-9])",Flags);
         static readonly Regex unknownHull=new Regex(@"(?:舰型|船型)?不明",Flags);
-        const string departure=@"(?<![a-z0-9])(?:clr|clear(?:ed)?)(?![a-z0-9])|已清|清空|已走";
+        const string departure=@"(?<![a-z0-9])(?:clr|clear(?:ed)?|left\s+local|local\s+empty)(?![a-z0-9])|已清|清空|已走|离开本地|离开了本地";
         static readonly Regex clearReply=new Regex(@"^\s*(?:"+departure+@"|safe|安全)\s*[!！.。]*$",Flags);
-        internal static bool IsReportCue(string word){return IsHedgeWord(word) || IsWormholeText(word) || clearReply.IsMatch(word) || nvWord.IsMatch(word) || inquiry.IsMatch(word) || tacticalCue.IsMatch(word) || bucketWord.IsMatch(word) || word.Equals("K162",StringComparison.OrdinalIgnoreCase);}
+        static readonly Regex systemWords=new Regex(@"(?<![a-z0-9'._-])(?:ess|link(?:ed|ing)?|left|remaining|countdown|timer|system|channel|motd|isk|https?|www|url|showinfo|dscan|zkillboard|\d+(?:min(?:s|utes?)?|m|s|sec(?:s|onds?)?))(?![a-z0-9'_-]|\.[a-z0-9])|\d+\s*[:：]\s*\d+",Flags);
+        internal static readonly Regex Address=new Regex(@"(?<![a-z0-9._-])(?:[a-z]+://|www\.|(?:[a-z0-9-]+\.)+(?:com|net|org|info|io|gg|cn|ru|xyz|app|tools)\b)[^\s|<>]*",Flags);
+        internal static bool IsReportCue(string word){return systemWords.IsMatch(word) || Address.IsMatch(word) || IsHedgeWord(word) || IsWormholeText(word) || clearReply.IsMatch(word) || nvWord.IsMatch(word) || inquiry.IsMatch(word) || tacticalCue.IsMatch(word) || bucketWord.IsMatch(word) || word.Equals("K162",StringComparison.OrdinalIgnoreCase);}
         static readonly Regex localClear=new Regex(departure,Flags);
         static readonly Regex duReply=new Regex(@"^\s*(?<name>[a-z0-9_][a-z0-9'._ -]*?)(?:\s*\*\s*[+＋]?\s*|\s*[+＋]\s*|\s+)du\s*[!.！。]*$",Flags);
         public static string ClearState(Signal e){return e.DuPilot==null && localClear.IsMatch(e.Text??"")?"离开本地":"去向不明";}
@@ -527,8 +529,9 @@ namespace LocalWatch
             var jumpMatch=map==null || direction.Success?Match.Empty:jumpPrefix.Match(message.Text);
             if(!clear && jumpMatch.Success){
                 var prevJump=earlier.LastOrDefault(e=>e.Channel==message.Channel &&
-                    ((e.At!=null && e.Kind=="危险") || (e.Pilot==message.Pilot && (e.Targets.Length>0 || e.Hull!=""))) &&
+                    (e.Kind=="安全" || e.PartialDeparture || (e.At!=null && e.Kind=="危险") || (e.Pilot==message.Pilot && (e.Targets.Length>0 || e.Hull!=""))) &&
                     message.Time>=e.Time && (message.Time-e.Time).TotalSeconds<=120);
+                if(prevJump!=null && (prevJump.Kind=="安全" || prevJump.PartialDeparture))prevJump=null;
                 var anchor=prevJump==null?null:prevJump.At;
                 var dest=ResolvePrefix(map,jumpMatch.Groups["sys"].Value,anchor)??message.At;
                 if(dest!=null){
@@ -694,6 +697,7 @@ namespace LocalWatch
                 string targetName=entry.Targets[0];
                 for(int i=earlier.Count-1;i>=0;i--){
                     var cand=earlier[i];
+                    if(cand.At==entry.At && (cand.Kind=="安全" || cand.PartialDeparture))break;
                     if(cand.Channel!=entry.Channel || cand.At!=null || cand.Kind!="危险")continue;
                     if(entry.Time<cand.Time || (entry.Time-cand.Time).TotalSeconds>180)break;
                     if(cand.Targets.Length==1 && String.Equals(cand.Targets[0],targetName,StringComparison.OrdinalIgnoreCase)){
@@ -708,8 +712,9 @@ namespace LocalWatch
             Signal prev=null;
             for(int i=earlier.Count-1;i>=0;i--){
                 var cand=earlier[i];
-                if(cand.At!=entry.At || cand.Channel!=entry.Channel)continue;
-                if(cand.Kind=="安全")return;
+                if(cand.At!=entry.At)continue;
+                if(cand.Kind=="安全" || cand.PartialDeparture)return;
+                if(cand.Channel!=entry.Channel)continue;
                 if(cand.Kind=="危险" && entry.Time>=cand.Time && (entry.Time-cand.Time).TotalSeconds<=150){prev=cand;break;}
             }
             if(prev==null)return;
@@ -774,6 +779,7 @@ namespace LocalWatch
         {
             var danger=new Dictionary<Tuple<Star,string>,int>();
             var latest=new Dictionary<Tuple<Star,string>,int>();
+            var ended=new Dictionary<int,int>();
             var clues=new Dictionary<string,Dictionary<string,Signal>>(StringComparer.OrdinalIgnoreCase);
             int absolute=-1;
             var earlier=new List<Signal>(3);
@@ -789,19 +795,21 @@ namespace LocalWatch
                     continue;
                 }
                 var key=Tuple.Create(item.At,item.Channel);
-                int prev;
+                int prev,boundary;
+                if(item.Kind=="安全" || item.PartialDeparture)ended[item.At.Id]=i;
                 if(item.Kind=="危险"){
                     if(danger.TryGetValue(key,out prev) && (item.Time-history[prev].Time).TotalSeconds<=150){
                         history[i]=item=item.Clone();
                         history[prev]=history[prev].Clone();
                         int local=latest[key];
+                        if(ended.TryGetValue(item.At.Id,out boundary) && boundary>local)local=boundary;
                         earlier.Clear();
                         if(absolute>=0 && absolute<local)earlier.Add(history[absolute]);
                         earlier.Add(history[local]);
                         if(absolute>local)earlier.Add(history[absolute]);
                         Signal clue;
                         if(item.Targets.Length==1 && clues.TryGetValue(item.Targets[0],out channels) &&
-                            channels.TryGetValue(item.Channel??"",out clue))earlier.Add(clue);
+                            channels.TryGetValue(item.Channel??"",out clue) && (!ended.TryGetValue(item.At.Id,out boundary) || clue.Time>history[boundary].Time))earlier.Add(clue);
                         ReconcileLocal(item,earlier);
                     }
                     danger[key]=i;
@@ -862,6 +870,7 @@ namespace LocalWatch
                     e.AmberPilots=linkedPilots==null?new string[0]:(string[])linkedPilots.Clone();
                     e.ColorMask=masked;
                 }
+                e.AmberPilots=e.AmberPilots.Where(p=>!String.IsNullOrWhiteSpace(p) && !systemWords.IsMatch(p) && !Address.IsMatch(p)).ToArray();
                 masked=e.ColorMask;linkedPilots=e.AmberPilots;skipTextPilots=true;
                 // Names are already masked. A known name in the remaining white
                 // text must not hide a hull or a system from the tactical parser.
@@ -876,7 +885,7 @@ namespace LocalWatch
                 var du=duReply.Match(normalized);
                 if(du.Success && (knownPilots==null || !knownPilots.Contains(normalized))){
                     string name=du.Groups["name"].Value.Trim();
-                    if(String.Equals(name,"alt",StringComparison.OrdinalIgnoreCase))return;
+                    if(String.Equals(name,"alt",StringComparison.OrdinalIgnoreCase) || systemWords.IsMatch(name) || Address.IsMatch(name))return;
                     // The marker must be outside the amber link; never promote
                     // a white name (or the prefix of a longer linked name).
                     bool linked=linkedPilots!=null && linkedPilots.Length==1 && String.Equals(linkedPilots[0],name,StringComparison.OrdinalIgnoreCase);
@@ -1010,6 +1019,7 @@ namespace LocalWatch
             // Strip only hard tactical delimiters & counts (never chop middle of spaced pilot names like "Black Out" or "The Reaper").
             string cleaned=hardDelimWords.Replace(multiWordNoise.Replace(numbers.Replace(unsafeText.Replace(text,"|"),"|"),"|"),"|");
             cleaned=tacticalCue.Replace(cleaned,"|");
+            cleaned=systemWords.Replace(Address.Replace(cleaned,"|"),"|");
             if(cleaned.Contains("不明"))cleaned=unknownHull.Replace(cleaned,"|");
             if(excludedIdWords==null && e.PlainWords!=null && e.PlainWords.Length>0)
                 excludedIdWords=new HashSet<string>(e.PlainWords,StringComparer.OrdinalIgnoreCase);
@@ -1287,7 +1297,8 @@ namespace LocalWatch
                             if((e.Time-prev.Time).TotalSeconds>180 || (cleared.ContainsKey(e.At.Id) && cleared[e.At.Id]>=prev.Time))stops.Clear();
                             else{stops[stops.Count-1]=e;continue;}
                         }
-                        else if(e.Time<=prev.Time || (e.Time-prev.Time).TotalSeconds>180 || !prev.At.Gates.Contains(e.At.Id))stops.Clear();
+                        else if(e.Time<=prev.Time || (e.Time-prev.Time).TotalSeconds>180 || !prev.At.Gates.Contains(e.At.Id) ||
+                            (cleared.ContainsKey(prev.At.Id) && cleared[prev.At.Id]>=prev.Time))stops.Clear();
                         else if(current.ContainsKey(prev.At.Id) && current[prev.At.Id]==prev && prev.Targets.Length==1 && (prev.Quantity==""||prev.Quantity=="1"||prev.Quantity=="+1"))current.Remove(prev.At.Id);
                     }
                     if(stops.Count>0)track.LastMove=e.Time;

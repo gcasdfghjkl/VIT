@@ -23,9 +23,9 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
-[assembly: AssemblyVersion("2.11.2.0")]
-[assembly: AssemblyFileVersion("2.11.2.0")]
-[assembly: AssemblyInformationalVersion("2.11.2")]
+[assembly: AssemblyVersion("2.11.3.0")]
+[assembly: AssemblyFileVersion("2.11.3.0")]
+[assembly: AssemblyInformationalVersion("2.11.3")]
 
 namespace LocalWatch
 {
@@ -421,10 +421,13 @@ namespace LocalWatch
             var left=Main.Get<CheckBox>("EdgeLeft");
             left.IsChecked=config.EdgeLeft;
             left.Click+=delegate{config.EdgeLeft=left.IsChecked==true;if(edge!=null){edge.Close();edge=null;}Save();};
-            var scans=Main.Get<CheckBox>("DScanEnabled");
-            scans.IsChecked=config.DScanEnabled;
-            scans.Click+=delegate{config.DScanEnabled=scans.IsChecked==true;Tactical.ResetScans();Save();};
-            Main.Get<Button>("TestWormhole").Click+=delegate{Play(1,Cue.Wormhole);ShowEdge(Cue.Wormhole,1,"4-HWWF  /  试听","侦察员  ·  发现虫洞");};
+             var scans=Main.Get<CheckBox>("DScanEnabled");
+             scans.IsChecked=config.DScanEnabled;
+             scans.Click+=delegate{config.DScanEnabled=scans.IsChecked==true;Tactical.ResetScans();Save();};
+             var covertReview=Main.Get<CheckBox>("AutoCovertReview");
+             covertReview.IsChecked=config.AutoCovertReview;
+             covertReview.Click+=delegate{config.AutoCovertReview=covertReview.IsChecked==true;Save();Tactical.UpdateOverlay();};
+             Main.Get<Button>("TestWormhole").Click+=delegate{Play(1,Cue.Wormhole);ShowEdge(Cue.Wormhole,1,"4-HWWF  /  试听","侦察员  ·  发现虫洞");};
             var lossToggle=Main.Get<CheckBox>("BigLossAlerts");
             lossToggle.IsChecked=config.BigLossAlerts;
             lossToggle.Click+=delegate{config.BigLossAlerts=lossToggle.IsChecked==true;Save();};
