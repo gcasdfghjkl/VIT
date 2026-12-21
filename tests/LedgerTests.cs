@@ -6,11 +6,50 @@ namespace LocalWatch
 {
     partial class Tests
     {
+        static void ReviewTriggerChecks(Universe atlas,Tactical t,Settings config,DateTime now)
+        {
+            var book=new LogBook(atlas);
+            Func<string,int,Signal> report=(text,seconds)=>{
+                var entry=book.Parse("[ "+now.ToString("yyyy.MM.dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)+" ] Observer > "+text,"Reader",null,false);
+                entry.Time=now.AddSeconds(seconds);return entry;
+            };
+            const string bare="4-HWWF CedarFox nv";
+            var first=report(bare,-20);var second=report(bare,-18);var third=report(bare,-16);
+            var staging=report("霍尔吉森 12人 blops forming: AmberFin, HazelBee, LimeAnt, SnowJay, AshFox",-19);
+            t.ObservePilots(new[]{staging},now);
+            Check(!t.Candidates().Any(),"Horkkisen honors opt-in");
+            config.AutoCovertReview=true;
+            var inferred=report(bare,-17);inferred.Inferred=true;
+            var rows=new[]{first,second,second.Clone(),inferred,staging};
+            t.ObservePilots(rows,now);t.ObservePilots(rows,now);
+            Check(t.Candidates().Count()==5 && t.Candidates().All(n=>staging.Targets.Contains(n)),"every staging pilot queues despite unmatched count; inference and replay do not count");
+            t.ObservePilots(new[]{third},now);
+            var r=config.Covert["CedarFox"];
+            Check(r.PilotId==0 && r.ReviewStatus=="排队核验" && t.Candidates().Count()==6 && t.Candidates().Last()=="CedarFox","third distinct report queues an unknown pilot behind Horkkisen");
+            r.CheckUntil=now.AddMinutes(1);Check(!t.Candidates().Contains("CedarFox"),"bare streak respects retry time");r.ResetReview();
+            r.DeathTicks=second.Time.Ticks;Check(!t.Candidates().Contains("CedarFox"),"late death invalidates earlier reports");
+            t.ObservePilots(new[]{report(bare,-15),report("4-HWWF CedarFox Vexor",-14),report(bare,-13),report(bare,-12)},now);
+            Check(!t.Candidates().Contains("CedarFox"),"reported hull resets streak");
+            t.ObservePilots(new[]{report("4-HWWF clr",-11),report(bare,-10),report("Horkkisen clr",-9)},now);
+            Check(!t.Candidates().Any(),"clear ends staging and resets ordinary streak");
+            t.ObservePilots(new[]{report("Horkkisen PineFox Vexor",-8)},now);
+            Check(t.Candidates().Single()=="PineFox","ordinary ship in Horkkisen needs no prior ID");
+            t.ObservePilots(new[]{report("4-HWWF PineFox Vexor",-7)},now);
+            Check(t.Candidates().Single()=="PineFox","moving before the queue drains keeps the Horkkisen request");
+            var moving=config.Covert["PineFox"];
+            Check(!Tactical.CanAutoReview(true,"PineFox",moving,new DateTime(moving.HorkUntil,DateTimeKind.Utc)),"a move cannot extend the staging authorization");
+            t.ObservePilots(new[]{report(bare,-7),report(bare,-6)},now);
+            Check(t.Candidates().Contains("CedarFox"),"new three-alert streak after clear");
+            t.ObservePilots(new[]{report(bare,601)},now.AddSeconds(601));
+            Check(!Tactical.CanAutoReview(true,"CedarFox",config.Covert["CedarFox"],now.AddSeconds(601)),"expired sightings cannot complete a new streak");
+            config.Covert.Clear();config.AutoCovertReview=false;
+        }
         static void LedgerChecks(Universe atlas)
         {
             var now=DateTime.UtcNow;
             var config=new Settings();var board=new Dashboard(config,false,atlas);
             var t=board.Tactical;
+            ReviewTriggerChecks(atlas,t,config,now);
             const string name="Vex Marlow";
             var e=new Signal{Time=now,At=atlas.Stars.Values.First(),Targets=new[]{name},Kind="危险",Text="PRIVATE REPORT",Hull=Ships.Name(33697)};
             var rows=new[]{e}.ToList();

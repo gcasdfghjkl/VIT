@@ -317,6 +317,15 @@ namespace LocalWatch
             var now=DateTime.UtcNow;
             string header="[ "+now.ToString("yyyy.MM.dd HH:mm:ss",System.Globalization.CultureInfo.InvariantCulture)+" ] Vex Marlow > ";
             Func<string,Signal> parse=text=>book.Parse(header+text,"Observer",null,false);
+            var staging=parse("霍尔吉森 12人 blops forming: CedarFox, AmberFin, HazelBee, LimeAnt, SnowJay, Vex Marlow");
+            Check(staging.SpecialWatch && staging.Kind=="危险" && staging.Targets.SequenceEqual(new[]{"CedarFox","AmberFin","HazelBee","LimeAnt","SnowJay"}),"Horkkisen keeps every explicit pilot, not reporter, forming cue or count");
+            var departure=parse("Horkkisen blops fleet undocking moving to 4-HWWF");
+            ChannelIntel.ReconcileWithHistory(departure,new[]{staging}.ToList());
+            Check(departure.SpecialWatch && departure.Targets.Length==0 && departure.SpecialTag.Contains("出发"),"Horkkisen movement prose does not invent or inherit IDs");
+            Check(parse("Hork CedarFox nv").Targets.Single()=="CedarFox" && parse("霍尔吉森加人 AmberFin").Targets.Single()=="AmberFin","staging aliases and adjacent activity words are not pilot names");
+            var amberHork=new Signal{Colored=true,Text="Horkkisen CedarFox WhiteFox",Pilot="Observer"};
+            ChannelIntel.Analyze(atlas,amberHork,false,null,new string[0],"Horkkisen |||||||| WhiteFox",new[]{"CedarFox"},true);
+            Check(amberHork.Targets.SequenceEqual(new[]{"CedarFox"}),"Horkkisen honors screen exclusions");
             foreach(var word in new[]{"WH","wh","Wormhole","worm hole","虫洞","洞","有洞","4-HWWF WH","4-HWWF 有洞"}){
                 var s=parse(word);
                 Check(s.Wormhole && s.Kind=="虫洞" && s.Targets.Length==0 && s.Hull=="","wormhole activity without a false contact: "+word+" / "+s.Kind);

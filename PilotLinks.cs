@@ -13,8 +13,8 @@ namespace LocalWatch
         bool verifyWatches,checking,openingPilot;
         internal static bool CanAutoReview(bool enabled,string name,CovertRecord record,DateTime now)
         {
-            return enabled && record.ActiveAt(now) && record.HullTicks==record.SeenTicks &&
-                CovertRules.ReviewHull(record.Hull) && (record.PilotId>0 || Lookup.KnownId(name)>0);
+            return enabled && record.ActiveAt(now) && (record.HorkReviewAt(now) || record.RepeatedBare ||
+                (record.HullTicks==record.SeenTicks && CovertRules.ReviewHull(record.Hull) && (record.PilotId>0 || Lookup.KnownId(name)>0)));
         }
         internal bool RequestReview(string name,CovertRecord record)
         {
@@ -28,7 +28,7 @@ namespace LocalWatch
             var now=DateTime.UtcNow;
             return config.Covert.Where(p=>!String.IsNullOrWhiteSpace(p.Key) && p.Value.ActiveAt(now) && p.Value.CheckUntil<=now &&
                 (p.Value.ManualReview || CanAutoReview(config.AutoCovertReview,p.Key,p.Value,now)))
-                .OrderByDescending(p=>p.Value.ManualReview).ThenByDescending(p=>p.Value.Priority).ThenBy(p=>p.Value.CheckUntil)
+                .OrderByDescending(p=>p.Value.ManualReview).ThenByDescending(p=>p.Value.HorkReviewAt(now)).ThenByDescending(p=>p.Value.Priority).ThenBy(p=>p.Value.CheckUntil)
                 .ThenByDescending(p=>p.Value.SeenTicks).Select(p=>p.Key);
         }
         bool StillTracking(string name,CovertRecord record,bool manual)

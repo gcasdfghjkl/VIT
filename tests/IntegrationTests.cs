@@ -57,7 +57,7 @@ namespace LocalWatch
             var ranges=new Settings();
             Check(Enumerable.Range(0,10).Select(ranges.RangeTone).SequenceEqual(new[]{3,3,3,2,2,1,1,0,0,0})&&ranges.RangeTone(-1)==0,"distance-only default bands");
             var upgrade=Settings.Parse(codec.Serialize(new Settings{Version=2,UrgentJumps=2,MediumJumps=5,SoundJumps=8}));
-            Check(upgrade.Version==3 && upgrade.RangeTone(2)==3 && upgrade.RangeTone(4)==2 && upgrade.RangeTone(6)==1 && upgrade.RangeTone(7)==0,"upgrade old alarm bands");
+            Check(upgrade.Version==4 && upgrade.RangeTone(2)==3 && upgrade.RangeTone(4)==2 && upgrade.RangeTone(6)==1 && upgrade.RangeTone(7)==0,"upgrade old alarm bands");
             var customized=Settings.Parse(codec.Serialize(new Settings{Version=2,UrgentJumps=1,MediumJumps=3,SoundJumps=7}));
             Check(customized.RangeTone(2)==2&&customized.SoundJumps==7,"keep custom alarm thresholds");
             var customRanges=Settings.Parse(codec.Serialize(new Settings{UrgentJumps=1,MediumJumps=4,SoundJumps=6,ChannelSound=false,MarkedDroppers=new System.Collections.Generic.List<string>{"Vex Marlow","VEX MARLOW"}}));
@@ -86,6 +86,11 @@ namespace LocalWatch
             var atlas=tactical.Map;
             Check(atlas.Stars.Count==8490 && atlas.Stars.Values.Count(s=>s.Plotted)==5485,"full SDE");
             var jita=atlas.Find("Jita");var tama=atlas.Find("Tama");
+            var arrival=new Signal{Time=DateTime.UtcNow,At=jita,Text="Jita CedarFox nv",Kind="危险"};
+            var correction=arrival.Clone();correction.Colored=true;correction.Summary="changed";
+            Check(tactical.NewReports(new[]{arrival,correction},arrival.Time).Count==1 && tactical.NewReports(new[]{correction},arrival.Time.AddSeconds(2)).Count==0,"only a new report starts animation; rescans and corrections do not");
+            var delayed=arrival.Clone();delayed.Text="older alert";
+            Check(tactical.NewReports(new[]{delayed},arrival.Time.AddSeconds(16)).Count==0,"historical alerts do not animate on load");
             Check(atlas.Find("吉他")==jita && jita.Id==30000142 && jita.Gates.Length==7 && jita.Region=="伏尔戈","SDE bilingual names and official Chinese region");
             Check(atlas.Find("4-HWWF").Region=="静寂谷" && atlas.Find("W6VP-Y").Region=="特布特" && atlas.Find("FDZ4-A").Region=="对舞之域" &&
                 atlas.Find("Amarr").Region=="多美" && atlas.Find("Dodixie").Region=="金纳泽" && atlas.Find("Tash-Murkon Prime").Region=="塔什蒙贡","official CCP Chinese region names");
@@ -184,7 +189,8 @@ namespace LocalWatch
                 var jointFrame=joint272(new[]{scout272,tackle272(d,3)});
                 Check(jointFrame.Watches.Any(w=>w.Confirmed && w.Name=="Vex Marlow")== (d<=2),"covert pair gate distance "+d+" "+String.Join(";",jointFrame.Watches.Select(w=>w.Detail)));
             }
-            foreach(var invalid in new[]{tackle272(1,158),tackle272(2,-1),parseReport("4-HWWF no Sabre",1),parseReport("4-HWWF PilotTwo Onyx",2)})
+            Check(joint272(new[]{scout272,tackle272(1,Settings.DefaultRiskSeconds+7)}).Watches.Any(w=>w.Confirmed),"last second of ordinary alert still overlaps the scout");
+            foreach(var invalid in new[]{tackle272(1,Settings.DefaultRiskSeconds+8),tackle272(2,-1),parseReport("4-HWWF no Sabre",1),parseReport("4-HWWF PilotTwo Onyx",2)})
                 Check(!joint272(new[]{scout272,invalid}).Watches.Any(w=>w.Confirmed),"no invalid pair "+invalid.Text);
             var dictor272=tackle272(2,5);
             Check(!joint272(new[]{scout272,dictor272,parseReport(dictor272.At.Name+" clr",1)}).Watches.Any(w=>w.Confirmed),"clr ends pairing");
@@ -304,7 +310,7 @@ namespace LocalWatch
             Check(IntelFrame.Build(new[]{parseReport("4-HWWF Prospect?",0),parseReport("4-HWWF kill: Prospect",0)},now,45,true).Watches.Count==0,"questions and kill links are not watches");
             var followup=parseReport("投子",40);ChannelIntel.Context(followup,new[]{one}.ToList());
             Check(followup.At==one.At && followup.Targets.SequenceEqual(one.Targets) && followup.Inferred,"related follow-up");
-            var oldDanger=parseReport("T-ZWA1* Vex Marlow nv",149);
+            var oldDanger=parseReport("T-ZWA1* Vex Marlow nv",179);
             Check(IntelFrame.Build(new[]{oldDanger},now,75,true).Strength[one.At.Id]<.01 &&
                 !IntelFrame.Build(new[]{oldDanger},now.AddSeconds(1),75,true).Risk.Any(),"comet fades then expires without clr");
             Check(IntelFrame.Build(new[]{oldDanger,one},now,75,true).Strength[one.At.Id]>.5,"renew by new report");
@@ -375,7 +381,14 @@ namespace LocalWatch
             ChannelIntel.Context(unrelated,trip.Take(1).ToList());
             Check(unrelated.At==null,"unrelated clear not applied");
             var cfg=Settings.Parse("{\"Version\":2}");
-            Check(cfg.EffectiveChannels()=="wc.Vale" && cfg.BubbleSeconds==75 && cfg.TrackReports,"default intel rules");
+            Check(cfg.EffectiveChannels()=="wc.Vale" && cfg.BubbleSeconds==90 && cfg.RiskSeconds==180 && cfg.TrackReports,"default intel rules");
+            var moved=Settings.Parse(codec.Serialize(new Settings{Version=3,BubbleSeconds=75,RiskSeconds=150}));
+            Check(moved.BubbleSeconds==90 && moved.RiskSeconds==180,"upgrade old intel defaults");
+            moved.BubbleSeconds=75;moved.RiskSeconds=150;
+            var restoredTimes=Settings.Parse(codec.Serialize(moved));
+            Check(restoredTimes.BubbleSeconds==75 && restoredTimes.RiskSeconds==150,"legacy durations may be explicitly selected again");
+            var customTimes=Settings.Parse(codec.Serialize(new Settings{Version=3,BubbleSeconds=48,RiskSeconds=192}));
+            Check(customTimes.BubbleSeconds==48 && customTimes.RiskSeconds==192,"keep custom durations");
             cfg.ChannelKeys="";Check(cfg.EffectiveChannels()=="","explicit opt out");
             var rulesPath=Path.Combine("check","intel-logs");
             Directory.CreateDirectory(rulesPath);
@@ -781,7 +794,7 @@ namespace LocalWatch
             tactical.PaintFeed(true);
             Check(((KillRow)feed.Items[0]).Type=="掘金者级" && chart.Losses.First(l=>l.At==nfm).Hull=="掘金者级" && !chart.Losses.Any(l=>l.At==atlas.Find("T-ZWA1")) && chart.Intel.Watches.Count==0,"local zKB Chinese ship lookup and separate loss bubble");
             Check(chart.Hits.ContainsKey(nfm.Id) && !chart.Hits.ContainsKey(atlas.Find("T-ZWA1").Id),"#7 kill red dot retained for 2 minutes only");
-            chart.ExpireKills(DateTime.UtcNow.AddSeconds(76));
+            chart.ExpireKills(DateTime.UtcNow.AddSeconds(Settings.DefaultBubbleSeconds+1));
             Check(chart.Losses.Count==0 && chart.Hits[nfm.Id]==1,"loss bubble independent of 2-minute hit dot");
             foreach(int beaconId in new[]{60244,92183})tactical.Add(new Battle{Id=beaconId,SystemId=h5.Id,ShipId=beaconId,Time=DateTime.UtcNow});
             tactical.PaintFeed(true);

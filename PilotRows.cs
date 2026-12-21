@@ -16,16 +16,18 @@ namespace LocalWatch
             foreach(var mark in ReviewMarks)if(mark.Item1.Contains(point))return mark.Item2;
             return null;
         }
-        void DrawReviewHit(string name,string status,string label,Point at,double size,double width)
+        internal bool AutoReviewEnabled;
+        internal string VisibleReview(CovertRecord record)
         {
-            if(String.IsNullOrEmpty(status))return;
-            var text=Note(label,ReviewColor(label),size,width);
-            AddReviewHit(name,status,new Rect(at.X,at.Y,text.Width,text.Height));
+            string status=record==null?"":record.ReviewStatus;
+            return status!=""?status:AutoReviewEnabled?"未触发":"未启动";
         }
         void AddReviewHit(string name,string status,Rect hit)
         {
             var record=RowRecord(name);
-            string help=record==null?status:record.ReviewHelp(status);
+            string help=status=="未启动"?"未启动 · 可在声音与预警设置中开启自动隐投核验。":
+                status=="未触发"?"未触发 · 自动隐投核验已开启，当前没有待处理的核验或有效结果。":
+                record==null?status:record.ReviewHelp(status);
             ReviewMarks.Add(Tuple.Create(hit,name+"\n"+help));
         }
         static readonly PilotTag[] AllTags={PilotTag.Dropper,PilotTag.Gang,PilotTag.Harmless};
@@ -92,41 +94,37 @@ namespace LocalWatch
             var p=new PilotLayout{Name=name,Watch=watch,Record=record,Meta=RowMeta(watch,record),Whaler=watch!=null && watch.Whaler};
             p.Height=p.Whaler || p.Meta!=""?34:20;
             p.History=HasHistory(watch,record) && !(report.Targets.Length==1 && watch!=null && watch.Confirmed);
-            // A single focused contact already has a status footer.
-            p.Status=record!=null && (watch==null || report.Targets.Length>1 || watch.Interdictor!=null)?record.ReviewStatus:"";
-            if(p.Status!=""){
-                string label=ShortReview(p.Status,watch,record);
-                p.Review=Note(label,ReviewColor(label),11,36);
-            }
+            p.Status=VisibleReview(record);
+            string label=ShortReview(p.Status,watch,record);
+            p.Review=Note(label,ReviewColor(label),11,36);
             if(report.Colored)p.Enhanced=Note("[增]","#67E8F9",11,26);
             bool favorite=IsFavorite(name);
             p.Caption=favorite?"★ "+name:name;
             p.Color=favorite?"#FFE081":p.History?"#FFF4FF":"#93DBFF";
-            p.Reserve=TagGap+(p.History?21:0)+(p.Review==null?0:p.Review.Width+6)+(p.Enhanced==null?0:p.Enhanced.Width+6);
+            p.Reserve=TagGap+(p.History?21:0)+p.Review.Width+6+(p.Enhanced==null?0:p.Enhanced.Width+6);
             p.PreferredWidth=TagBarWidth+p.Reserve+Math.Max(20,Note(p.Caption,p.Color,13,344).Width);
             return p;
         }
         internal string PilotHover(string name)
         {
-            var record=RowRecord(name);
-            string status=record==null?"":record.ReviewStatus;
-            return name+(status==""?"":"  ·  "+status)+"  ·  左键打开 zKillboard  ·  右键"+(IsFavorite(name)?"取消":"添加")+"特别关注";
+            return name+"  ·  "+VisibleReview(RowRecord(name))+"  ·  左键打开 zKillboard  ·  右键"+(IsFavorite(name)?"取消":"添加")+"特别关注";
         }
         internal static string ReviewColor(string label)
         {
             return label=="疑隐投"?"#FF967A":label=="低嫌疑"?"#76E8C4":
-                label=="待核验" || label=="核验中"?"#D1D5DB":"#FFD479";
+                label=="未启动" || label=="未触发"?"#B8BDD0":label=="待核验" || label=="核验中"?"#D1D5DB":"#FFD479";
         }
         internal static string ShortReview(string status,PilotWatch watch=null,CovertRecord record=null)
         {
+            if(status=="未启动" || status=="未触发")return status;
+            if(status=="排队核验" || status=="等待核验")return "待核验";
+            if(status.Contains("核验中"))return "核验中";
             // Verification describes source coverage; use the existing evidence ranks for risk.
             if((watch!=null && watch.Rank>0 && !watch.IsTackle) || (record!=null && record.Rank>=2))return "疑隐投";
             if(status=="已核验")return record!=null && record.ReviewStatus==status && record.Tags.Verification==status && record.Tags.Rank<2?"低嫌疑":"待复核";
-            if(status=="排队核验" || status=="等待核验")return "待核验";
             if(status.Contains("限流"))return "限流中";
             if(status.Contains("字段不全"))return "待复核";
             if(status.Contains("部分核验"))return "待复核";
-            if(status.Contains("核验中"))return "核验中";
             if(status.Contains("未匹配"))return "未匹配";
             if(status.Contains("不符"))return "不匹配";
             if(status.Contains("超时"))return "已超时";

@@ -522,6 +522,7 @@ namespace LocalWatch
         {
             if(message.Local || message.KillReport || message.Wormhole || (message.Kind!="发言" && message.Kind!="安全" && message.Kind!="危险"))return;
             if(message.DuPilot!=null){ResolveDu(message,earlier);return;}
+            if(message.SpecialWatch)return; // A destination is not the source of this Horkkisen report.
             bool clear=clearReply.IsMatch(message.Text);
             // Jump prefix follow-up (e.g. "jump h-5" after an active report or pilot+hull line) resolves target system and carries forward pilot/ship.
             var direction=message.SpecialTag.StartsWith("前往 ",StringComparison.Ordinal)?wentTo.Match(message.Text):Match.Empty;
@@ -709,6 +710,8 @@ namespace LocalWatch
                     }
                 }
             }
+            // Keep exact-name clues above, but never borrow another staging roster.
+            if(entry.SpecialWatch && entry.At.Id==HorkkisenId)return;
             Signal prev=null;
             for(int i=earlier.Count-1;i>=0;i--){
                 var cand=earlier[i];
@@ -1017,6 +1020,7 @@ namespace LocalWatch
             }
             if(direction.Success && !hork)SetDirection(map,e,direction,e.At??current);
             // Strip only hard tactical delimiters & counts (never chop middle of spaced pilot names like "Black Out" or "The Reaper").
+            if(hork)text=horkName.Replace(horkDepart.Replace(horkAdd.Replace(text,"|"),"|"),"|");
             string cleaned=hardDelimWords.Replace(multiWordNoise.Replace(numbers.Replace(unsafeText.Replace(text,"|"),"|"),"|"),"|");
             cleaned=tacticalCue.Replace(cleaned,"|");
             cleaned=systemWords.Replace(Address.Replace(cleaned,"|"),"|");
@@ -1032,7 +1036,7 @@ namespace LocalWatch
                 // Color-verified line: ONLY amber entity links become pilot IDs; white words are strictly excluded.
                 if(linkedPilots!=null && linkedPilots.Length>0){
                     // A repeated white spelling does not invalidate a separate amber span.
-                    roster=linkedPilots.Select(CleanLinkedPilot).Where(p=>p.Length>=3 && !String.Equals(p,"alt",StringComparison.OrdinalIgnoreCase) && (e.Colored || !IsExcludedWhiteId(p,excludedIdWords))).Distinct(StringComparer.OrdinalIgnoreCase).Take(17).ToArray();
+                    roster=linkedPilots.Select(CleanLinkedPilot).Where(p=>p.Length>=3 && !String.Equals(p,"alt",StringComparison.OrdinalIgnoreCase) && (e.Colored || !IsExcludedWhiteId(p,excludedIdWords))).Distinct(StringComparer.OrdinalIgnoreCase).Take(hork?Int32.MaxValue:17).ToArray();
                     e.Targets=roster.Take(4).ToArray();
                     candidates=e.Targets;
                 }else{
@@ -1049,6 +1053,7 @@ namespace LocalWatch
                 foreach(string rawSeg in segments){
                     string seg=spaces.Replace(rawSeg.Trim().Trim('+','-','^','*').Trim()," ");
                     seg=TrimSegmentSoftEdges(seg,knownPilots);
+                    if(hork && casualChatWords.Contains(seg))continue;
                     if(seg.Length<3 || !latinLetter.IsMatch(seg) || distancePrefix.IsMatch(seg))continue;
                     if(keywords.Contains(seg,StringComparer.OrdinalIgnoreCase) || IsExcludedWhiteId(seg,excludedIdWords))continue;
                     int wordCount=seg.Split(' ').Length;
@@ -1070,7 +1075,7 @@ namespace LocalWatch
                         if(rawAmbiguous=="")rawAmbiguous=seg;
                     }
                 }
-                roster=foundPilots.Distinct(StringComparer.OrdinalIgnoreCase).Take(17).ToArray();
+                roster=foundPilots.Distinct(StringComparer.OrdinalIgnoreCase).Take(hork?Int32.MaxValue:17).ToArray();
                 candidates=roster.Length<=4?roster:roster.Take(4).ToArray();
                 // Multi-pilot count (e.g. "2 Alpha Bravo") with a single unseparated spaced candidate is ambiguous
                 // unless that exact spaced name is already known.
@@ -1083,13 +1088,21 @@ namespace LocalWatch
                     e.Targets=candidates;
                 }
                 if(linkedPilots!=null && linkedPilots.Length>0){
-                    roster=linkedPilots.Select(CleanLinkedPilot).Where(p=>p.Length>=3 && !IsExcludedWhiteId(p,excludedIdWords)).Concat(ambiguous?e.Targets:roster).Distinct(StringComparer.OrdinalIgnoreCase).Take(17).ToArray();
+                    roster=linkedPilots.Select(CleanLinkedPilot).Where(p=>p.Length>=3 && !IsExcludedWhiteId(p,excludedIdWords)).Concat(ambiguous?e.Targets:roster).Distinct(StringComparer.OrdinalIgnoreCase).Take(hork?Int32.MaxValue:17).ToArray();
                     e.Targets=roster.Take(4).ToArray();
                     candidates=e.Targets;
                 }
             }
-            if(!local && (e.Targets.Length>0 || e.Hull!="")){
-                e.Observation=new HullObservation(e,t,roster??e.Targets,rawAmbiguous!="");
+            bool removedReporter=false;
+            if(hork && e.Targets.Length>0){
+                e.Targets=roster.Where(p=>!String.Equals(p,e.Pilot,StringComparison.OrdinalIgnoreCase)).ToArray();
+                removedReporter=e.Targets.Length!=roster.Length;
+                roster=e.Targets;
+            }
+            if(!local && (e.Targets.Length>0 || e.Hull!="" || e.At!=null)){
+                // Keep an empty original roster too: reconciliation can later
+                // populate Targets on an anonymous count, not a new sighting.
+                e.Observation=new HullObservation(e,t,roster??e.Targets,removedReporter || rawAmbiguous!="");
                 if(e.Hull!="" && rawAmbiguous=="")e.ShuttlePilots=HullObservation.ShuttleRows(e,t,roster??e.Targets);
             }
             string known=String.Join("/",e.Targets.Take(2));
@@ -1234,7 +1247,7 @@ namespace LocalWatch
                 ChannelIntel.RefreshSummary(view);history[i]=view;
             }
         }
-        public static IntelFrame Build(IEnumerable<Signal> source,DateTime now,int seconds,bool motion,int riskSeconds=150,int watchSeconds=600,HashSet<string> marked=null,Dictionary<string,PilotTag> pilotTags=null,IEnumerable<Signal> extraHistory=null,IDictionary<string,CovertRecord> records=null)
+        public static IntelFrame Build(IEnumerable<Signal> source,DateTime now,int seconds,bool motion,int riskSeconds=Settings.DefaultRiskSeconds,int watchSeconds=600,HashSet<string> marked=null,Dictionary<string,PilotTag> pilotTags=null,IEnumerable<Signal> extraHistory=null,IDictionary<string,CovertRecord> records=null)
         {
             var droppers=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if(marked!=null)droppers.UnionWith(marked);

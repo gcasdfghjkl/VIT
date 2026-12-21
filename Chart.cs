@@ -448,7 +448,7 @@ namespace LocalWatch
             else d.DrawRectangle(Ink(Themes.Current.ChartSky),null,new Rect(0,0,1100,650));
             d.Pop();
             if(ActualWidth<=0||ActualHeight<=0)return;
-            if(cluster!=null){DrawRegion(d);DrawHorkFlash(d);RenderIntel(d);return;}
+            if(cluster!=null){DrawRegion(d);DrawHorkFlash(d);DrawArrivalPulses(d);RenderIntel(d);return;}
             var labels=new List<Rect>();
             var visible=InBox(x,y,(ActualWidth/2+15)/zoom,(ActualHeight/2+15)/zoom);
             DrawWorld(d);
@@ -484,6 +484,7 @@ namespace LocalWatch
                         a==Home?"#72FFD7":count>0?"#FF9888":intel?"#FFD071":a==Selected?"#FFFFFF":"#ADC6DF",labels,NameSize(priority?14:12,zoom/60));
             }
             foreach(var id in Local.Keys){Star a;if(map.Stars.TryGetValue(id,out a)&&OnMap(a))LocalCount(d,a,P(a));}
+            DrawArrivalPulses(d);
             RenderIntel(d);
         }
         void RenderIntel(DrawingContext d)

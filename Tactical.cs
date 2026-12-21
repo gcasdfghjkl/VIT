@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.IO;
 
 namespace LocalWatch
@@ -454,12 +455,54 @@ namespace LocalWatch
             Get<ListBox>("ChannelLog").Items.Refresh();
             UpdateNearest();Chart.InvalidateVisual();dirty=true;
         }
+        // A screen correction, ship-name lookup or filter switch is not another arrival.
+        readonly Dictionary<string,DateTime> arrivalTimes=new Dictionary<string,DateTime>();
+        readonly HashSet<long> incomingKills=new HashSet<long>();
+        internal HashSet<string> NewReports(IEnumerable<Signal> source,DateTime now)
+        {
+            var cutoff=now.AddSeconds(-15);
+            foreach(var key in arrivalTimes.Where(p=>p.Value<cutoff).Select(p=>p.Key).ToArray())arrivalTimes.Remove(key);
+            var fresh=new HashSet<string>();
+            foreach(var e in source){
+                if(e.Time<cutoff || e.Time>now || e.IsExpired)continue;
+                string key=String.Join("\u001f",e.Time.Ticks.ToString(),e.Channel,e.Pilot,e.Text);
+                if(arrivalTimes.ContainsKey(key))continue;
+                arrivalTimes[key]=e.Time;
+                fresh.Add(e.BubbleKey);
+                if(e.At!=null)Chart.PulseArrival(e.At.Id,false);
+            }
+            return fresh;
+        }
+        static void AnimateRows(ListBox list,IEnumerable<object> arrivals,bool kill)
+        {
+            if(!list.IsVisible || !SystemParameters.ClientAreaAnimation)return;
+            var batch=arrivals.Take(8).ToArray();
+            if(batch.Length==0)return;
+            list.Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(delegate{
+                if(!list.IsVisible || !SystemParameters.ClientAreaAnimation)return;
+                foreach(var item in batch){
+                    var row=list.ItemContainerGenerator.ContainerFromItem(item) as ListBoxItem;
+                    if(row==null || !row.IsVisible || !ReferenceEquals(row.Content,item))continue;
+                    var offset=new TranslateTransform();
+                    row.RenderTransform=offset;
+                    var duration=new Duration(TimeSpan.FromMilliseconds(380));
+                    offset.BeginAnimation(TranslateTransform.XProperty,new DoubleAnimation(kill?12:-10,0,duration){
+                        EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop});
+                    row.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(.45,1,duration){FillBehavior=FillBehavior.Stop});
+                }
+            }));
+        }
         internal void ShowLog(List<Signal> entries,string status,List<Signal> alerts=null,List<Signal> history=null)
         {
             messages=entries;logStatus=status;
             reports=alerts??entries.Where(e=>e.Kind=="危险" || e.Kind=="安全" || e.PartialDeparture || e.KillReport || e.Wormhole).ToList();
             reportHistory=history??reports;
+            var incoming=NewReports(reports,DateTime.UtcNow);
             UpdateOverlay();
+            if(incoming.Count!=0){
+                var list=Get<ListBox>("ChannelLog");
+                AnimateRows(list,list.Items.Cast<Signal>().Where(e=>!e.IsExpired && incoming.Contains(e.BubbleKey)),false);
+            }
         }
         Signal ClearView(Signal e)
         {
@@ -579,6 +622,7 @@ namespace LocalWatch
             foreach(var s in frame.EssAlerts.Values)StampJump(s);
             foreach(var s in frame.MissingReports.Values)StampJump(s);
             foreach(var s in frame.SafeConfirmed.Values)StampJump(s);
+            Chart.AutoReviewEnabled=config.AutoCovertReview;
             Chart.SetIntel(frame,config.BubbleSeconds);
             RefreshMessages(now);
             board.RecordActivities(reports,frame,now);
@@ -777,6 +821,9 @@ namespace LocalWatch
         {
             CaptureCovertKill(battle);
             if(!seen.Add(battle.Id))return;
+            if(InKbTab(battle))incomingKills.Add(battle.Id);
+            if(battle.ShipId!=60244 && battle.ShipId!=92183 && (!battle.Npc || Get<CheckBox>("Pvp").IsChecked!=true) &&
+                battle.Time>=DateTime.UtcNow.AddMinutes(-KillDotMinutes) && OnCurrentMap(battle))Chart.PulseArrival(battle.SystemId,true);
             RememberBucketKill(battle);
             battle.Ship=battle.ShipId==60244?"统合部流氓分析信标":battle.ShipId==92183?"统合部旗舰流氓分析信标":Ships.Name(battle.ShipId)??Ships.Translate(battle.Ship);
             battles.Insert(0,battle);
@@ -981,6 +1028,7 @@ namespace LocalWatch
             bool mapChanged=force || renderedSeconds!=config.BubbleSeconds || hits.Count!=Chart.Hits.Count ||
                 hits.Any(p=>!Chart.Hits.ContainsKey(p.Key) || Chart.Hits[p.Key]!=p.Value) || !newest.SequenceEqual(Chart.Newest) || !SameLosses(Chart.Losses,losses);
             bool rowsChanged=force || renderedTab!=kbTab || renderedLocal!=DisplayTime.Local || renderedPvp!=onlyPvp || !SameRows(box.ItemsSource as List<KillRow>,list);
+            if(!rowsChanged)incomingKills.Clear();
             if(!mapChanged && !rowsChanged)return;
             if(mapChanged){
                 Chart.Hits=hits;Chart.Newest=newest;renderedSeconds=config.BubbleSeconds;
@@ -990,6 +1038,9 @@ namespace LocalWatch
             if(!rowsChanged)return;
             if(force || !box.IsMouseOver || list.Count==0){
                 box.SelectedIndex=-1;box.ItemsSource=list;
+                if(renderedTab==kbTab && renderedPvp==onlyPvp && incomingKills.Count!=0)
+                    AnimateRows(box,list.Where(r=>incomingKills.Contains(r.Kill.Id)),true);
+                incomingKills.Clear();
                 renderedTab=kbTab;renderedLocal=DisplayTime.Local;renderedPvp=onlyPvp;
             }
             Write("Count",list.Count+" 条");

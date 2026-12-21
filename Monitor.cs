@@ -68,11 +68,12 @@ namespace LocalWatch
         public bool NeedsUpdateNotice(){return FirstRunSeen && Updater.CompareVersions(Updater.CurrentVersion,LastSeenVersion)>0;}
         public List<Zone> Zones = new List<Zone>();
         public Zone LogZone;
-        public int Version = 3;
+        public int Version = 4;
         public const int DefaultVolume = 30;
         public int NextId() { return Zones.Select(z=>z.Id).DefaultIfEmpty(0).Max()+1; }
         public string LogPath="",IntelChannel="",IntelWords="";
-        public int BubbleSeconds=75,RiskSeconds=150,WatchSeconds=600,PollMs=500;
+        public const int DefaultBubbleSeconds=90,DefaultRiskSeconds=180;
+        public int BubbleSeconds=DefaultBubbleSeconds,RiskSeconds=DefaultRiskSeconds,WatchSeconds=600,PollMs=500;
         public bool TrackReports=true;
         public bool DScanEnabled;
         public bool AutoCovertReview;
@@ -250,6 +251,11 @@ namespace LocalWatch
             if(s.Version<3){
                 if(s.UrgentJumps==2&&s.MediumJumps==5&&s.SoundJumps==8)s.ResetBands();
                 s.Version=3;
+            }
+            if(s.Version<4){
+                if(s.BubbleSeconds==75)s.BubbleSeconds=DefaultBubbleSeconds;
+                if(s.RiskSeconds==150)s.RiskSeconds=DefaultRiskSeconds;
+                s.Version=4;
             }
             if(s.RangeLy!=8)s.RangeLy=6;
             s.Zones.RemoveAll(z=>z==null || !z.Configured() || String.IsNullOrWhiteSpace(z.Device));

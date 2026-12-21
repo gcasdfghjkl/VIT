@@ -17,6 +17,19 @@ namespace LocalWatch
         public List<int> Trail=new List<int>();
         public int? White,Black,Blops;
         internal bool Priority,ManualReview,AutoReviewEligible;
+        // Transient, value-only evidence so a correction restores the exact streak.
+        internal long HorkSeen,HorkUntil;
+        internal bool HorkReviewAt(DateTime now){return HorkUntil>now.Ticks && HorkSeen>Math.Max(DeathTicks,DismissedTicks);}
+        internal long LatestBare,PreviousBare,ThirdBare;
+        internal bool RepeatedBare {get{return ThirdBare>Math.Max(DeathTicks,DismissedTicks);}}
+        internal void ObserveReview(Signal e,bool hork,bool enabled)
+        {
+            bool bare=enabled && !hork && !e.Inferred && String.IsNullOrEmpty(e.Observation==null?e.Hull:e.Observation.Hull);
+            bool continuing=bare && ActiveAt(e.Time);
+            ThirdBare=continuing?PreviousBare:0;
+            PreviousBare=continuing?LatestBare:0;
+            LatestBare=bare?e.Time.Ticks:0;
+        }
         internal Threat.ActivityTags Tags;
         // Keep transient verification state on the exact record, not on a name
         // that may have been cleared or retracted while the request was running.
@@ -138,6 +151,7 @@ namespace LocalWatch
             r=config.Covert[name]=r.Snapshot();
             r.State="已离开";r.UntilTicks=Math.Min(r.UntilTicks,departure.Time.Ticks);r.PilotId=0;
             r.ResetReview();r.Priority=r.AutoReviewEligible=r.Firepower=false;
+            r.HorkSeen=r.HorkUntil=r.LatestBare=r.PreviousBare=r.ThirdBare=0;
             r.BeforePair=0;r.PairSeenTicks=0;
             if(!r.Manual){r.Rank=0;r.Source="";}
             long stamp;
@@ -158,7 +172,7 @@ namespace LocalWatch
                 config.Covert.Remove(key);dirty=true;
             }
             var events=rows.Where(e=>e.At!=null && !e.Local && e.Time<=now && e.Time.Ticks>config.AutoMarksSince &&
-                (e.Kind=="安全" || e.PartialDeparture || (e.Kind=="危险" && !e.SpecialWatch && !e.KillReport && !e.Wormhole && e.ScanId==null && e.Scan==null && e.Time.Ticks>cutoff))).OrderBy(e=>e.Time).ToList();
+                (e.Kind=="安全" || e.PartialDeparture || (e.Kind=="危险" && (!e.SpecialWatch || e.At.Id==ChannelIntel.HorkkisenId) && !e.KillReport && !e.Wormhole && e.ScanId==null && e.Scan==null && e.Time.Ticks>cutoff))).OrderBy(e=>e.Time).ToList();
             var systems=new Dictionary<int,HashSet<string>>();
             foreach(var e in events)if(e.Kind=="安全" && e.DuPilot==null && !systems.ContainsKey(e.At.Id))systems[e.At.Id]=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             HashSet<string> present;
@@ -169,13 +183,23 @@ namespace LocalWatch
                     foreach(var pilot in systems[e.At.Id])dirty|=EndSighting(pilot,e);
                     continue;
                 }
-                bool bucket=!e.Inferred && !BucketLossReport(e) && ChannelIntel.BucketReport(e);
+                bool hork=e.At.Id==ChannelIntel.HorkkisenId;
+                if(hork && e.Inferred)continue;
+                bool bucket=!hork && !e.Inferred && !BucketLossReport(e) && ChannelIntel.BucketReport(e);
                 foreach(var name in e.Targets){
-                    if(String.IsNullOrWhiteSpace(name) || name.Length>37 || (e.Observation!=null && !e.Observation.Names.Contains(name,StringComparer.OrdinalIgnoreCase) && !String.Equals(name,e.HullFollowupPilot,StringComparison.OrdinalIgnoreCase)))continue;
+                    if(String.IsNullOrWhiteSpace(name) || name.Length>37 || String.Equals(name,e.Pilot,StringComparison.OrdinalIgnoreCase))continue;
+                    // Horkkisen rosters are not reconciled; a partial headcount or
+                    // >16 pilots invalidates hull pairing, not the explicit names.
+                    if(!hork && e.Observation!=null && !e.Observation.Names.Contains(name,StringComparer.OrdinalIgnoreCase) && !String.Equals(name,e.HullFollowupPilot,StringComparison.OrdinalIgnoreCase))continue;
+                    if(e.Inferred && CovertRules.PilotHull(e,name)=="")continue;
                     CovertRecord r;
                     bool existed=config.Covert.TryGetValue(name,out r);
                     if(!existed)r=config.Covert[name]=new CovertRecord();
                     if(bucket && e.Time.Ticks>r.BucketDismissedTicks && RememberBucket(name,e.Time.Ticks))dirty=true;
+                    // A same-second copy or move must not cancel an outstanding staging check.
+                    if(hork && e.Time.Ticks==r.SeenTicks && r.ActiveAt(now)){
+                        r.HorkSeen=r.SeenTicks;r.HorkUntil=r.UntilTicks;
+                    }
                     if(e.Time.Ticks<=Math.Max(r.SeenTicks,r.DeathTicks))continue;
                     if(systems.TryGetValue(e.At.Id,out present))present.Add(name);
                     SortedDictionary<long,CovertRecord> history;
@@ -183,6 +207,7 @@ namespace LocalWatch
                     history[e.Time.Ticks]=existed?r.Snapshot():null;
                     dirty=true;
                     bool moving=r.SystemId!=0 && r.SystemId!=e.At.Id && r.UntilTicks>e.Time.Ticks;
+                    r.ObserveReview(e,hork,config.AutoCovertReview);
                     if(r.SystemId!=e.At.Id){r.Trail.Insert(0,e.At.Id);if(r.Trail.Count>5)r.Trail.RemoveAt(5);}
                     r.SystemId=e.At.Id;r.SeenTicks=e.Time.Ticks;
                     r.State=moving?"移动中":"预警中";
@@ -191,9 +216,13 @@ namespace LocalWatch
                     if(hull==Ships.Name(33697) && !r.Manual && r.SeenTicks>r.DismissedTicks){r.Rank=3;r.Source="现场掘金者";}
                     r.Priority=r.Rank>=2 || CovertRules.HasDirectClue(e);
                     r.UntilTicks=e.Time.AddSeconds(r.Rank>=3?300:r.Priority?180:config.RiskSeconds).Ticks;
+                    if(hork){r.HorkSeen=r.SeenTicks;r.HorkUntil=r.UntilTicks;}
                 }
             }
-            foreach(var pair in config.Covert)pair.Value.AutoReviewEligible=CanAutoReview(config.AutoCovertReview,pair.Key,pair.Value,now);
+            foreach(var pair in config.Covert){
+                if(!config.AutoCovertReview)pair.Value.LatestBare=pair.Value.PreviousBare=pair.Value.ThirdBare=0;
+                pair.Value.AutoReviewEligible=CanAutoReview(config.AutoCovertReview,pair.Key,pair.Value,now);
+            }
             return dirty;
         }
         internal bool UpdateLedger(IntelFrame frame,List<Signal> rows,DateTime now)
@@ -229,8 +258,9 @@ namespace LocalWatch
                     string loc=Map.Stars.TryGetValue(r.SystemId,out star)?star.Region+" / "+star.DisplayName:"";
                     string seen=r.SeenTicks==0?"":new DateTime(r.SeenTicks,DateTimeKind.Utc).ToLocalTime().ToString("MM-dd HH:mm:ss");
                     string hull=r.Hull+(r.HullTicks>0 && r.HullTicks<r.SeenTicks?"（记忆）":"");
-                    var item=new MenuItem{Header=name+(r.Rank>0?(r.Manual?" [手动]":" [自动]"):"")+"   "+r.State+"   "+loc+"   "+seen+"   "+hull+"   "+r.ReviewStatus,
-                        ToolTip=String.Join("\n",new[]{r.ReviewStatus,r.Counters,r.Tags.Known?r.Tags.Status:""}.Where(x=>x!="").Distinct())};
+                    string status=Chart.VisibleReview(r);
+                    var item=new MenuItem{Header=name+(r.Rank>0?(r.Manual?" [手动]":" [自动]"):"")+"   "+r.State+"   "+loc+"   "+seen+"   "+hull+"   "+status,
+                        ToolTip=String.Join("\n",new[]{status,r.Counters,r.Tags.Known?r.Tags.Status:""}.Where(x=>x!="").Distinct())};
                     if(star!=null){var go=new MenuItem{Header="定位最后目击 · "+loc};go.Click+=delegate{Select(star,true);};item.Items.Add(go);}
                     var review=new MenuItem{Header="手动核验",IsEnabled=r.ActiveAt(now) && !r.ManualReview && !r.Verification.EndsWith("核验中",StringComparison.Ordinal)};
                     review.Click+=delegate{if(RequestReview(name,r))UpdateOverlay();};item.Items.Add(review);

@@ -12,6 +12,49 @@ namespace LocalWatch
     {
         internal IntelFrame Intel=new IntelFrame();
         int duration,lossSeconds;
+        // Per-system arrival pulse stamps: value = (utc stamp, isKill).  Bounded at 64 entries.
+        readonly Dictionary<int,Tuple<DateTime,bool>> _pulses=new Dictionary<int,Tuple<DateTime,bool>>();
+        static readonly TimeSpan PulseDuration=TimeSpan.FromSeconds(1.3);
+        internal void PulseArrival(int systemId,bool kill)
+        {
+            if(!SystemParameters.ClientAreaAnimation)return;
+            if(_pulses.Count>=64 && !_pulses.ContainsKey(systemId)){
+                // Evict oldest entry.
+                int oldest=0;DateTime min=DateTime.MaxValue;
+                foreach(var kv in _pulses)if(kv.Value.Item1<min){min=kv.Value.Item1;oldest=kv.Key;}
+                _pulses.Remove(oldest);
+            }
+            _pulses[systemId]=Tuple.Create(DateTime.UtcNow,kill);
+            InvalidateVisual();
+        }
+        void DrawArrivalPulses(DrawingContext d)
+        {
+            if(_pulses.Count==0)return;
+            if(!SystemParameters.ClientAreaAnimation)return;
+            var now=DateTime.UtcNow;
+            var expired=new List<int>();
+            foreach(var kv in _pulses){
+                double age=(now-kv.Value.Item1).TotalSeconds;
+                if(age<0 || age>=PulseDuration.TotalSeconds){expired.Add(kv.Key);continue;}
+                Star star;if(!map.Stars.TryGetValue(kv.Key,out star)||!OnMap(star))continue;
+                var p=P(star);
+                bool isKill=kv.Value.Item2;
+                double maxRadius=isKill?38:46;
+                // Radius: 11 → maxRadius over PulseDuration.
+                var radAnim=new DoubleAnimation(11,maxRadius,new Duration(PulseDuration)){
+                    BeginTime=TimeSpan.FromSeconds(-age),FillBehavior=FillBehavior.Stop};
+                // Opacity: 0.72 → 0 over PulseDuration.
+                var opAnim=new DoubleAnimation(0.72,0,new Duration(PulseDuration)){
+                    BeginTime=TimeSpan.FromSeconds(-age),FillBehavior=FillBehavior.Stop};
+                var radClock=radAnim.CreateClock();
+                var opClock=opAnim.CreateClock();
+                d.PushOpacity(0,opClock);
+                string ringColor=isKill?"#FFA970":"#65D9F1";
+                d.DrawEllipse(null,PenOf(ringColor,isKill?1.4:1.6),p,null,11,radClock,11,radClock);
+                d.Pop();
+            }
+            foreach(var id in expired)_pulses.Remove(id);
+        }
         internal List<Signal> Losses=new List<Signal>();
         internal void SetKills(List<Signal> losses,int seconds)
         {
@@ -339,8 +382,7 @@ namespace LocalWatch
                 string row=bucket!=null?(pilots.Length==0?bucket.Summary:"此前预警的踢桶人 · 非击毁归因"):ess?essCountdown:missing?"四跳及同星座 · 还需 "+(int)Math.Ceiling(left)+"s":loss?item.Brief:soloFocus?(hull==""?watch.Label:hull):
                     pilots.Length==0?item.Brief:ChannelIntel.PilotRow(item);
 
-                string reviewLabel=!ess && soloFocus && watch.Interdictor==null && watch.Name!=""?ShortReview(watch.Verification,watch,RowRecord(watch.Name)):null;
-                string detail=ess?(hull!=""?hull:(item.Quantity!=""?item.Quantity+"人":"")):focus?(watch.Interdictor!=null?watch.Label+" · 轻拦 "+watch.Interdictor.Place:watch.Name==""?"星系线索":(item.Targets.Length>1?watch.Name+" ":"")+(reviewLabel??watch.Verification))+"  "+(int)Math.Ceiling(left)+"s":
+                string detail=ess?(hull!=""?hull:(item.Quantity!=""?item.Quantity+"人":"")):focus?(watch.Interdictor!=null?watch.Label+" · 轻拦 "+watch.Interdictor.Place:watch.Name==""?"星系线索":"预警剩余")+"  "+(int)Math.Ceiling(left)+"s":
                     track!=null?String.Join(" → ",track.Stops.Select(s=>s.At.Name)):"";
                 bool scan=item.Scan!=null && !clear && !missing && !loss;
                 if(focus && !soloFocus){
@@ -363,11 +405,24 @@ namespace LocalWatch
                 double width=Math.Min(ActualWidth-15,Math.Min(scan?360:344,Math.Ceiling(preferred)));
                 double pilotHeight=pilotRows.Sum(r=>r.Height);
                 double height=clear?32:33+pilotHeight+20*((row!=""?1:0)+(detail!=""?1:0)+(scan?1:0));
+                // Keep the full verification roster in the ledger even on small maps.
+                if(height>ActualHeight-12 && pilotRows.Length>0){
+                    if(row=="")height+=20;
+                    int count=pilotRows.Length;
+                    while(count>0 && height>ActualHeight-12)height-=pilotRows[--count].Height;
+                    row="另有 "+(pilotRows.Length-count)+" 位角色 · 在「角色标记」查看核验状态";
+                    pilotRows=pilotRows.Take(count).ToArray();
+                }
                 Rect box=ChooseBox(p,width,height,taken,points);
                 // Prioritize a requested event over labels, but never over the distance HUD.
                 if(box.IsEmpty && notice!=null){
-                    pilotRows=new PilotLayout[0];height=53;
                     double bottom=hud.IsEmpty?ActualHeight:hud.Top;
+                    int count=pilotRows.Length;
+                    while(count>0 && height>bottom-15)height-=pilotRows[--count].Height;
+                    if(count<pilotRows.Length){
+                        pilotRows=pilotRows.Take(count).ToArray();
+                        row="其余角色请在「角色标记」查看核验状态";
+                    }
                     box=new Rect(Math.Max(6,Math.Min(ActualWidth-width-6,p.X-width/2)),p.Y<bottom/2?Math.Max(6,bottom-height-9):6,width,height);
                     if(box.IntersectsWith(hud) || (notice!=replay && replay!=null && taken.Any(b=>b.IntersectsWith(box))))continue;
                 }
@@ -399,10 +454,7 @@ namespace LocalWatch
                     foreach(var pilot in pilotRows)top+=DrawPilot(d,item,pilot,new Point(box.X+10,top),width-20);
                     if(scan){d.DrawText(Note("DScan  "+item.Scan.Summary,"#67E8F9",12,width-20),new Point(box.X+10,top));top+=20;}
                     if(row!=""){d.DrawText(Note(row,ess?"#FDE68A":valuable?"#FFDF6A":lowPri?"#A1A1AA":missing?"#FDE68A":"#F6F2E9",13,width-20),new Point(box.X+10,top));top+=20;}
-                    if(detail!=""){
-                        d.DrawText(Note(detail,reviewLabel==null?accent:ReviewColor(reviewLabel),11.5,width-20),new Point(box.X+10,top));
-                        if(reviewLabel!=null)DrawReviewHit(watch.Name,watch.Verification,reviewLabel,new Point(box.X+10,top),11.5,width-20);
-                    }
+                    if(detail!="")d.DrawText(Note(detail,accent,11.5,width-20),new Point(box.X+10,top));
                 }
                 d.Pop();
             }

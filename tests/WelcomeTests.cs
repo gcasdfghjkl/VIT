@@ -120,7 +120,7 @@ namespace LocalWatch
                 var body=new System.Text.StringBuilder();CollectText((DependencyObject)win.Content,body);
                 Check((string)win.Tag==Updater.CurrentVersion && body.ToString().Contains(Updater.CurrentVersion),"release guide must match this build");
                 foreach(string phrase in new[]{ExpectedSupport,Dashboard.SourceWarning,"启用本地预警功能（灰度）","快速预警","最近 1 小时","记忆 3 天","堵门党","疑隐投","低嫌疑","待复核","播放两遍","受害者名","请禁用游戏频道的「浅色背景」。","风险须知","账号风险","反馈群 1134050509","使用感受","反馈 BUG"})Check(body.ToString().Contains(phrase),"update guide: "+phrase);
-                Check(body.ToString().Contains("气泡收窄") && body.ToString().Contains("特别关注"),"update guide highlights layout changes");
+                foreach(string term in new[]{"默认关闭","霍尔吉森危险报告","连续三次","未启动","未触发","180 秒","90 秒","星图"})Check(body.ToString().Contains(term),"update guide: "+term);
                 Check(win.Get<Button>("OpenRiskNotice")!=null,"release notes link to full risk notice");
                 win.Get<Button>("CloseChanges").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             };

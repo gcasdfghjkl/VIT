@@ -61,6 +61,7 @@ namespace LocalWatch
             var verified=new CovertRecord{SeenTicks=now.Ticks,Verification="已核验",Tags=Threat.CheckedSources(new Threat.ActivityTags{WhiteKnown=true,BlackKnown=true},true,true,now,DateTime.MinValue)};
             Check(StarChart.ShortReview("已核验",null,verified)=="低嫌疑" && StarChart.ShortReview("已核验",new PilotWatch{Rank=2},verified)=="疑隐投","current evidence overrides a complete negative lookup");
             verified.Rank=3;
+            Check(StarChart.ShortReview("排队核验",null,verified)=="待核验" && StarChart.ShortReview("ESI 核验中",null,verified)=="核验中","history cannot hide queue and active verification");
             Check(StarChart.ShortReview("部分核验 · 统计失败",null,verified)=="疑隐投" && StarChart.ReviewColor("疑隐投")!=StarChart.ReviewColor("低嫌疑"),"known risk survives incomplete data and has distinct ink");
             Check(StarChart.TagName(PilotTag.Bucket)=="踢桶人" && StarChart.TagName(PilotTag.Whaler)=="捕鲸者","bucket and whaler tag captions");
             foreach(var link in chart.PilotLinks){
@@ -125,8 +126,12 @@ namespace LocalWatch
             chart.Measure(size);chart.Arrange(new Rect(size));
             frame.Watches.Remove(area);frame.Watches.Remove(b);report.Targets=new[]{"Vex Marlow"};a.Verification=noFields.Verification;render();
             Check(chart.HistoryMarks.Single().Item1.Top<chart.PilotLinks.Single().Item1.Top,"single pilot keeps header help");
-            Check(chart.ReviewMarks.Single().Item1.Top>chart.PilotLinks.Single().Item1.Bottom && chart.ReviewMarks.Single().Item2.Contains("cyno.covert"),"solo review uses footer rather than duplicating a badge");
+            Check(chart.ReviewMarks.Single().Item1.Left>chart.PilotLinks.Single().Item1.Right && chart.ReviewMarks.Single().Item2.Contains("cyno.covert"),"solo review stays next to ID with its evidence hover");
             frame.Watches.Clear();report.Colored=false;report.Targets=new[]{"Ada"};render();
+            Check(chart.ReviewMarks.Single().Item2.Contains("未启动") && chart.PilotHover("Ada").Contains("未启动"),"disabled status even without a ledger record");
+            chart.AutoReviewEnabled=true;render();
+            Check(chart.ReviewMarks.Single().Item2.Contains("未触发") && StarChart.ShortReview("未触发",a,verified)=="未触发","enabled but not queued is not a failure");
+            chart.AutoReviewEnabled=false;
             double shortWidth=bubbleWidth();
             Check(shortWidth<=275 && chart.TagMenuButtons.Single().Item1.Right-chart.TagButtons.First().Item1.Left==121,"short name saves at least 20 percent without shrinking tag controls");
             report.Jumps=7;report.Outbound=9;report.ShowOutbound=true;render();
@@ -141,7 +146,7 @@ namespace LocalWatch
             chart.SetIntel(normal,75);chart.InvalidateVisual();chart.UpdateLayout();
             var bitmap=new RenderTargetBitmap(1100,680,96,96,System.Windows.Media.PixelFormats.Pbgra32);
             bitmap.Render(chart);
-            Check(chart.ReviewMarks.Count==0,"redrawing unrelated pilots clears review hits");
+            Check(chart.ReviewMarks.Count==2 && chart.ReviewMarks.All(m=>m.Item2.Contains("未启动")),"unrelated pilots have independent disabled status hits");
             Check(chart.PilotLinks.Count==2 && chart.TagButtons.Count==6 && chart.TagMenuButtons.Count==2 && !normal.LowPriority.Contains(at.Id),"mixed bubble keeps both pilots and normal priority");
             foreach(var link in chart.PilotLinks){
                 var r=link.Item1;var pixel=new byte[4];
@@ -166,6 +171,10 @@ namespace LocalWatch
                 !chart.DistanceBounds.IntersectsWith(new Rect(relocated.Right+1-mixedWidth,relocated.Top-1,mixedWidth,93)),"live bubble avoids a real overlapping HUD");
             hud.Visibility=Visibility.Collapsed;
             Check(chart.DistanceBounds.IsEmpty,"hidden distance bar reserves no space");
+            var crowd=Enumerable.Range(1,40).Select(i=>"Pilot "+i).ToArray();
+            chart.ShowEvent(at,new SoundEntry{Time=now,Cause="霍尔吉森",Pilots=crowd,Note="多人报告"},true);
+            chart.Selected=at;chart.InvalidateVisual();host.UpdateLayout();bitmap.Render(host);
+            Check(chart.ReviewMarks.Count>4 && chart.ReviewMarks.Count<crowd.Length && chart.ReviewMarks.All(m=>m.Item1.Top>=0 && m.Item1.Bottom<=size.Height),"oversize event keeps visible status rows on the chart");
         }
 
         static void CovertRenderChecks(Universe atlas)

@@ -44,7 +44,7 @@ namespace LocalWatch
         internal static void Populate(StackPanel body)
         {
             body.Children.Clear();
-            var current=new TextBlock{Text="2.11.3 当前说明\n已移除账号绑定、Client ID、登录回调、令牌保存、私有位置和私有建筑查询。旧配置载入后不再保存这些旧授权字段。公开的 ESI 角色名／ID、星系名与击毁核验仍可能联网，无需登录。下方为 2.9.2 风险须知定稿原文，其中旧账号绑定说明仅反映当时版本，其余账号与隐私风险仍需完整阅读。",TextWrapping=TextWrapping.Wrap,FontSize=14,LineHeight=23,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,14)};
+            var current=new TextBlock{Text="2.11.4 当前说明\n已移除账号绑定、Client ID、登录回调、令牌保存、私有位置和私有建筑查询。旧配置载入后不再保存这些旧授权字段。公开的 ESI 角色名／ID、星系名与击毁核验仍可能联网，无需登录。下方为 2.9.2 风险须知定稿原文，其中旧账号绑定说明仅反映当时版本，其余账号与隐私风险仍需完整阅读。",TextWrapping=TextWrapping.Wrap,FontSize=14,LineHeight=23,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,0,14)};
             current.SetResourceReference(TextBlock.ForegroundProperty,"InkWarn");body.Children.Add(current);
             using(var reader=new StreamReader(typeof(RiskNotice).Assembly.GetManifestResourceStream("risk-notice.md"))){
                 string line;
