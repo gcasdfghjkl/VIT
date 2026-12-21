@@ -49,7 +49,7 @@ namespace LocalWatch
                 var radClock=radAnim.CreateClock();
                 var opClock=opAnim.CreateClock();
                 d.PushOpacity(0,opClock);
-                string ringColor=isKill?"#FFA970":"#65D9F1";
+                string ringColor=isKill?Themes.Current.Danger:Themes.Current.Info;
                 d.DrawEllipse(null,PenOf(ringColor,isKill?1.4:1.6),p,null,11,radClock,11,radClock);
                 d.Pop();
             }
@@ -77,7 +77,7 @@ namespace LocalWatch
         }
         void DrawMissing(DrawingContext d,Point p)
         {
-            var pen=PenOf("#CA8A04",1.5,DashStyles.Dash);
+            var pen=PenOf(Themes.Current.Warning,1.5,DashStyles.Dash);
             d.PushOpacity(0.75);
             d.DrawEllipse(null,pen,p,11,11);
             d.Pop();
@@ -85,37 +85,37 @@ namespace LocalWatch
         void Warning(DrawingContext d,Star a,Point p)
         {
             if(Intel.EssAlerts.ContainsKey(a.Id)){
-                d.DrawEllipse(Ink("#38F59E0B"),PenOf("#F59E0B",2.2,essDash),p,15.5,15.5);
-                d.DrawEllipse(Ink("#FBBF24"),null,new Point(p.X+11,p.Y-11),3.2,3.2);
+                d.DrawEllipse(Ink(OverlayWithAlpha(Themes.Current.Warning,0x38)),PenOf(Themes.Current.Warning,2.2,essDash),p,15.5,15.5);
+                d.DrawEllipse(Ink(Themes.Current.Gold),null,new Point(p.X+11,p.Y-11),3.2,3.2);
             }
             bool crowd=Intel.Crowds.Contains(a.Id),valuable=Intel.Valuable.Contains(a.Id);
             if(crowd){
-                d.DrawEllipse(Ink("#A80B1937"),PenOf("#FF526E",1.8),p,14,14);
-                d.DrawEllipse(Ink("#920D28"),PenOf("#EF4562",2.6),p,10,10);
+                d.DrawEllipse(Ink(OverlayWithAlpha(Themes.Current.Danger,0x38)),PenOf(Themes.Current.Danger,1.8),p,14,14);
+                d.DrawEllipse(Ink(Themes.Current.OverlayDanger),PenOf(Themes.Current.Danger,2.6),p,10,10);
             }
             if(valuable){
-                var crown=PenOf("#FFE053",2.4);
+                var crown=PenOf(Themes.Current.Gold,2.4);
                 d.PushTransform(new RotateTransform(45,p.X,p.Y));
                 d.DrawRectangle(null,crown,new Rect(p.X-10,p.Y-10,20,20));d.Pop();
-                if(!crowd)d.DrawEllipse(Ink("#FFD640"),null,p,5,5);
+                if(!crowd)d.DrawEllipse(Ink(Themes.Current.Gold),null,p,5,5);
             }
             if(Intel.Watches.Any(w=>w.Latest.At==a)){
                 var pulse=new DoubleAnimation(.45,1,TimeSpan.FromSeconds(.95)){AutoReverse=true,
                     RepeatBehavior=RepeatBehavior.Forever,BeginTime=TimeSpan.FromSeconds(-(DateTime.UtcNow.TimeOfDay.TotalSeconds%1.9))};
                 d.PushOpacity(1,pulse.CreateClock());
-                d.DrawEllipse(null,PenOf("#FF85DB",2.7),p,17,17);
+                d.DrawEllipse(null,PenOf(Themes.Current.Covert,2.7),p,17,17);
                 d.Pop();
-                d.DrawEllipse(Ink("#FF85DB"),null,new Point(p.X,p.Y-17),3.3,3.3);
+                d.DrawEllipse(Ink(Themes.Current.Covert),null,new Point(p.X,p.Y-17),3.3,3.3);
                 return;
             }
             if(crowd || valuable)return;
             double energy;if(!Intel.Strength.TryGetValue(a.Id,out energy))return;
             bool low=Intel.LowPriority.Contains(a.Id);
             d.PushOpacity(low?0.42:(.16+.84*energy));
-            var warning=PenOf(low?"#71717A":"#FFAA79",low?1.2:1.3+energy);
+            var warning=PenOf(low?Themes.Current.Dim:Themes.Current.Warning,low?1.2:1.3+energy);
             d.PushTransform(new RotateTransform(45,p.X,p.Y));
             d.DrawRectangle(null,warning,new Rect(p.X-10,p.Y-10,20,20));d.Pop();
-            d.DrawEllipse(Ink(low?"#94A3B8":"#FF935E"),null,p,low?3.8:4.5,low?3.8:4.5);
+            d.DrawEllipse(Ink(low?Themes.Current.Dim:Themes.Current.Warning),null,p,low?3.8:4.5,low?3.8:4.5);
             d.Pop();
         }
         Typeface uiFont=Themes.ActiveUiTypeface;
@@ -148,6 +148,32 @@ namespace LocalWatch
             }
             return text;
         }
+        static string OverlayWithAlpha(string color,int alpha)
+        {
+            string value=(color??"").TrimStart('#');
+            if(value.Length==8)value=value.Substring(2);
+            return value.Length==6?"#"+((byte)alpha).ToString("X2",CultureInfo.InvariantCulture)+value:"#FF7DD3FC";
+        }
+        static int RgbOf(string color)
+        {
+            string value=(color??"").TrimStart('#');
+            if(value.Length==8)value=value.Substring(2);
+            int rgb;
+            return value.Length==6 && Int32.TryParse(value,NumberStyles.HexNumber,CultureInfo.InvariantCulture,out rgb)?rgb:-1;
+        }
+        // Bubble fill keeps the alert hue as a muted tint over the theme canvas so
+        // bright semantic heading/row inks stay readable on dark and light themes.
+        static string BubbleSurface(string ink)
+        {
+            var t=Themes.Current;
+            int fg=RgbOf(ink),bg=RgbOf(t.Canvas);
+            if(fg<0||bg<0)return t.Card;
+            double weight=t.Light?0.18:0.24;
+            int r=(int)Math.Round(((fg>>16)&255)*weight+((bg>>16)&255)*(1-weight));
+            int g=(int)Math.Round(((fg>>8)&255)*weight+((bg>>8)&255)*(1-weight));
+            int b=(int)Math.Round((fg&255)*weight+(bg&255)*(1-weight));
+            return String.Format(CultureInfo.InvariantCulture,"#{0:X2}{1:X2}{2:X2}",r,g,b);
+        }
         // Measure before constraining the line. Measuring an ellipsized run feeds its
         // shortened width back into layout and can never grow a clipped bubble.
         double NaturalWidth(string value,double size)
@@ -164,7 +190,7 @@ namespace LocalWatch
             double energy;
             if(!Intel.Strength.TryGetValue(steps.Last().At.Id,out energy))energy=1;
             d.PushOpacity(.16+.84*energy);
-            var arrow=PenOf("#FFDF86",2.1);
+            var arrow=PenOf(Themes.Current.Gold,2.1);
             for(int i=1;i<steps.Count;i++){
                 if(!OnMap(steps[i-1].At)||!OnMap(steps[i].At))continue;
                 Point start=P(steps[i-1].At),end=P(steps[i].At);
@@ -174,8 +200,11 @@ namespace LocalWatch
                 var normal=new Vector(-unit.Y,unit.X);
                 start+=unit*8;end-=unit*11;
                 d.PushOpacity(i==steps.Count-1?1:.62);
-                d.DrawLine(PenOf("#804E291E",6),start,end);
-                var tail=new LinearGradientBrush(Color.FromArgb(12,255,170,48),Color.FromRgb(255,197,91),start,end){MappingMode=BrushMappingMode.Absolute};
+                var pathColor=(Color)ColorConverter.ConvertFromString(Themes.Current.OverlayDanger);
+                var tailColor=(Color)ColorConverter.ConvertFromString(Themes.Current.Gold);
+                var shadow=Color.FromArgb(0x80,pathColor.R,pathColor.G,pathColor.B);
+                d.DrawLine(PenOf(shadow.ToString(),6),start,end);
+                var tail=new LinearGradientBrush(Color.FromArgb(12,tailColor.R,tailColor.G,tailColor.B),tailColor,start,end){MappingMode=BrushMappingMode.Absolute};
                 var trailPen=new Pen(tail,2.8);trailPen.Freeze(); // Absolute endpoints vary on pan/zoom.
                 d.DrawLine(trailPen,start,end);
                 d.DrawLine(arrow,end,end-unit*7+normal*4);
@@ -185,8 +214,8 @@ namespace LocalWatch
                     var move=new PointAnimation(start,end,new Duration(TimeSpan.FromSeconds(1.65))){
                         RepeatBehavior=RepeatBehavior.Forever,BeginTime=TimeSpan.FromSeconds(-(age%1.65))};
                     var motion=move.CreateClock();
-                    d.DrawEllipse(Ink("#66FFB956"),null,start,motion,8,null,8,null);
-                    d.DrawEllipse(Ink("#FFF4C3"),null,start,motion,3.7,null,3.7,null);
+                    d.DrawEllipse(Ink(OverlayWithAlpha(Themes.Current.Gold,0x66)),null,start,motion,8,null,8,null);
+                    d.DrawEllipse(Ink(Themes.Current.Gold),null,start,motion,3.7,null,3.7,null);
                 }
                 d.Pop();
             }
@@ -228,7 +257,7 @@ namespace LocalWatch
             var star=map.Find("Horkkisen");if(star==null)return;
             var p=P(star);
             d.DrawEllipse(glow,null,p,Math.Max(180,ActualWidth*.35),Math.Max(130,ActualHeight*.35));
-            d.DrawRoundedRectangle(null,PenOf(light?"#665E3440":"#667E5365",2),new Rect(2,2,Math.Max(0,ActualWidth-4),Math.Max(0,ActualHeight-4)),6,6);
+            d.DrawRoundedRectangle(null,PenOf(OverlayWithAlpha(Themes.Current.Warning,0x66),2),new Rect(2,2,Math.Max(0,ActualWidth-4),Math.Max(0,ActualHeight-4)),6,6);
         }
         void DrawHorkFlash(DrawingContext d)
         {
@@ -240,10 +269,10 @@ namespace LocalWatch
                 var animation=new DoubleAnimation(8,34,new Duration(TimeSpan.FromSeconds(1.5))){
                     BeginTime=TimeSpan.FromSeconds(-((age+i*.75)%1.5)),RepeatBehavior=RepeatBehavior.Forever};
                 var radius=animation.CreateClock();
-                d.DrawEllipse(null,PenOf("#DDE8A5FF",2),p,null,8,radius,8,radius);
+                d.DrawEllipse(null,PenOf(OverlayWithAlpha(Themes.Current.Covert,0xDD),2),p,null,8,radius,8,radius);
             }
-            d.DrawEllipse(Ink("#5AE879FF"),null,p,17,17);
-            d.DrawEllipse(Ink("#FFF0C7FF"),null,p,5.5,5.5);
+            d.DrawEllipse(Ink(OverlayWithAlpha(Themes.Current.Covert,0x5A)),null,p,17,17);
+            d.DrawEllipse(Ink(Themes.Current.Text),null,p,5.5,5.5);
         }
         internal void ShowEvent(Star star,SoundEntry entry,bool history)
         {
@@ -376,13 +405,17 @@ namespace LocalWatch
                 bool crowd=!ess&&!loss&&!clear&&!missing&&item.Crowd,valuable=!ess&&!loss&&!clear&&!missing&&item.HighValue,special=!ess&&!loss&&!clear&&!missing&&item.SpecialWatch;
                 bool lowPri=bucket==null&&!ess&&!loss&&!clear&&!missing&&!focus&&!crowd&&!valuable&&!special&&Intel.LowPriority.Contains(item.At.Id);
                 bool soloFocus=focus && item.Targets.Length<2;
-                string accent=ess?"#FCD34D":special?"#F5D0FE":crowd?"#FFE2E7":valuable?"#FFDE62":soloFocus?"#FFB4EC":loss?"#FFB8A0":clear?"#6AE6C5":missing?"#EAB308":lowPri?"#A1A1AA":track!=null?"#FFD16F":"#FF9486";
-                string border=ess?"#F59E0B":special?"#C026D3":crowd?"#E33652":valuable?"#E9B532":soloFocus?"#E475CA":loss?"#C06651":clear?"#3CA58F":missing?"#854D0E":lowPri?"#52525B":track!=null?"#CD9341":"#CF6859";
+                string accent=ess?Themes.Current.Warning:special?Themes.Current.Covert:crowd?Themes.Current.Danger:valuable?Themes.Current.Gold:
+                    soloFocus?Themes.Current.Covert:loss?Themes.Current.Danger:clear?Themes.Current.Success:missing?Themes.Current.Warning:
+                    lowPri?Themes.Current.Dim:track!=null?Themes.Current.Gold:Themes.Current.Danger;
+                string border=ess?Themes.Current.Warning:special?Themes.Current.Covert:crowd?Themes.Current.Danger:valuable?Themes.Current.Gold:
+                    soloFocus?Themes.Current.Covert:loss?Themes.Current.Danger:clear?Themes.Current.Success:missing?Themes.Current.Warning:
+                    lowPri?Themes.Current.Line:track!=null?Themes.Current.Gold:Themes.Current.Danger;
                 string jumpTag=item.JumpBadge==""?"":" "+item.JumpBadge;
                 string statusTitle=ess?item.EssTitle:special?(String.IsNullOrEmpty(item.SpecialTag)?"霍尔吉森活动报告":item.SpecialTag):crowd?"大量敌对 "+item.Quantity:focus?watch.Level:valuable?"高价值舰型":loss?"zKB 损失":clear?"星系安全":missing?item.Kind:
                     lowPri?(item.IsShuttle?"穿梭机 低优":"无威胁 低优"):track!=null?"连续报点":"危险报告";
                 if(bucket!=null)statusTitle=bucket.Kind;
-                if(notice!=null){statusTitle=notice.Heading;accent=notice==replay?"#9FDCFF":"#F5D0FE";border=notice==replay?"#53B6E5":"#C026D3";lowPri=false;}
+                if(notice!=null){statusTitle=notice.Heading;accent=notice==replay?Themes.Current.Info:Themes.Current.Covert;border=notice==replay?Themes.Current.Info:Themes.Current.Covert;lowPri=false;}
                 string title=item.Place+jumpTag+"  "+(Intel.SquadRows.Contains(item.BubbleKey)?"小队 · ":"")+statusTitle;
                 string hull=item.Hull;
                 if(focus && hull=="")hull=watch.Evidence.Hull;
@@ -409,7 +442,7 @@ namespace LocalWatch
                 bool explain=soloFocus && watch.Confirmed && statusTitle==watch.Level;
                 double headerReserve=explain?98:77;
                 string scanText=scan?"DScan  "+item.Scan.Summary:"";
-                string rowColor=ess||missing?"#FDE68A":valuable?"#FFDF6A":lowPri?"#A1A1AA":"#F6F2E9";
+                string rowColor=ess||missing?Themes.Current.Warning:valuable?Themes.Current.Gold:lowPri?Themes.Current.Dim:Themes.Current.Text;
                 double preferred=Math.Max(clear?224:252,headerReserve+NaturalWidth(title,13));
                 if(!clear){
                     double content=Math.Max(NaturalWidth(row,13),Math.Max(NaturalWidth(detail,11.5),NaturalWidth(scanText,12)));
@@ -426,7 +459,7 @@ namespace LocalWatch
                 for(;;){
                     heading=Note(title,accent,13,width-headerReserve,3);
                     headerExtra=LineSpace(heading)-20;
-                    scanLine=scan?Note(scanText,"#67E8F9",12,width-20,2):null;
+                    scanLine=scan?Note(scanText,Themes.Current.Info,12,width-20,2):null;
                     rowLine=String.IsNullOrEmpty(row)?null:Note(row,rowColor,13,width-20,3);
                     detailLine=String.IsNullOrEmpty(detail)?null:Note(detail,accent,11.5,width-20,2);
                     count=pilotRows.Length;
@@ -462,14 +495,18 @@ namespace LocalWatch
                 double maxOpacity=lowPri?0.78:missing?0.88:1.0;
                 d.PushOpacity(Math.Min(maxOpacity,left/4));
                 d.DrawLine(line,p+dir*12,edge);
-                d.DrawRoundedRectangle(Ink("#96030810"),null,new Rect(box.X+2,box.Y+3,width,height),8,8);
-                d.DrawRoundedRectangle(Ink(ess?"#FC2A1E08":crowd?"#FC6E0D22":valuable?"#FC2E2410":soloFocus?"#FC2C1734":loss?"#FA1E1520":clear?"#F80B2B2D":missing?"#F51B1810":lowPri?"#EB141418":track!=null?"#FB241E1D":"#FB271B24"),line,box,7,7);
+                d.DrawRoundedRectangle(Ink(OverlayWithAlpha(Themes.Current.Canvas,0x96)),null,new Rect(box.X+2,box.Y+3,width,height),8,8);
+                string surface=ess?BubbleSurface(Themes.Current.Warning):crowd||loss?BubbleSurface(Themes.Current.Danger):
+                    valuable?BubbleSurface(Themes.Current.Gold):soloFocus?BubbleSurface(Themes.Current.Covert):
+                    clear?BubbleSurface(Themes.Current.Success):missing?BubbleSurface(Themes.Current.Warning):
+                    lowPri?Themes.Current.Well:track!=null?Themes.Current.OverlayDanger:Themes.Current.Card;
+                d.DrawRoundedRectangle(Ink(OverlayWithAlpha(surface,lowPri?0xEB:0xF8)),line,box,7,7);
                 d.DrawText(heading,new Point(box.X+10,box.Y+6));
                 if(explain){
                     var center=new Point(box.X+10+Math.Min(heading.Width,width-headerReserve)+12,box.Y+14);
                     DrawHistoryMark(d,center,accent,String.IsNullOrEmpty(watch.Name)?watch.Help:PilotHover(watch.Name,watch));
                 }
-                d.DrawText(Note(item.ShortTime,"#C1C6CD",11,40),new Point(box.Right-63,box.Y+8));
+                d.DrawText(Note(item.ShortTime,Themes.Current.Dim,11,40),new Point(box.Right-63,box.Y+8));
                 var close=new Rect(box.Right-25,box.Top+1,24,24);
                 CloseButtons.Add(Tuple.Create(close,item.BubbleKey));
                 var cross=PenOf(accent,1.6);

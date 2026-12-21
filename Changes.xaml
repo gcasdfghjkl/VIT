@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- Title="Vale Intel Tool · 本次更新" Tag="3.0.1-beta.1" Width="770" Height="736" MinWidth="400" MinHeight="330"
+ Title="Vale Intel Tool · 本次更新" Tag="3.0.1-beta.2" Width="770" Height="736" MinWidth="400" MinHeight="330"
  WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="{DynamicResource CanvasBg}"
  Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource UiFont}" FontSize="14"
  TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
@@ -19,7 +19,9 @@
    <StackPanel>
     <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="6" Padding="15,12">
      <StackPanel>
-        <TextBlock Text="测试版 · 六张星图与战术态势" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock Text="测试版 · 全软件视觉重绘" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock Text="设置入口移至底部设置抽屉，按声音与试听、频道预警、本地监测、提示与联网分组。抽屉高度受限，内容可在内部滚动；主题与字体可即时切换并保存在本机。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
+        <TextBlock Text="六张星图与战术态势" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,12,0,0"/>
         <TextBlock Text="第一排直接切换 4-H 伞图等六张星图，气泡开关始终可用。第二排显示匹配的频道数、敌对星系、隐投关注、轻拦星系、核验队列和最近威胁。点最近威胁可定位。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
         <TextBlock Text="频道列表可以按频道、角色或星系搜索，按威胁类别筛选，也可以合并重复报点。筛选只改变列表，不会静音或隐藏星图风险。" TextWrapping="Wrap" LineHeight="21" Margin="0,6,0,0"/>
         <TextBlock Text="星图气泡 · 投子身份与核验分开看" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,12,0,0"/>

@@ -9,12 +9,12 @@
    <!-- Draggable HUD header -->
     <Border BorderBrush="{DynamicResource Accent}" BorderThickness="3,0,0,0" Background="{DynamicResource RaisedBg}">
     <DockPanel LastChildFill="True">
-     <Button DockPanel.Dock="Right" Name="HideHistory" Content="×" Width="30" Height="26" Margin="4,0,6,0" Padding="0" FontSize="17" Style="{DynamicResource Ghost}" Foreground="{DynamicResource SubText}" ToolTip="隐藏，继续记录"/>
-     <Button DockPanel.Dock="Right" Name="ClearHistory" Content="清空" Padding="10,0" Height="25" FontSize="12"/>
-      <StackPanel Name="Grip" Background="Transparent" Orientation="Horizontal" Cursor="SizeAll" ToolTip="拖动浮窗">
+      <Button DockPanel.Dock="Right" Name="HideHistory" Content="×" Width="30" Height="26" Margin="4,0,6,0" Padding="0" FontSize="17" Style="{DynamicResource Ghost}" Foreground="{DynamicResource SubText}" ToolTip="隐藏，继续记录" AutomationProperties.Name="隐藏事件记录"/>
+      <Button DockPanel.Dock="Right" Name="ClearHistory" Content="清空" Padding="10,0" Height="25" FontSize="12" AutomationProperties.Name="清空事件记录"/>
+       <StackPanel Name="Grip" Background="Transparent" Orientation="Horizontal" Cursor="SizeAll" ToolTip="拖动浮窗" AutomationProperties.Name="拖动事件记录窗口">
        <Path Data="M0,1 H2 M6,1 H17 M0,7 H2 M6,7 H17 M0,13 H2 M6,13 H17" Stroke="{DynamicResource Accent}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="11,0,8,0" VerticalAlignment="Center"/>
        <TextBlock Text="事件记录" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
-      <Border Background="{DynamicResource WellBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="8" Height="18" Padding="7,0" Margin="9,0,0,0" VerticalAlignment="Center">
+       <Border Background="{DynamicResource WellBg}" BorderBrush="{DynamicResource SubtleLine}" BorderThickness="1" CornerRadius="8" Height="18" Padding="7,0" Margin="9,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="事件记录计数">
        <TextBlock Name="Count" Foreground="{DynamicResource Dim}" FontSize="11.5" VerticalAlignment="Center"/>
       </Border>
      </StackPanel>
@@ -22,8 +22,9 @@
    </Border>
 
     <!-- Session events, including muted notifications -->
-   <ListBox Name="HistoryRows" Grid.Row="1" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextBrush}" Padding="0"
-    ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+    <ListBox Name="HistoryRows" Grid.Row="1" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextBrush}" Padding="0"
+     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+     AutomationProperties.Name="事件记录列表" AutomationProperties.HelpText="点行看详情，点星系回放">
     <ListBox.ItemContainerStyle>
      <Style TargetType="ListBoxItem">
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -94,21 +95,21 @@
     <Grid Name="HistoryDetail" Grid.Row="1" Visibility="Collapsed">
      <Grid.RowDefinitions><RowDefinition Height="38"/><RowDefinition Height="*"/></Grid.RowDefinitions>
      <DockPanel Margin="10,0">
-      <Button Name="HistoryBack" Content="‹  返回" Height="25" Padding="9,0" ToolTip="返回事件列表 (Esc)"/>
-      <Button DockPanel.Dock="Right" Name="HistoryBackup" Content="备用" Visibility="Collapsed" Height="25" Margin="6,0,0,0"/>
-      <Button DockPanel.Dock="Right" Name="HistoryPrimary" Content="主站" Visibility="Collapsed" Height="25" Margin="6,0,0,0" Style="{DynamicResource Primary}"/>
-      <Button DockPanel.Dock="Right" Name="HistoryLocate" Content="星图定位" Visibility="Collapsed" Height="25" ToolTip="在星图定位，不改变当前位置"/>
+       <Button Name="HistoryBack" Content="‹  返回" Height="25" Padding="9,0" ToolTip="返回事件列表 (Esc)" AutomationProperties.Name="返回事件列表"/>
+       <Button DockPanel.Dock="Right" Name="HistoryBackup" Content="备用" Visibility="Collapsed" Height="25" Margin="6,0,0,0" AutomationProperties.Name="备用来源"/>
+       <Button DockPanel.Dock="Right" Name="HistoryPrimary" Content="主站" Visibility="Collapsed" Height="25" Margin="6,0,0,0" Style="{DynamicResource Primary}" AutomationProperties.Name="主站来源"/>
+       <Button DockPanel.Dock="Right" Name="HistoryLocate" Content="星图定位" Visibility="Collapsed" Height="25" ToolTip="在星图定位，不改变当前位置" AutomationProperties.Name="星图定位"/>
       <TextBlock Text="事件详情" FontWeight="SemiBold" Foreground="{DynamicResource AccentSoft}" Margin="10,0,0,0" VerticalAlignment="Center"/>
      </DockPanel>
-     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="{DynamicResource WellBg}" Focusable="True">
-      <TextBlock Name="HistoryBody" TextWrapping="Wrap" Margin="14,8,12,12" VerticalAlignment="Top" FontSize="13" LineHeight="21" Foreground="{DynamicResource TextBrush}"/>
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Background="{DynamicResource WellBg}" Focusable="True" AutomationProperties.Name="事件详情滚动区">
+       <TextBlock Name="HistoryBody" TextWrapping="Wrap" Margin="14,8,12,12" VerticalAlignment="Top" FontSize="13" LineHeight="21" Foreground="{DynamicResource TextBrush}" AutomationProperties.Name="事件详情正文"/>
      </ScrollViewer>
     </Grid>
 
    <!-- Footer status & timezone switch -->
    <Border Grid.Row="2" Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
     <StackPanel Orientation="Horizontal" Margin="9,0">
-     <Button Name="HistoryTime" Height="23" Padding="10,0" FontSize="12" Foreground="{DynamicResource AccentSoft}" Background="{DynamicResource ActiveBg}" BorderBrush="{DynamicResource LineBrush}" ToolTip="切换本地时间与 UTC，主界面同步切换"/>
+      <Button Name="HistoryTime" Height="23" Padding="10,0" FontSize="12" Foreground="{DynamicResource AccentSoft}" Background="{DynamicResource ActiveBg}" BorderBrush="{DynamicResource LineBrush}" ToolTip="切换本地时间与 UTC，主界面同步切换" AutomationProperties.Name="切换时间显示"/>
       <TextBlock Foreground="{DynamicResource SubText}" FontSize="11.5" Margin="10,0" VerticalAlignment="Center">
        <TextBlock.Style>
         <Style TargetType="TextBlock">

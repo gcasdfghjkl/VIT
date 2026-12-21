@@ -45,8 +45,10 @@ namespace LocalWatch
         static readonly PilotTag[] AllTags={PilotTag.Dropper,PilotTag.Gang,PilotTag.Harmless};
         static readonly double[] TagWidths={30,30,42};
         static readonly double TagBarWidth=TagWidths.Sum()+20;
-        static readonly string[] TagBg={"#863969","#991B1B","#065F46"};
-        static readonly string[] TagFg={"#FFE1F4","#FECACA","#A7F3D0"};
+        static string TagInk(int index)
+        {
+            return index==0?Themes.Current.Covert:index==1?Themes.Current.Danger:Themes.Current.Success;
+        }
         // Match the report and the entire pilot ID, not the first watch for this system.
         internal PilotWatch RowHistory(Signal report,string name)
         {
@@ -183,10 +185,10 @@ namespace LocalWatch
             if(label=="低嫌疑" && identity!="")label="已核验";
             p.Review=Note(label,ReviewColor(label),11,64);
             if(identity!="")p.Identity=Note(identity,ReviewColor(identity),11,64);
-            if(report.Colored)p.Enhanced=Note("[增]","#67E8F9",11,26);
+            if(report.Colored)p.Enhanced=Note("[增]",Themes.Current.Info,11,26);
             bool favorite=IsFavorite(name);
             p.Caption=favorite?"★ "+name:name;
-            p.Color=favorite?"#FFE081":p.History?"#FFF4FF":"#93DBFF";
+            p.Color=favorite?Themes.Current.Gold:p.History?Themes.Current.Text:Themes.Current.Info;
             p.Reserve=TagGap+(p.Identity!=null?p.Identity.Width+6:p.History?21:0)+p.Review.Width+6+(p.Enhanced==null?0:p.Enhanced.Width+6);
             p.PreferredWidth=Math.Max(TagBarWidth+p.Reserve+Math.Max(20,NaturalWidth(p.Caption,13)),
                 (p.Whaler?85:0)+NaturalWidth(p.Meta,10.5));
@@ -194,9 +196,10 @@ namespace LocalWatch
         }
         internal static string ReviewColor(string label)
         {
-            return label=="确认投子"?"#FFB4D8":label=="疑似投子"?"#FF967A":label=="隐投火力"?"#FFC36B":
-                label=="低嫌疑"?"#A0B6CF":label=="已核验"?"#CED7E4":
-                label=="未启动" || label=="未触发"?"#B8BDD0":label=="待核验" || label=="核验中"?"#D1D5DB":"#FFD479";
+            var theme=Themes.Current;
+            return label=="确认投子"?theme.Covert:label=="疑似投子"?theme.Danger:label=="隐投火力"?theme.Warning:
+                label=="低嫌疑"?theme.Sub:label=="已核验"?theme.Text:
+                label=="未启动" || label=="未触发"?theme.Dim:label=="待核验" || label=="核验中"?theme.Sub:theme.Warning;
         }
         internal static string ShortReview(string status,PilotWatch watch=null,CovertRecord record=null)
         {
@@ -230,20 +233,21 @@ namespace LocalWatch
             double barWidth=TagBarWidth*scale;
             var bar=new Rect(row.Right-barWidth,row.Top,barWidth,row.Height);
             double cy=bar.Top+bar.Height/2;
-            d.DrawRoundedRectangle(Ink("#18181C"),PenOf("#3F3F46",0.8),bar,3,3);
+            var theme=Themes.Current;
+            d.DrawRoundedRectangle(Ink(theme.Raised),PenOf(theme.Line,0.8),bar,3,3);
             var activeTags=GetTag(name);
             bool automatic=AutoDropper(name);
             double x=bar.Left;
-            var divider=PenOf("#2E2E36",0.8);
+            var divider=PenOf(theme.Divider,0.8);
             for(int i=0;i<AllTags.Length;i++){
                 double w=TagWidths[i]*scale;
                 var seg=new Rect(x,bar.Y,w,bar.Height);
                 bool corner=automatic && AllTags[i]==PilotTag.Dropper;
                 bool active=corner || (activeTags&AllTags[i])!=0;
-                if(active)d.DrawRoundedRectangle(Ink(TagBg[i]),null,new Rect(x+0.5,seg.Y+0.5,w-1,seg.Height-1),2.5,2.5);
-                if(corner)d.DrawEllipse(Ink("#FFD36A"),null,new Point(seg.Right-2.7*scale,seg.Top+2.7),2*scale,2*scale);
+                if(active)d.DrawRoundedRectangle(Ink(WithAlpha(TagInk(i),0x28)),null,new Rect(x+0.5,seg.Y+0.5,w-1,seg.Height-1),2.5,2.5);
+                if(corner)d.DrawEllipse(Ink(theme.Gold),null,new Point(seg.Right-2.7*scale,seg.Top+2.7),2*scale,2*scale);
                 if(i>0)d.DrawLine(divider,new Point(x,bar.Y+2),new Point(x,bar.Bottom-2));
-                var label=Note(TagName(AllTags[i]),active?TagFg[i]:"#A1A1AA",11*scale,w-2);
+                var label=Note(TagName(AllTags[i]),active?TagInk(i):theme.Dim,11*scale,w-2);
                 DrawRowText(d,label,x+Math.Max(1,(w-label.Width)/2),cy);
                 // Leave the divider itself outside the adjacent hit rectangles.
                 var hit=new Rect(x+0.5,seg.Y,w-1,seg.Height);
@@ -253,10 +257,10 @@ namespace LocalWatch
             }
             var menu=new Rect(x+0.5,bar.Y,20*scale-1,bar.Height);
             bool selected=MenuTags.Any(tag=>(activeTags&tag)!=0);
-            if(selected)d.DrawRoundedRectangle(Ink("#155E75"),null,menu,2,2);
+            if(selected)d.DrawRoundedRectangle(Ink(theme.Active),null,menu,2,2);
             d.DrawLine(divider,new Point(x,bar.Y+2),new Point(x,bar.Bottom-2));
             double cx=x+10*scale;
-            var pen=PenOf(selected?"#CFFAFE":"#D4D4D8",1.5);
+            var pen=PenOf(selected?theme.Focus:theme.Sub,1.5);
             d.DrawLine(pen,new Point(cx-4*scale,cy-2),new Point(cx,cy+2));
             d.DrawLine(pen,new Point(cx,cy+2),new Point(cx+4*scale,cy-2));
             TagMenuButtons.Add(Tuple.Create(menu,name));
@@ -283,11 +287,12 @@ namespace LocalWatch
             string help=PilotHover(name,watch);
             pilotDetails.Add(Tuple.Create(row,name,help));
             width-=DrawTagBar(d,name,row,20+pilot.Reserve)+TagGap;
-            string fill=watch==null || watch.Rank==0?hasHistory?"#65316F":"":watch.Rank==5?"#71351F":watch.Rank>=4?"#7F1D2D":watch.Rank==3?"#64233D":watch.Rank==2?"#4C285F":"#493720";
+            var theme=Themes.Current;
+            string fill=watch==null || watch.Rank==0?hasHistory?theme.Covert:"":watch.Rank==5?theme.Warning:watch.Rank>=4?theme.Danger:watch.Rank==3?theme.Covert:watch.Rank==2?theme.Danger:theme.Warning;
             var background=new Rect(row.Left-3,row.Top,width+6,row.Height);
-            if(fill!="")d.DrawRoundedRectangle(Ink(fill),null,background,4,4);
+            if(fill!="")d.DrawRoundedRectangle(Ink(WithAlpha(fill,0x28)),null,background,4,4);
             if(!hasHistory && report.Targets.Length>1 && report.ShuttleRow(name)){
-                d.DrawRoundedRectangle(Ink("#45454F"),null,background,4,4);
+                d.DrawRoundedRectangle(Ink(theme.Raised),null,background,4,4);
             }
             // The identity itself replaces the '?' hit when present. Keep the
             // independent review action even when a historical identity exists.
@@ -297,7 +302,7 @@ namespace LocalWatch
                 HistoryMarks.Add(Tuple.Create(new Rect(left-2,row.Top,pilot.Identity.Width+4,row.Height),help));
                 width-=pilot.Identity.Width+6;
             }else if(hasHistory){
-                DrawHistoryMark(d,new Point(at.X+width-8,center),watch!=null && watch.Rank>=4?"#FFD36A":"#FFE1FA",help);
+                DrawHistoryMark(d,new Point(at.X+width-8,center),watch!=null && watch.Rank>=4?theme.Gold:theme.Covert,help);
                 width-=21;
             }
             if(review!=null){
@@ -312,17 +317,17 @@ namespace LocalWatch
             var hit=new Rect(row.Left,row.Top,Math.Min(Math.Max(20,width),text.Width),row.Height);
             DrawRowText(d,text,hit.Left,center);
             if(enhanced!=null)DrawRowText(d,enhanced,hit.Right+3,center);
-            d.DrawLine(PenOf("#7893DBFF",1),hit.BottomLeft,hit.BottomRight);
+            d.DrawLine(PenOf(WithAlpha(theme.Info,0x78),1),hit.BottomLeft,hit.BottomRight);
             PilotLinks.Add(Tuple.Create(hit,name));
             if(height>20){
                 double labelX=at.X;
                 if(whaler){
                     var badge=new Rect(labelX,at.Y+18,80,14);
-                    d.DrawRoundedRectangle(Ink("#8F291D"),PenOf("#E7A43B",0.8),badge,3,3);
-                    var label=Note("自动捕鲸提示","#FFD36A",10.5,74);
+                    d.DrawRoundedRectangle(Ink(theme.OverlayDanger),PenOf(theme.Warning,0.8),badge,3,3);
+                    var label=Note("自动捕鲸提示",theme.Gold,10.5,74);
                     d.DrawText(label,new Point(labelX+5,at.Y+17));labelX+=85;
                 }
-                if(meta!="")d.DrawText(Note(meta,"#F5C67A",10.5,Math.Max(20,at.X+fullWidth-labelX)),new Point(labelX,at.Y+18));
+                if(meta!="")d.DrawText(Note(meta,theme.Warning,10.5,Math.Max(20,at.X+fullWidth-labelX)),new Point(labelX,at.Y+18));
             }
             return height;
         }

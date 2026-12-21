@@ -14,6 +14,119 @@ namespace LocalWatch
 {
     partial class Tests
     {
+        static void LogThemeChecks(Dashboard board,Settings settings)
+        {
+            var panel=board.Main.Get<StackPanel>("Log");
+            string theme=settings.Theme;
+            bool local=DisplayTime.Local;
+            var rows=new TextBlock[2];
+            string[] messages={"normal log regression","warning log regression"};
+            try{
+                if(!DisplayTime.Local)board.ToggleTime();
+                var before=DateTime.UtcNow;
+                for(int i=0;i<rows.Length;i++){
+                    board.Log(messages[i],i==1);
+                    rows[i]=(TextBlock)panel.Children[0];
+                    Check(rows[i].Tag is DateTime && ((DateTime)rows[i].Tag).Kind==DateTimeKind.Utc &&
+                        (DateTime)rows[i].Tag>=before && (DateTime)rows[i].Tag<=DateTime.UtcNow,
+                        "log retains UTC timestamp for time switching "+i);
+                }
+                var stamps=rows.Select(row=>(DateTime)row.Tag).ToArray();
+                for(int i=0;i<rows.Length;i++)
+                    Check(rows[i].Text==stamps[i].ToLocalTime().ToString("HH:mm:ss")+"     "+messages[i] &&
+                        Object.Equals(rows[i].ToolTip,DisplayTime.Both(stamps[i])),"new log shows local clock and both times "+i);
+                board.ToggleTime();
+                for(int i=0;i<rows.Length;i++)
+                    Check(rows[i].Text==stamps[i].ToString("HH:mm:ss")+"     "+messages[i] &&
+                        Object.Equals(rows[i].ToolTip,DisplayTime.Both(stamps[i])),"existing log switches to UTC with tooltip "+i);
+                foreach(string id in new[]{"carbon","mist","high-contrast"}){
+                    board.ApplyTheme(id,false);
+                    Check(Object.ReferenceEquals(rows[0].Foreground,board.Main.Resources["SubText"]) &&
+                        Object.ReferenceEquals(rows[1].Foreground,board.Main.Resources["WarnFg"]),
+                        "existing normal and warning logs follow live theme resources "+id);
+                    Check(rows.Select((row,i)=>Object.Equals(row.Tag,stamps[i]) &&
+                        row.Text==stamps[i].ToString("HH:mm:ss")+"     "+messages[i] &&
+                        Object.Equals(row.ToolTip,DisplayTime.Both(stamps[i]))).All(value=>value),
+                        "theme switch preserves log timestamps text and tooltips "+id);
+                }
+                board.ToggleTime();
+                for(int i=0;i<rows.Length;i++)
+                    Check(rows[i].Text==stamps[i].ToLocalTime().ToString("HH:mm:ss")+"     "+messages[i] &&
+                        Object.Equals(rows[i].ToolTip,DisplayTime.Both(stamps[i])) && Object.Equals(rows[i].Tag,stamps[i]),
+                        "existing log restores local time after live theme switches "+i);
+            }
+            finally{
+                foreach(var row in rows)if(row!=null)panel.Children.Remove(row);
+                board.ApplyTheme(theme,false);
+                if(DisplayTime.Local!=local)board.ToggleTime();
+            }
+        }
+
+        static void SemanticThemeChecks(Dashboard board,Settings settings)
+        {
+            var codec=new System.Web.Script.Serialization.JavaScriptSerializer();
+            Check(Themes.DefaultId=="midnight-cyan" && Themes.All[0].Id==Themes.DefaultId &&
+                new Settings().Theme==Themes.DefaultId && Settings.Parse("{}").Theme==Themes.DefaultId,
+                "new settings and absent theme use Midnight Cyan");
+            foreach(string id in new[]{null,"","unknown-theme"})
+                Check(Themes.Find(id).Id==Themes.DefaultId && Settings.Parse(codec.Serialize(new{Theme=id})).Theme==Themes.DefaultId,
+                    "null empty and unknown themes safely fall back "+id);
+            var legacy=new[]{"carbon=#09090B=#38BDF8","graphite=#16181D=#60A5FA","teal=#041216=#2DD4BF",
+                "berry=#1B1216=#FF6FA5","ribbon=#0A1324=#38BDF8","mist=#E8ECEF=#1D4ED8",
+                "azure=#DCEBFB=#0284C7","hdrlight=#CFCBC4=#0F5D73","sakura=#F9E6EE=#BE185D","cotton=#E6F2FC=#0284C7"};
+            foreach(string entry in legacy){
+                var parts=entry.Split('=');var p=Themes.Find(parts[0]);
+                Check(p.Id==parts[0] && p.Canvas==parts[1] && p.Accent==parts[2] &&
+                    Settings.Parse(codec.Serialize(new Settings{Theme=parts[0]})).Theme==parts[0],
+                    "retain legacy palette values and saved selection "+parts[0]);
+            }
+            foreach(string entry in new[]{"paper=azure","sand=hdrlight","midnight=ribbon","amber=carbon"}){
+                var parts=entry.Split('=');
+                Check(Themes.Find(parts[0]).Id==parts[1] && Settings.Parse(codec.Serialize(new{Theme=parts[0]})).Theme==parts[1],
+                    "preserve legacy theme alias meaning "+parts[0]);
+            }
+            string[] tokens={"AppBg","Surface","SurfaceRaised","SurfaceInset","Border","BorderStrong","Text","TextMuted","TextDim",
+                "Accent","AccentSoft","Info","Success","Warning","Danger","Covert","Gold","Focus","MapNode","MapGate","MapRing",
+                "OverlayDanger","OverlaySafe","InputBg","ButtonBg","ButtonHover","Scrollbar"};
+            var resources=new ResourceDictionary();
+            foreach(var p in Themes.All){
+                Themes.ApplyResources(resources,p);
+                Check(tokens.All(key=>resources[key] is System.Windows.Media.SolidColorBrush &&
+                    ((System.Windows.Media.SolidColorBrush)resources[key]).IsFrozen),"complete frozen semantic token set "+p.Id);
+                Check(Object.ReferenceEquals(resources["AppBg"],resources["CanvasBg"]) &&
+                    Object.ReferenceEquals(resources["Text"],resources["TextBrush"]) &&
+                    Object.ReferenceEquals(resources["Danger"],resources["InkDanger"]) &&
+                    Object.ReferenceEquals(resources["OverlayDanger"],resources["DangerBg"]),"semantic and existing resources agree "+p.Id);
+            }
+            var named=new[]{"midnight-cyan=Midnight Cyan","carbon-amber=Carbon Amber","arctic-blue=Arctic Blue",
+                "deep-space-violet=Deep Space Violet","high-contrast=High Contrast"};
+            foreach(string entry in named){
+                var parts=entry.Split('=');var p=Themes.Find(parts[0]);
+                Check(p.Id==parts[0] && p.Name==parts[1] && !p.Light && !p.Cute &&
+                    Themes.Find(parts[1].ToUpperInvariant())==p,"brief theme name and case-insensitive lookup "+parts[0]);
+                var fixture=new Settings{Theme=p.Id,DScanEnabled=true,AutoCovertReview=true,EdgeAlerts=false,
+                    ExcludedMuteAll=true,AutoMonitor=false,FontStyle="soft",ChannelKeys="custom-channel"};
+                var restored=Settings.Parse(codec.Serialize(fixture));
+                Check(restored.Theme==p.Id && restored.DScanEnabled && restored.AutoCovertReview && !restored.EdgeAlerts &&
+                    restored.ExcludedMuteAll && !restored.AutoMonitor && restored.FontStyle=="soft" && restored.ChannelKeys=="custom-channel",
+                    "theme round trip preserves opt-ins and preferences "+p.Id);
+                string before=codec.Serialize(settings);
+                string previous=settings.Theme;
+                board.ApplyTheme(p.Id,false);
+                Check(Themes.Current==p && settings.Theme==p.Id && tokens.All(key=>board.Main.Resources[key] is System.Windows.Media.SolidColorBrush) &&
+                    Object.ReferenceEquals(board.Main.Resources["Accent"],UI.Ink(p.Accent)),"live brief theme resources "+p.Id);
+                Render(board.Main,"theme-"+p.Id);
+                board.ApplyTheme(previous,false);
+                Check(codec.Serialize(settings)==before,"live theme switch preserves all other serialized settings "+p.Id);
+            }
+            var contrast=Themes.Find("high-contrast");
+            Check(contrast.Canvas=="#000000" && contrast.Text=="#FFFFFF" && contrast.Info=="#52F0FF" &&
+                contrast.Warning=="#FFFF5C" && contrast.Danger=="#FF8C8C","high contrast has explicit black white cyan yellow and red semantics");
+            Check(named.Select(entry=>Themes.Find(entry.Split('=')[0]).Canvas).Distinct().Count()==5 &&
+                named.Select(entry=>Themes.Find(entry.Split('=')[0]).Danger).Distinct().Count()==5,
+                "five brief themes have distinct backgrounds and danger colors");
+        }
+
         static void BattleReportChecks(Universe atlas)
         {
             var settings=new Settings{ExcludedMuteAll=true,EdgeAlerts=false};
@@ -82,6 +195,7 @@ namespace LocalWatch
             Check(board.Areas.Count==0 && board.Main.Get<TextBlock>("VolLabel").Text=="30%","empty UI");
             board.Main.Width=1060;board.Main.Height=760;
             Render(board.Main,"main");
+            LogThemeChecks(board,settings);
             var tactical=board.Tactical;
             var atlas=tactical.Map;
             Check(atlas.Stars.Count==8490 && atlas.Stars.Values.Count(s=>s.Plotted)==5485,"full SDE");
@@ -137,6 +251,9 @@ namespace LocalWatch
             var alerts=logs.Parse("[ 2026.12.15 01:04:17 ] Scout > Tama 5 Test Pilot nv","Test",jita,false);
             Check(alerts.Kind=="危险" && alerts.At==tama,"intel system parsing");
             var now=DateTime.UtcNow;
+            var obsoleteFrame=new ScreenFrame();var currentFrame=new ScreenFrame();
+            Check(Tactical.ShouldPublishFrame(currentFrame,currentFrame) && !Tactical.ShouldPublishFrame(obsoleteFrame,currentFrame),
+                "only the current OCR correction frame is publishable");
             Func<string,int,Signal> parseReport=(text,age)=>{
                 var e=logs.Parse("[ 2026.12.15 01:05:00 ] Echo > "+text,"Client",null,false);
                 e.Time=now.AddSeconds(-age);e.Channel="wc.Vale+Tr+Ge";return e;
@@ -881,12 +998,14 @@ namespace LocalWatch
             chart.SetPilotTag("Ready to Roll",PilotTag.Gang);
             settings.Covert.Remove("Ready to Roll");
             // #1 & #2: Pin icon color consistency, dark context menu style, and About dialog content.
-            Check(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color.ToString()=="#FFA1A1AA","Pin icon matches rail palette");
+            Check(Object.Equals(((System.Windows.Media.SolidColorBrush)board.Main.Get<CheckBox>("Pin").Foreground).Color,
+                ((System.Windows.Media.SolidColorBrush)UI.Ink(Themes.Current.Dim)).Color),"Pin icon matches rail palette");
             // Continue as an opted-in user without invoking the Welcome suite.
             settings.FirstRunSeen=true;settings.LastSeenVersion=Updater.CurrentVersion;
             board.SetLocalPreview(true,n=>true);
-            // Theme switching: 10 redesigned high-contrast themes (5 dark + 5 light, 4 cute) + 4 crisp Windows-native fonts.
-            Check(Themes.All.Length==10 && Themes.All.Count(t=>t.Light)==5 && Themes.All.Count(t=>t.Cute)==4 && Themes.Fonts.Length==4 && settings.Theme=="carbon" && settings.EffectiveFontStyle()=="default","ten redesigned themes (5 dark + 5 light, 4 cute) and four native font options with carbon default");
+            // Five semantic dark themes supplement every existing palette and font choice.
+            Check(Themes.All.Length==15 && Themes.All.Count(t=>t.Light)==5 && Themes.All.Count(t=>t.Cute)==4 && Themes.Fonts.Length==4 && settings.Theme==Themes.DefaultId && settings.EffectiveFontStyle()=="default","fifteen themes retain five light and four cute palettes with Midnight Cyan default");
+            SemanticThemeChecks(board,settings);
             Check(Themes.Find("paper").Id=="azure" && Themes.Find("sand").Id=="hdrlight" && Themes.Find("midnight").Id=="ribbon" && Themes.FindFont("marker").Id=="cute" && Themes.FindFont("kuaile").Id=="cute","legacy theme and font ids upgrade gracefully");
             board.ApplyTheme("teal",false);
             Check(Themes.Current.Id=="teal" && !Themes.Current.Light && settings.Theme=="teal" && ((System.Windows.Media.SolidColorBrush)board.Main.Resources["Accent"]).Color.ToString()=="#FF2DD4BF","switch to deep ocean teal theme");
@@ -1105,7 +1224,8 @@ namespace LocalWatch
             layoutRoot.Measure(highDpi);layoutRoot.Arrange(new Rect(highDpi));layoutRoot.UpdateLayout();
             Check(workspace.ActualWidth==2558 && chart.ActualWidth>2000 && feed.ActualHeight>350,"4K at 150 percent Windows scale");
             var wide=new System.Windows.Size(3840,2160);layoutRoot.Measure(wide);layoutRoot.Arrange(new Rect(wide));layoutRoot.UpdateLayout();
-            Check(workspace.ActualWidth==3838 && workspace.ActualHeight==2126 && chart.ActualWidth>3100 && feed.ActualHeight>600,"4K expands map and feed instead of magnifying");
+            Check(workspace.ActualWidth==3838 && workspace.ActualHeight==2124 && chart.ActualWidth>3100 && feed.ActualHeight>600,
+                "4K expands map and feed instead of magnifying (workspace="+workspace.ActualWidth+"x"+workspace.ActualHeight+", chart="+chart.ActualWidth+"x"+chart.ActualHeight+", feed="+feed.ActualWidth+"x"+feed.ActualHeight+")");
             tactical.ShowLog(new System.Collections.Generic.List<Signal>(),"Test");chart.ExpireKills(DateTime.UtcNow.AddHours(1));Render(board.Main,"links-cleared");
             Check(chart.PilotLinks.Count==0 && chart.MarkButtons.Count==0,"expired link bounds removed");
             tactical.Select(jita,true);

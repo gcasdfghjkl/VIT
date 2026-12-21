@@ -74,10 +74,11 @@ namespace LocalWatch
             }
         }
         BitmapSource overviewImage;
+        ThemePalette overviewTheme;
         Rect worldBounds;
         void CacheOverview()
         {
-            if(overviewImage!=null)return;
+            if(overviewImage!=null && overviewTheme==Themes.Current)return;
             // The interface and changing overlays stay vector-based. Cache the static overview once.
             Rect bounds=Rect.Empty;
             foreach(var s in nodes)bounds.Union(new Point(s.X,s.Y));
@@ -94,17 +95,22 @@ namespace LocalWatch
             image.Render(drawing);image.Freeze();
             worldBounds=new Rect(bounds.Left,bounds.Top,width/scale,height/scale);
             overviewImage=image;
+            overviewTheme=Themes.Current;
         }
         void DrawGraph(DrawingContext d,double zoom)
         {
             d.DrawGeometry(null,PenOf(zoom<12?dim.Brush:line.Brush,(zoom<12?.6:.9)/zoom),network);
             foreach(var batch in dots){
+                // Star.Tint encodes the faction/region classification from map data.
+                // Retain those identity colors in both the cached and vector world map.
                 var pen=PenOf(batch.Key,(zoom<6?2.25:zoom<16?3.6:6)/zoom,null,true);
                 d.DrawGeometry(null,pen,batch.Value);
             }
         }
         void DrawWorld(DrawingContext d)
         {
+            // ApplyTheme invalidates the bitmap. Recreate it while already in world view.
+            if(zoom<9)CacheOverview();
             d.PushTransform(new MatrixTransform(zoom,0,0,zoom,ActualWidth/2-x*zoom,ActualHeight/2-y*zoom));
             if(overviewImage!=null && zoom<9)d.DrawImage(overviewImage,worldBounds);
             else DrawGraph(d,zoom);
@@ -119,9 +125,9 @@ namespace LocalWatch
             var focus=hovered??Selected;
             if(focus==null || focus.ConstellationId==0)return;
             bool lit=hovered!=null;
-            var glow=Ink(Themes.Current.Light?"#240284C7":"#265ADFFF");
-            var outline=PenOf(Themes.Current.Light?"#990284C7":"#996EE7FF",lit?1.6:1);
-            var link=PenOf(Themes.Current.Light?"#660284C7":"#706EE7FF",lit?2:1.25);
+            var glow=Ink(WithAlpha(Themes.Current.Focus,0x26));
+            var outline=PenOf(WithAlpha(Themes.Current.Focus,0x99),lit?1.6:1);
+            var link=PenOf(WithAlpha(Themes.Current.Focus,0x70),lit?2:1.25);
             foreach(var a in visible){
                 if(a.ConstellationId!=focus.ConstellationId)continue;
                 var p=P(a);

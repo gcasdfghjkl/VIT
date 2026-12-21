@@ -1,6 +1,6 @@
 # Role Spec: `intel-researcher` (Information Gathering & Research)
 
-- **Target Model in DSH**: `Gemini 4 Neon`
+- **Target Model in DSH**: `GPT 6.3 Astra` (`portdan008/gpt-6.3-astra`)
 - **Role ID**: `intel-researcher`
 - **Workspace**: `D:\ValeIntelTool`
 - **Access**: Read-only on source code; write briefs only under `.agents/collab/research/`

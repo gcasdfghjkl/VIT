@@ -354,7 +354,7 @@ namespace LocalWatch
             screenHint=text;
             RefreshScreenFields(null);
             var button=Get<Button>("ScreenLogButton");
-            button.Foreground=UI.Ink(config.LogZone!=null && config.LogZone.Enabled?"#7DD3FC":"#A1A1AA");
+            button.SetResourceReference(Control.ForegroundProperty,config.LogZone!=null && config.LogZone.Enabled?"InkInfo":"Dim");
             button.ToolTip="彩色频道识别 "+text+"\n"+ScreenBackgroundHint+"\n点击框选、暂停或清除。仅增强已匹配的频道日志。";
             var label=Get<TextBlock>("ScreenStatus");label.Text=text;label.ToolTip=button.ToolTip;
             label.Visibility=config.LogZone==null?System.Windows.Visibility.Collapsed:System.Windows.Visibility.Visible;
@@ -364,7 +364,7 @@ namespace LocalWatch
             ScreenState(config.LogZone==null?"未框选":config.LogZone.Enabled?"等待画面":"已暂停");
             var button=Get<Button>("ScreenLogButton");
             button.Click+=delegate{
-                var menu=new ContextMenu{PlacementTarget=button,Background=UI.Ink("#18181C"),Foreground=UI.Ink("#FAFAFA")};
+                var menu=new ContextMenu{PlacementTarget=button,Background=UI.Ink(Themes.Current.Raised),BorderBrush=UI.Ink(Themes.Current.Line),Foreground=UI.Ink(Themes.Current.Text)};
                 menu.Items.Add(new MenuItem{Header="彩色频道  /  "+screenHint,IsEnabled=false});
                 menu.Items.Add(new MenuItem{Header=ScreenBackgroundHint,IsEnabled=false});
                 var pick=new MenuItem{Header="框选 EVE 频道正文…"};pick.Click+=delegate{PickLog();};menu.Items.Add(pick);

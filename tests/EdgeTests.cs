@@ -88,7 +88,12 @@ namespace LocalWatch
                 new EdgeItem(0,Cue.BigLoss,1,"夜神级  /  13.70 B ISK","吉他  ·  12 名攻击者",123456789),local};
             Check(entries[3].Link=="https://zkillboard.com/kill/123456789/" && entries[3].Until==12000 && local.Link==null && EdgeWindow.Card(local).CornerRadius.TopLeft<=1,"angular loss cards show only numeric kill links for twelve seconds");
             foreach(var item in entries){var card=EdgeWindow.Card(item);card.Margin=new Thickness(0,3,0,3);panel.Children.Add(card);}
-            Check(entries.Select(e=>e.Color).Distinct().Count()==5,"edge color differentiation");
+            Check(entries[0].Color==Themes.Current.Info && entries[1].Color==Themes.Current.Warning &&
+                entries[2].Color==Themes.Current.Covert && entries[3].Color==Themes.Current.Warning &&
+                entries[4].Color==Themes.Current.Danger,"edge alerts use shared semantic cue colors");
+            Check(new[]{Cue.Confirmed,Cue.Suspected,Cue.Horkkisen}.All(c=>new EdgeItem(100,c,3,"","",0).Color==Themes.Current.Covert) &&
+                new[]{Cue.Local,Cue.MassEntry}.All(c=>new EdgeItem(100,c,3,"","",0).Color==Themes.Current.Danger),
+                "edge covert cues retain covert color while entry alerts remain danger");
             var preview=new Window{Content=panel,Width=330,Height=360};Render(preview,"edge-preview");preview.Close();
             var heading=(DockPanel)((StackPanel)((Border)panel.Children[0]).Child).Children[0];
             var distance=heading.Children.OfType<TextBlock>().Single(t=>DockPanel.GetDock(t)==Dock.Right);

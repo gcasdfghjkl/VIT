@@ -182,7 +182,7 @@ namespace LocalWatch
             Get<Button>("Origin").Click+=delegate{
                 var anchor=Get<Button>("Origin");
                 var menu=new ContextMenu{PlacementTarget=anchor,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,
-                    Background=UI.Ink("#18181C"),BorderBrush=UI.Ink("#3F3F46"),Foreground=UI.Ink("#DDE8F5")};
+                    Background=UI.Ink(Themes.Current.Raised),BorderBrush=UI.Ink(Themes.Current.Line),Foreground=UI.Ink(Themes.Current.Text)};
                 foreach(var location in sources)
                 {
                     var choice=location;
@@ -316,14 +316,14 @@ namespace LocalWatch
         void ChooseChannel()
         {
             var prompt=new Window{Title="频道预警规则",Width=560,Height=Math.Min(620,SystemParameters.WorkArea.Height),Owner=Window,WindowStartupLocation=WindowStartupLocation.CenterOwner,
-                ResizeMode=ResizeMode.NoResize,Resources=Window.Resources,Background=UI.Ink("#18181C"),Foreground=UI.Ink("#E1EAF8"),FontFamily=Window.FontFamily};
+                ResizeMode=ResizeMode.NoResize,Resources=Window.Resources,Background=UI.Ink(Themes.Current.Raised),Foreground=UI.Ink(Themes.Current.Text),FontFamily=Window.FontFamily};
             var panel=new StackPanel{Margin=new Thickness(22,16,22,12)};
             Func<string,string,string,TextBox> field=(caption,value,hint)=>{
                 panel.Children.Add(new TextBlock{Text=caption,FontSize=15,FontWeight=FontWeights.SemiBold});
                 var input=new TextBox{Text=value,Padding=new Thickness(8,6,8,6),Margin=new Thickness(0,6,0,5),
-                    Background=UI.Ink("#0D0D10"),Foreground=UI.Ink("#F1F8FF"),CaretBrush=UI.Ink("#7DD3FC"),BorderBrush=UI.Ink("#3F3F46"),MaxLength=280};
+                    Background=UI.Ink(Themes.Current.InputBg),Foreground=UI.Ink(Themes.Current.Text),CaretBrush=UI.Ink(Themes.Current.Accent),BorderBrush=UI.Ink(Themes.Current.Line),MaxLength=280};
                 panel.Children.Add(input);
-                panel.Children.Add(new TextBlock{Text=hint,Foreground=UI.Ink("#9BB5CD"),FontSize=12,Margin=new Thickness(0,0,0,15)});
+                panel.Children.Add(new TextBlock{Text=hint,Foreground=UI.Ink(Themes.Current.Dim),FontSize=12,Margin=new Thickness(0,0,0,15)});
                 return input;
             };
             var channels=field("频道名包含 · 每行一个",config.EffectiveChannels(),"回车新增频道，亦可用逗号分隔。匹配任一片段，留空仅分析本地频道。");
@@ -335,8 +335,8 @@ namespace LocalWatch
             Func<string,int,TextBox> timing=(title,value)=>{
                 var col=new StackPanel{Margin=new Thickness(0,0,8,0)};
                 col.Children.Add(new TextBlock{Text=title,FontSize=12});
-                var box=new TextBox{Text=value.ToString(),MaxLength=4,Foreground=UI.Ink("#F1F8FF"),Background=UI.Ink("#0D0D10"),
-                    BorderBrush=UI.Ink("#3F3F46"),CaretBrush=Brushes.White,Padding=new Thickness(7,6,7,6),Margin=new Thickness(0,5,0,0)};
+                var box=new TextBox{Text=value.ToString(),MaxLength=4,Foreground=UI.Ink(Themes.Current.Text),Background=UI.Ink(Themes.Current.InputBg),
+                    BorderBrush=UI.Ink(Themes.Current.Line),CaretBrush=UI.Ink(Themes.Current.Accent),Padding=new Thickness(7,6,7,6),Margin=new Thickness(0,5,0,0)};
                 col.Children.Add(box);timings.Children.Add(col);return box;
             };
             var poll=timing("日志检查（毫秒）",config.PollMs);
@@ -344,17 +344,17 @@ namespace LocalWatch
             var riskTime=timing("普通警报（秒）",config.RiskSeconds);
             timing("隐投（固定秒）",180).IsEnabled=false;
             panel.Children.Add(new TextBlock{Text="日志 250–3000 毫秒    气泡 10–600 秒    警报 15–900 秒    隐投 180 / 300 秒",
-                FontSize=12,Foreground=UI.Ink("#A1B6C6")});
+                FontSize=12,Foreground=UI.Ink(Themes.Current.Dim)});
             panel.Children.Add(new TextBlock{Text="按报点时间过期，clr 立即解除。单独的探针线索仅标记星系。",
-                FontSize=12,Margin=new Thickness(0,5,0,15),Foreground=UI.Ink("#F6C980")});
+                FontSize=12,Margin=new Thickness(0,5,0,15),Foreground=UI.Ink(Themes.Current.Warning)});
             var motion=new CheckBox{Content="同名角色在相邻星系连续被报告时显示移动轨迹",IsChecked=config.TrackReports};
             panel.Children.Add(motion);
             var row=new DockPanel{Margin=new Thickness(0,20,0,0)};
-            var save=new Button{Content="保存并应用",IsDefault=true,Background=UI.Ink("#075985"),Padding=new Thickness(14,0,14,0)};
+            var save=new Button{Content="保存并应用",IsDefault=true,Background=UI.Ink(Themes.Current.PrimaryBg),Foreground=UI.Ink(Themes.Current.PrimaryFg),Padding=new Thickness(14,0,14,0)};
             DockPanel.SetDock(save,Dock.Right);row.Children.Add(save);
             var cancel=new Button{Content="取消",IsCancel=true,Margin=new Thickness(0,0,10,0)};
             DockPanel.SetDock(cancel,Dock.Right);row.Children.Add(cancel);
-            var warning=new TextBlock{Foreground=UI.Ink("#FF9D79")};row.Children.Add(warning);
+            var warning=new TextBlock{Foreground=UI.Ink(Themes.Current.Danger)};row.Children.Add(warning);
             panel.Children.Add(row);prompt.Content=new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
             save.Click+=delegate{
                 int length,period,hold;
@@ -394,6 +394,7 @@ namespace LocalWatch
             fields.Text=String.Join("\n\n",lines);
         }
         int settingsRevision;
+        internal static bool ShouldPublishFrame(ScreenFrame captured,ScreenFrame current){return Object.ReferenceEquals(captured,current);}
         void ResetReports()
         {
             settingsRevision++;
@@ -408,14 +409,18 @@ namespace LocalWatch
             reading=true;
             int version=settingsRevision;
             var path=folder;var channel=config.EffectiveChannels();var words=config.IntelWords;
+            var frame=screenFrame;
             try{
-                var frame=screenFrame;
                 bool colorEnabled=config.LogZone!=null && config.LogZone.Enabled;
                 var marked=config.MarkedDroppers.Concat(config.PilotTags.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 await Task.Run(()=>log.Update(path,channel,words,frame,marked,colorEnabled));
                 if(closed || version!=settingsRevision)return;
+                // A screen capture can arrive while the file scan runs. The
+                // LogBook has then computed a valid snapshot for an obsolete
+                // frame, which must not be published to the visible chart.
+                if(!ShouldPublishFrame(frame,screenFrame))return;
                 SetChannelHealth(log.MatchedChannels,log.Status);
-                if(frame!=null && frame==screenFrame){
+                if(frame!=null){
                     ScreenState(frame.Rows.Count==0?"未见彩色链接":log.MatchedRows==0?"等待匹配日志":"已匹配 "+log.MatchedRows+" 行");
                     if(fieldRows!=log.ScreenMatches)RefreshScreenFields(log.ScreenMatches);
                 }
@@ -428,7 +433,7 @@ namespace LocalWatch
                 }
             }
             catch(Exception e){SetChannelHealth(0,"日志读取失败");RefreshScreenFields(null);Write("Logs","日志读取失败");Get<TextBlock>("Logs").ToolTip=e.Message;return;}
-            finally{reading=false;if(version!=settingsRevision && !closed)Reload();}
+            finally{reading=false;if((version!=settingsRevision || !ShouldPublishFrame(frame,screenFrame)) && !closed)Reload();}
             if(config.DScanEnabled && scanBindings.Count>0 && version==settingsRevision)ReadNextScan();
         }
         Dictionary<int,int> outbound=new Dictionary<int,int>();

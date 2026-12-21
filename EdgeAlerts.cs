@@ -18,7 +18,10 @@ namespace LocalWatch
     // Keep display lifetimes independent of the single audio player's cooldowns.
     sealed class EdgeItem
     {
-        public readonly string Title,Detail,Label,Color,Distance;
+        public readonly string Title,Detail,Label,Distance;
+        public string Color {get{return CueColor(CueKind,Level);}}
+        public readonly Cue CueKind;
+        public readonly int Level;
         public readonly long Until;
         public readonly bool Urgent,Flash;
         public readonly string Link,BackupLink;
@@ -34,7 +37,7 @@ namespace LocalWatch
         }
         public EdgeItem(long now,Cue cue,int level,string title,string detail,long killId=0,Settings settings=null,string primary=null,string backup=null,string distance=null,string label=null,string[] pilots=null)
         {
-            Pilots=pilots;
+            Pilots=pilots;CueKind=cue;Level=level;
             Distance=distance;
             Title=title;Detail=(detail??"").Replace('\r',' ').Replace('\n',' ');
             Flash=cue==Cue.Local || cue==Cue.MassEntry;
@@ -45,24 +48,38 @@ namespace LocalWatch
             Until=now+seconds*1000L;
             Urgent=Flash || cue==Cue.Confirmed || cue==Cue.Suspected || cue==Cue.Horkkisen || level==3;
             switch(cue){
-                case Cue.Local:Label="本地进人";Color="#FF637C";break;
-                case Cue.MassEntry:Label="人数激增";Color="#FF4560";break;
-                case Cue.Horkkisen:Label="霍尔吉森";Color="#E1A0FF";break;
-                case Cue.Suspected:Label="疑似隐投";Color="#D5A4FF";break;
-                case Cue.Confirmed:Label=PilotWatch.HistoryLabel;Color="#FF79C6";break;
-                case Cue.Clear:Label="解除警报";Color="#58E4BE";break;
-                case Cue.KillBurst:Label="战报激增";Color="#FFAD56";break;
-                case Cue.BigLoss:Label="乐子提醒";Color="#FFDA76";break;
-                case Cue.BattleReport:Label="创建战报中";Color="#FFDA76";break;
-                case Cue.NotablePilot:Label="知名角色";Color="#7DD3FC";break;
-                case Cue.FavoritePilot:Label="特别关注";Color="#FFE081";break;
-                case Cue.Wormhole:Label="虫洞活动";Color="#57E1D9";break;
-                case Cue.KillReport:Label="击毁消息";Color="#8BC7FF";break;
-                case Cue.OwnLoss:Label="队友自损";Color="#FFB962";break;
+                case Cue.Local:Label="本地进人";break;
+                case Cue.MassEntry:Label="人数激增";break;
+                case Cue.Horkkisen:Label="霍尔吉森";break;
+                case Cue.Suspected:Label="疑似隐投";break;
+                case Cue.Confirmed:Label=PilotWatch.HistoryLabel;break;
+                case Cue.Clear:Label="解除警报";break;
+                case Cue.KillBurst:Label="战报激增";break;
+                case Cue.BigLoss:Label="乐子提醒";break;
+                case Cue.BattleReport:Label="创建战报中";break;
+                case Cue.NotablePilot:Label="知名角色";break;
+                case Cue.FavoritePilot:Label="特别关注";break;
+                case Cue.Wormhole:Label="虫洞活动";break;
+                case Cue.KillReport:Label="击毁消息";break;
+                case Cue.OwnLoss:Label="队友自损";break;
                 default:Label=cue==Cue.Details?"情报补充":level==3?"近距预警":level==2?"中距预警":"远距预警";
-                    Color=level==3?"#FF8493":level==2?"#FFB962":"#76C8FF";break;
+                    break;
             }
             if(!String.IsNullOrEmpty(label))Label=label;
+        }
+        static string CueColor(Cue cue,int level)
+        {
+            var p=Themes.Current;
+            switch(cue){
+                case Cue.Local:case Cue.MassEntry:return p.Danger;
+                case Cue.Confirmed:case Cue.Suspected:case Cue.Horkkisen:return p.Covert;
+                case Cue.Clear:return p.Success;
+                case Cue.BigLoss:case Cue.BattleReport:case Cue.KillBurst:case Cue.OwnLoss:return p.Warning;
+                case Cue.NotablePilot:case Cue.KillReport:return p.Info;
+                case Cue.FavoritePilot:return p.Gold;
+                case Cue.Wormhole:return p.AccentSoft;
+                default:return level==3?p.Danger:level==2?p.Warning:p.Info;
+            }
         }
     }
     sealed class EdgeQueue
@@ -108,7 +125,7 @@ namespace LocalWatch
         readonly Dictionary<EdgeItem,Border> views=new Dictionary<EdgeItem,Border>();
         readonly Dictionary<EdgeItem,Popup> links=new Dictionary<EdgeItem,Popup>();
         readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(50)};
-        readonly TextBlock fold=Text("",12,"#C6D4E7");
+        readonly TextBlock fold=Text("",12,Themes.Current.Sub);
         readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
         public EdgeWindow(bool fromLeft=false)
         {
@@ -118,7 +135,7 @@ namespace LocalWatch
             Topmost=true;IsHitTestVisible=false;Width=CardWidth;Height=StackHeight;
             panel.HorizontalAlignment=fromLeft?HorizontalAlignment.Left:HorizontalAlignment.Right;
             panel.VerticalAlignment=VerticalAlignment.Top;
-            Content=panel;fold.Background=UI.Ink("#EB142235");fold.Padding=new Thickness(10,3,10,3);
+            Content=panel;fold.Background=UI.Ink(Themes.Current.Raised);fold.Padding=new Thickness(10,3,10,3);
             if(fromLeft)Canvas.SetLeft(fold,0);else Canvas.SetRight(fold,0);
             panel.Children.Add(fold);
             SourceInitialized+=delegate{
@@ -134,13 +151,13 @@ namespace LocalWatch
         }
         static TextBlock Text(string value,double size,string color)
         {
-            return new TextBlock{Text=value,FontSize=size,Foreground=UI.Ink(color),FontFamily=new FontFamily("Microsoft YaHei UI"),
+            return new TextBlock{Text=value,FontSize=size,Foreground=UI.Ink(color),FontFamily=Themes.ActiveUiFontFamily,
                 TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center};
         }
         static void AddLink(StackPanel strip,string caption,string url)
         {
             if(url==null)return;
-            var link=Text(caption,12,"#7DD3FC");link.TextDecorations=TextDecorations.Underline;
+            var link=Text(caption,12,Themes.Current.Info);link.TextDecorations=TextDecorations.Underline;
             link.Height=20;link.Padding=new Thickness(5,0,0,0);link.Tag=url;strip.Children.Add(link);
         }
         static void Wrap(TextBlock text,int lines,double lineHeight)
@@ -156,7 +173,7 @@ namespace LocalWatch
             var body=new StackPanel{Margin=new Thickness(10,0,10,0),VerticalAlignment=VerticalAlignment.Center};
             var heading=new DockPanel();
             var badge=Text(item.Label,12,item.Color);badge.FontWeight=FontWeights.Bold;badge.Margin=new Thickness(0,0,10,0);
-            var name=Text(item.Title,14,"#F4F4F5");name.FontWeight=FontWeights.SemiBold;
+            var name=Text(item.Title,14,Themes.Current.Text);name.FontWeight=FontWeights.SemiBold;
             heading.Children.Add(badge);
             if(item.Label==PilotWatch.HistoryLabel){
                 badge.Margin=new Thickness(0);
@@ -166,7 +183,7 @@ namespace LocalWatch
             }
             heading.Children.Add(name);
             if(!String.IsNullOrEmpty(item.Distance)){
-                var distance=Text(item.Distance,12,"#D4D4D8");distance.Margin=new Thickness(5,0,0,0);
+                var distance=Text(item.Distance,12,Themes.Current.Sub);distance.Margin=new Thickness(5,0,0,0);
                 heading.Measure(unconstrained);distance.Measure(unconstrained);
                 if(heading.DesiredSize.Width+distance.DesiredSize.Width>inner){
                     distance.HorizontalAlignment=HorizontalAlignment.Right;
@@ -177,7 +194,7 @@ namespace LocalWatch
             }
             Wrap(name,3,20);body.Children.Add(heading);
             var row=new DockPanel{Margin=new Thickness(0,2,0,0)};
-            var detail=Text(item.Detail,12,"#D4D4D8");
+            var detail=Text(item.Detail,12,Themes.Current.Sub);
             if(item.Link!=null || item.BackupLink!=null){
                 var strip=new StackPanel{Orientation=Orientation.Horizontal};
                 AddLink(strip,item.IsBattle?"主站 ↗":"打开 zKB ↗",item.Link);
@@ -191,7 +208,7 @@ namespace LocalWatch
             Wrap(detail,5,18);row.Children.Add(detail);body.Children.Add(row);
             body.Measure(new Size(CardWidth-4,double.PositiveInfinity));
             double height=Math.Max(CompactHeight,Math.Ceiling(body.DesiredSize.Height)+12);
-            return new Border{Width=CardWidth,Height=height,Background=UI.Ink("#FB18181C"),CornerRadius=new CornerRadius(1),
+            return new Border{Width=CardWidth,Height=height,Background=UI.Ink(Themes.Current.Card),CornerRadius=new CornerRadius(1),
                 BorderThickness=left?new Thickness(0,0,4,0):new Thickness(4,0,0,0),BorderBrush=UI.Ink(item.Color),Child=body};
         }
         // The stack stays WS_EX_TRANSPARENT. Only the settled link strip gets its own
@@ -275,6 +292,22 @@ namespace LocalWatch
             bool resized=panel.Height!=height;
             panel.Height=height;
             if(mainWindow!=null && (reveal || (IsVisible && resized)))Position(mainWindow,preferences);
+        }
+        internal void RefreshTheme()
+        {
+            CloseLinks();
+            fold.Foreground=UI.Ink(Themes.Current.Sub);fold.Background=UI.Ink(Themes.Current.Raised);
+            foreach(var item in queue.Items){
+                Border old;
+                if(!views.TryGetValue(item,out old))continue;
+                var card=Card(item,fromLeft);card.RenderTransform=old.RenderTransform;
+                card.Opacity=old.Opacity;
+                card.BeginAnimation(UIElement.OpacityProperty,null);
+                int index=panel.Children.IndexOf(old);
+                if(index>=0)panel.Children[index]=card;
+                views[item]=card;
+            }
+            if(IsVisible)UpdateLinks();
         }
         internal static Screen Destination(string device,IntPtr main)
         {

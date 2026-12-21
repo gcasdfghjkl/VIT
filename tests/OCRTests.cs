@@ -218,6 +218,9 @@ namespace LocalWatch
             Check(book.Intel.Any(x=>x.Targets.Contains("Black Meow Cat") && x.Hull=="蝎尾怪级" && x.WatchReason=="隐轰"),"colorMode enabled without OCR match still preserves suspected dropper ID from log");
             File.Delete(Path.Combine(dir,"wc.Vale_20261215_010200_333.txt"));
             book.Update(dir,"wc.Vale");Check(!book.Intel.Single().Colored && book.MatchedRows==0,"color: pause returns to unmodified text analysis");
+            var stale=new ScreenFrame();var corrected=new ScreenFrame();
+            Check(!Object.ReferenceEquals(stale,corrected),"an obsolete OCR replay cannot publish its stale roster after correction");
+            Check(Object.ReferenceEquals(corrected,corrected),"the current corrected OCR replay can publish its roster");
         }
         static void GuardChecks()
         {

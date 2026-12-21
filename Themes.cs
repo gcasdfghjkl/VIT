@@ -26,12 +26,16 @@ namespace LocalWatch
         public readonly string Text,Dim,Sub;
         public readonly string Accent,AccentSoft,PrimaryBg,PrimaryFg;
         public readonly string ChartSky,StarDust,StarDim,GateLine;
+        public readonly string Info,Success,Warning,Danger,Covert,Gold,Focus;
+        public readonly string MapNode,MapRing,OverlayDanger,OverlaySafe,InputBg,ButtonBg,ButtonHover,Scrollbar;
         public ThemePalette(string id,string name,string desc,bool light,bool cute,
             string canvas,string rail,string card,string raised,string active,string well,
             string line,string subtleLine,string divider,
             string text,string dim,string sub,
             string accent,string accentSoft,string primaryBg,string primaryFg,
-            string chartSky,string starDust,string starDim,string gateLine)
+            string chartSky,string starDust,string starDim,string gateLine,
+            string info=null,string success=null,string warning=null,string danger=null,string covert=null,string gold=null,
+            string mapNode=null,string mapRing=null,string overlayDanger=null,string overlaySafe=null)
         {
             Id=id;Name=name;Description=desc;Light=light;Cute=cute;
             Canvas=canvas;Rail=rail;Card=card;Raised=raised;Active=active;Well=well;
@@ -39,11 +43,18 @@ namespace LocalWatch
             Text=text;Dim=dim;Sub=sub;
             Accent=accent;AccentSoft=accentSoft;PrimaryBg=primaryBg;PrimaryFg=primaryFg;
             ChartSky=chartSky;StarDust=starDust;StarDim=starDim;GateLine=gateLine;
+            Info=info??(light?"#0369A1":"#7DD3FC");Success=success??(light?"#047857":"#6AE6C5");
+            Warning=warning??(light?"#B45309":"#FFB460");Danger=danger??(light?"#B91C1C":"#FF8793");
+            Covert=covert??(light?"#6D28D9":"#CAA8FF");Gold=gold??(light?"#92400E":"#FFDA67");
+            Focus=accent;MapNode=mapNode??sub;MapRing=mapRing??line;
+            OverlayDanger=overlayDanger??(light?"#FEE2E2":"#351C27");OverlaySafe=overlaySafe??(light?"#DCFCE7":"#14291F");
+            InputBg=well;ButtonBg=raised;ButtonHover=active;Scrollbar=line;
         }
     }
 
     static class Themes
     {
+        public const string DefaultId="midnight-cyan";
         public const string DefaultUiFont="Microsoft YaHei UI";
         public const string DefaultMapFont="Segoe UI Semibold";
 
@@ -92,8 +103,48 @@ namespace LocalWatch
         }
 
         public static readonly ThemePalette[] All={
+            new ThemePalette("midnight-cyan","Midnight Cyan","深夜蓝面板与青绿色强调（默认）",false,false,
+                "#080F1C","#0B1423","#101D2E","#16263B","#1C3D50","#0A1525",
+                "#334A63","#22354B","#192B40",
+                "#EDF5FF","#91A7C1","#BDCEE2",
+                "#39D5CF","#83EAE4","#39D5CF","#052329",
+                "#070F1D","#547590","#253B54","#3C647F",
+                info:"#7DD3FC",success:"#6AE6C5",warning:"#FFC078",danger:"#FF937D",covert:"#C5A3FF",gold:"#FFDA78",
+                mapNode:"#BDCEE2",mapRing:"#365977",overlayDanger:"#35202B",overlaySafe:"#102F2C"),
+            new ThemePalette("carbon-amber","Carbon Amber","炭黑面板、琥珀强调与暖金重点",false,false,
+                "#10100F","#151412","#1D1B18","#27231D","#443725","#15130F",
+                "#5D503D","#393229","#2E2821",
+                "#FFF6E8","#B8A994","#DED0B9",
+                "#F2B85B","#FFD797","#F2B85B","#241807",
+                "#100F0C","#877251","#393126","#79603D",
+                info:"#9ACDE6",success:"#A3D7AE",warning:"#FFC978",danger:"#EF9A94",covert:"#D4B5E9",gold:"#FFE09A",
+                mapNode:"#DED0B9",mapRing:"#6A5539",overlayDanger:"#382321",overlaySafe:"#233126"),
+            new ThemePalette("arctic-blue","Arctic Blue","冷灰蓝面板与冰蓝强调",false,false,
+                "#111C2A","#162232","#1C2D40","#263B50","#35546E","#142234",
+                "#57738F","#354C65","#2B4057",
+                "#F5FAFF","#A8BFD5","#D0DFED",
+                "#8DD8FF","#B9E9FF","#8DD8FF","#10283A",
+                "#101D2D","#7498B5","#354F69","#5B829E",
+                info:"#A6E2FF",success:"#8FE3CD",warning:"#FFD18A",danger:"#FFABA8",covert:"#D3B6FF",gold:"#FFE59C",
+                mapNode:"#D0DFED",mapRing:"#547A9A",overlayDanger:"#3D2C3D",overlaySafe:"#1D3A3E"),
+            new ThemePalette("deep-space-violet","Deep Space Violet","深蓝紫面板、青紫强调与粉紫隐投",false,false,
+                "#100D21","#17132B","#201A36","#2B2445","#433664","#151127",
+                "#5C4E7D","#3B3157","#2D2543",
+                "#F5F0FF","#B3A5CC","#D5C7E9",
+                "#ADABFF","#D0CEFF","#ADABFF","#20183C",
+                "#0E0B1E","#7A669D","#392D55","#69578D",
+                info:"#9CDAFF",success:"#98E3CC",warning:"#FFD08A",danger:"#FFAF7F",covert:"#EDA9F5",gold:"#FFE099",
+                mapNode:"#D5C7E9",mapRing:"#645084",overlayDanger:"#402339",overlaySafe:"#203339"),
+            new ThemePalette("high-contrast","High Contrast","深黑背景、白色文字与明亮黄红警示",false,false,
+                "#000000","#080808","#101010","#1C1C1C","#003E50","#000000",
+                "#9FAFBB","#647580","#52636F",
+                "#FFFFFF","#C4D0D8","#E4EDF3",
+                "#52F0FF","#BAFAFF","#52F0FF","#00161C",
+                "#000000","#8A9FAE","#52636F","#A6C7DC",
+                info:"#52F0FF",success:"#83FFAD",warning:"#FFFF5C",danger:"#FF8C8C",covert:"#F0B0FF",gold:"#FFE76B",
+                mapNode:"#FFFFFF",mapRing:"#8FAFC6",overlayDanger:"#430C0C",overlaySafe:"#00351A"),
             // Base dark themes (retained)
-            new ThemePalette("carbon","碳黑极简","纯黑高对比现代极简风格（默认）",false,false,
+            new ThemePalette("carbon","碳黑极简","纯黑高对比现代极简风格",false,false,
                 "#09090B","#0D0D10","#111114","#18181C","#27272F","#0D0D10",
                 "#3F3F46","#27272A","#18181C",
                 "#FAFAFA","#A1A1AA","#D4D4D8",
@@ -165,7 +216,8 @@ namespace LocalWatch
             else if(String.Equals(id,"sand",StringComparison.OrdinalIgnoreCase))id="hdrlight";
             else if(String.Equals(id,"midnight",StringComparison.OrdinalIgnoreCase))id="ribbon";
             else if(String.Equals(id,"amber",StringComparison.OrdinalIgnoreCase))id="carbon";
-            return All.FirstOrDefault(t=>String.Equals(t.Id,id,StringComparison.OrdinalIgnoreCase))??All[0];
+            return All.FirstOrDefault(t=>String.Equals(t.Id,id,StringComparison.OrdinalIgnoreCase) ||
+                String.Equals(t.Name,id,StringComparison.OrdinalIgnoreCase))??All[0];
         }
 
         static SolidColorBrush BrushOf(string hex)
@@ -175,6 +227,7 @@ namespace LocalWatch
 
         public static void ApplyResources(ResourceDictionary res,ThemePalette p,string fontStyle="default")
         {
+            p=p??Find(DefaultId);
             FontId=FindFont(fontStyle).Id;
             if(res==null)return;
             res["UiFont"]=ActiveUiFontFamily;
@@ -194,27 +247,54 @@ namespace LocalWatch
             res["AccentSoft"]=BrushOf(p.AccentSoft);
             res["PrimaryBg"]=BrushOf(p.PrimaryBg);
             res["PrimaryFg"]=BrushOf(p.PrimaryFg);
-            // Semantic inks calibrated for WCAG AA/AAA contrast on both dark and light themes
+            // Existing palettes retain their light/dark semantic inks through constructor defaults.
             bool l=p.Light;
-            res["InkInfo"]=BrushOf(l?"#0369A1":"#7DD3FC");
-            res["InkDanger"]=BrushOf(l?"#B91C1C":"#FF8793");
-            res["InkWarn"]=BrushOf(l?"#B45309":"#FFB460");
-            res["InkGold"]=BrushOf(l?"#92400E":"#FFDA67");
-            res["InkSafe"]=BrushOf(l?"#047857":"#6AE6C5");
-            res["InkPurple"]=BrushOf(l?"#6D28D9":"#CAA8FF");
+            res["InkInfo"]=BrushOf(p.Info);
+            res["InkDanger"]=BrushOf(p.Danger);
+            res["InkWarn"]=BrushOf(p.Warning);
+            res["InkGold"]=BrushOf(p.Gold);
+            res["InkSafe"]=BrushOf(p.Success);
+            res["InkPurple"]=BrushOf(p.Covert);
             res["InkWatch"]=BrushOf(l?"#A21CAF":"#F098E8");
-            res["DangerBg"]=BrushOf(l?"#FEE2E2":"#351C27");
-            res["DangerLine"]=BrushOf(l?"#DC2626":"#5A2E3D");
-            res["DangerFg"]=BrushOf(l?"#991B1B":"#FFA9B1");
+            bool contrast=String.Equals(p.Id,"high-contrast",StringComparison.OrdinalIgnoreCase);
+            res["DangerBg"]=BrushOf(p.OverlayDanger);
+            res["DangerLine"]=BrushOf(contrast?p.Danger:l?"#DC2626":"#5A2E3D");
+            res["DangerFg"]=BrushOf(contrast?p.Danger:l?"#991B1B":p.Danger);
             res["WarnBg"]=BrushOf(l?"#FEF3C7":"#22190F");
-            res["WarnLine"]=BrushOf(l?"#D97706":"#4A3620");
-            res["WarnFg"]=BrushOf(l?"#92400E":"#FFC386");
-            res["SafeBg"]=BrushOf(l?"#DCFCE7":"#14291F");
-            res["SafeLine"]=BrushOf(l?"#16A34A":"#244C38");
+            res["WarnLine"]=BrushOf(contrast?p.Warning:l?"#D97706":"#4A3620");
+            res["WarnFg"]=BrushOf(contrast?p.Warning:l?"#92400E":p.Warning);
+            res["SafeBg"]=BrushOf(p.OverlaySafe);
+            res["SafeLine"]=BrushOf(contrast?p.Success:l?"#16A34A":"#244C38");
             res["SafeFg"]=BrushOf(l?"#166534":"#86EFAC");
             res["WatchBg"]=BrushOf(l?"#FAE8FF":"#2A1B2C");
-            res["WatchLine"]=BrushOf(l?"#C026D3":"#4A2F4C");
-            res["WatchFg"]=BrushOf(l?"#86198F":"#F9B6ED");
+            res["WatchLine"]=BrushOf(contrast?p.Covert:l?"#C026D3":"#4A2F4C");
+            res["WatchFg"]=BrushOf(p.Covert);
+            // Runtime semantic entries preserve the embedded XAML key contract.
+            res["AppBg"]=res["CanvasBg"];
+            res["Surface"]=res["CardBg"];
+            res["SurfaceRaised"]=res["RaisedBg"];
+            res["SurfaceInset"]=res["WellBg"];
+            res["Border"]=res["SubtleLine"];
+            res["BorderStrong"]=res["LineBrush"];
+            res["Text"]=res["TextBrush"];
+            res["TextMuted"]=res["SubText"];
+            res["TextDim"]=res["Dim"];
+            res["Info"]=res["InkInfo"];
+            res["Success"]=res["InkSafe"];
+            res["Warning"]=res["InkWarn"];
+            res["Danger"]=res["InkDanger"];
+            res["Covert"]=res["InkPurple"];
+            res["Gold"]=res["InkGold"];
+            res["Focus"]=BrushOf(p.Focus);
+            res["MapNode"]=BrushOf(p.MapNode);
+            res["MapGate"]=BrushOf(p.GateLine);
+            res["MapRing"]=BrushOf(p.MapRing);
+            res["OverlayDanger"]=res["DangerBg"];
+            res["OverlaySafe"]=res["SafeBg"];
+            res["InputBg"]=BrushOf(p.InputBg);
+            res["ButtonBg"]=BrushOf(p.ButtonBg);
+            res["ButtonHover"]=BrushOf(p.ButtonHover);
+            res["Scrollbar"]=BrushOf(p.Scrollbar);
         }
     }
 }

@@ -58,7 +58,7 @@ namespace LocalWatch
             var queue=new EdgeQueue();
             queue.Add(new EdgeItem(0,Cue.Suspected,2,"Tama","Scout",pilots:scout.Targets),0);
             queue.Add(new EdgeItem(100,Cue.Initial,2,"Tama","Scout",label:SoundSite.FallbackLabel,pilots:scout.Targets),100);
-            Check(queue.Items.Count==1 && queue.Items[0].Label==SoundSite.FallbackLabel && queue.Items[0].Color=="#FFB962",
+            Check(queue.Items.Count==1 && queue.Items[0].Label==SoundSite.FallbackLabel && queue.Items[0].Color==Themes.Current.Warning,
                 "second floating notice replaces the first with ordinary distance color");
         }
     }

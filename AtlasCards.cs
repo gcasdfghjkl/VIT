@@ -109,8 +109,8 @@ namespace LocalWatch
         static Rect AtlasRim(Rect r,double gap){r.Inflate(gap,gap);return r;}
         string AtlasInk(Star a,bool light)
         {
-            if(a==Rally)return "#FFDE69";
-            if(a.IsTriglavian || RegionCluster==3 && a.IsLowSec)return light?"#BE123C":"#FF8E99";
+            if(a==Rally)return Themes.Current.Gold;
+            if(a.IsTriglavian || RegionCluster==3 && a.IsLowSec)return Themes.Current.Danger;
             return PanelInk(PanelRegion(a));
         }
         bool HasAtlasEvent(Star a)
@@ -126,24 +126,25 @@ namespace LocalWatch
             if(!HasAtlasEvent(a))return noAtlasEvents;
             int id=a.Id;
             var colors=new List<string>();
-            if(Intel.EssAlerts.ContainsKey(id))colors.Add(light?"#B45309":"#FF9B33");
-            if(Intel.Watches.Any(w=>w.Latest.At==a))colors.Add(light?"#A21CAF":"#F58BFA");
-            if(Intel.Crowds.Contains(id))colors.Add(light?"#BE123C":"#FF4874");
-            if(Intel.Valuable.Contains(id))colors.Add(light?"#967100":"#FFE255");
+            var theme=Themes.Current;
+            if(Intel.EssAlerts.ContainsKey(id))colors.Add(theme.Warning);
+            if(Intel.Watches.Any(w=>w.Latest.At==a))colors.Add(theme.Covert);
+            if(Intel.Crowds.Contains(id))colors.Add(theme.Danger);
+            if(Intel.Valuable.Contains(id))colors.Add(theme.Gold);
             Signal report;
             if(Intel.ActiveReports.TryGetValue(id,out report)){
-                if(report.SpecialWatch)colors.Add(light?"#6D28D9":"#BBA0FF");
-                if(report.Scan!=null)colors.Add(light?"#0369A1":"#69CBFF");
-                if(report.Wormhole)colors.Add(light?"#0F766E":"#5DE9D6");
-                if(report.KillReport)colors.Add(light?"#1D4ED8":"#88A7FF");
+                if(report.SpecialWatch)colors.Add(theme.Covert);
+                if(report.Scan!=null)colors.Add(theme.Info);
+                if(report.Wormhole)colors.Add(theme.Success);
+                if(report.KillReport)colors.Add(theme.Info);
             }
             if(Risk.Contains(id) && (report!=null || colors.Count==0))colors.Add(Intel.LowPriority.Contains(id)?
-                light?"#475569":"#B7C6D8":light?"#C2410C":"#FF895F");
-            if(Hits.ContainsKey(id))colors.Add(Newest.Contains(id)?light?"#DC0000":"#FF4646":light?"#991B1B":"#EB6363");
-            if(Losses.Any(e=>e.At==a))colors.Add(light?"#9D174D":"#FF94B5");
-            if(Intel.Missing.Contains(id))colors.Add(light?"#854D0E":"#E8BD72");
-            if(Intel.SafeConfirmed.ContainsKey(id))colors.Add(light?"#15803D":"#74ED91");
-            if(Local.ContainsKey(id))colors.Add(light?"#075985":"#55E5FF");
+                theme.Sub:theme.Warning);
+            if(Hits.ContainsKey(id))colors.Add(theme.Danger);
+            if(Losses.Any(e=>e.At==a))colors.Add(theme.Danger);
+            if(Intel.Missing.Contains(id))colors.Add(theme.Warning);
+            if(Intel.SafeConfirmed.ContainsKey(id))colors.Add(theme.Success);
+            if(Local.ContainsKey(id))colors.Add(theme.Info);
             return colors.ToArray();
         }
         // Keep the rail within the plate's horizontal footprint. At tight CCP
@@ -162,16 +163,16 @@ namespace LocalWatch
             if(colors.Length==0)return;
             int n;
             if(Local.TryGetValue(a.Id,out n)){
-                var count=ChartText(n.ToString(),10,"#FFFFFF");
+                var count=ChartText(n.ToString(),10,Themes.Current.Text);
                 double width=Math.Min(box.Width*.43,count.Width+5);
-                d.DrawRoundedRectangle(Ink(n>=10?"#890D27":"#A12245"),null,new Rect(box.Left,box.Top,width,box.Height),2,2);
+                d.DrawRoundedRectangle(Ink(Themes.Current.OverlayDanger),PenOf(Themes.Current.Danger,n>=10?1.5:.8),new Rect(box.Left,box.Top,width,box.Height),2,2);
                 AtlasText(d,count,new Rect(box.Left,box.Top,width,box.Height));
                 box.X+=width;box.Width-=width;
             }
             double step=Math.Min(Math.Min(10,box.Height),box.Width/colors.Length);
             if(step<=0)return;
             double size=step*.46;
-            var outline=Ink(light?"#FFFFFF":"#08111F");
+            var outline=Ink(Themes.Current.Card);
             for(int i=0;i<colors.Length;i++){
                 d.PushTransform(new MatrixTransform(size,0,0,size,box.Right-step*(i+.5),box.Bottom-step/2));
                 d.DrawGeometry(outline,null,atlasDiamond);
@@ -214,22 +215,24 @@ namespace LocalWatch
         }
         void DrawAtlasPlate(DrawingContext d,Star a,Rect box,bool light,string accent,bool port,bool hub,bool highlight)
         {
+            var theme=Themes.Current;
             bool selected=a==Selected || a==hovered,home=a==Home;
             bool solid=hub || home || port;
-            string color=solid?(hub || home || !light?"#030B16":"#FFFFFF"):light?"#050E1C":"#FFFFFF";
+            // Use paired palette surfaces/text for plates so each region ink remains legible.
+            string color=theme.Text;
             double radius=Math.Min(5,box.Height*.2);
             if(hub || port){
-                string edge=hub?light?"#926000":"#FFDE69":light?"#334155":"#E5F0FF";
+                string edge=hub?theme.Gold:theme.Sub;
                 d.DrawRoundedRectangle(null,PenOf(edge,1),AtlasRim(box,2),radius+1,radius+1);
                 if(hub)d.DrawRoundedRectangle(null,PenOf(edge,1),AtlasRim(box,4),radius+2,radius+2);
             }
             if(home || highlight || selected || FocusLabels && Local.ContainsKey(a.Id)){
-                string edge=selected?light?"#0369A1":"#FFFFFF":light?"#047857":"#6EE7B7";
+                string edge=selected?theme.Focus:theme.Success;
                 d.DrawRoundedRectangle(null,PenOf(edge,selected?2:1.5),AtlasRim(box,hub?6:port?4:2),radius+2,radius+2);
             }
-            string fill=home && !hub?"#6EE7B7":accent;
+            string fill=home && !hub?theme.OverlaySafe:theme.Active;
             if(!solid){
-                d.DrawRoundedRectangle(Ink(light?"#FFFFFF":"#050C18"),null,box,radius,radius);
+                d.DrawRoundedRectangle(Ink(theme.Card),null,box,radius,radius);
                 fill=(light?"#10":"#20")+accent.Substring(1);
             }
             d.DrawRoundedRectangle(Ink(fill),PenOf(accent,1),box,radius,radius);
@@ -246,7 +249,7 @@ namespace LocalWatch
                 if(offset>0){
                     double k=Math.Min(offset*.85,textBox.Height*.26);
                     d.PushTransform(new MatrixTransform(k,0,0,k,box.Left+offset/2+1,AtlasCenter(textBox).Y));
-                    d.DrawGeometry(Ink(light && port && !home && !hub?"#FFFFFF":light || solid?"#9F1239":"#FF7087"),null,atlasTriangle);d.Pop();
+                    d.DrawGeometry(Ink(theme.Danger),null,atlasTriangle);d.Pop();
                 }
                 double size=Math.Max(6,Math.Min(20,Math.Round(box.Width*.26)));
                 textBox.X+=2*offset+1.5;textBox.Width-=2*offset+3;

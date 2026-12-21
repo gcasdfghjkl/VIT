@@ -24,8 +24,8 @@ using Rectangle=System.Drawing.Rectangle;
 [assembly: AssemblyTitle("Vale Intel Tool")]
 [assembly: AssemblyProduct("Vale Intel Tool (VIT)")]
 [assembly: AssemblyVersion("3.0.1.0")]
-[assembly: AssemblyFileVersion("3.0.1.1")]
-[assembly: AssemblyInformationalVersion("3.0.1-beta.1")]
+[assembly: AssemblyFileVersion("3.0.1.2")]
+[assembly: AssemblyInformationalVersion("3.0.1-beta.2")]
 
 namespace LocalWatch
 {
@@ -173,6 +173,8 @@ namespace LocalWatch
         public LocalDelay Delay=new LocalDelay();
         public RosterGuard Guard=new RosterGuard();
         public string Paused="";
+        internal bool infoHot;
+        string infoText="";
         public IntPtr Source;
         public string ClientSystem="";
         public void InvalidateReading()
@@ -203,9 +205,10 @@ namespace LocalWatch
         {
             var block=Card.Get<TextBlock>("Info");
             block.Text=text;block.ToolTip=text;
-            bool light=Themes.Current.Light;
-            block.Foreground=UI.Ink(hot?(light?"#B45309":"#FFAB80"):(light?Themes.Current.Dim:"#ACBFD7"));
-            Card.BorderBrush=UI.Ink(hot?(light?"#D97706":"#C87455"):Themes.Current.Line);
+            infoHot=hot;
+            infoText=text;
+            block.SetResourceReference(TextBlock.ForegroundProperty,hot?"WarnFg":"Dim");
+            Card.SetResourceReference(Border.BorderBrushProperty,hot?"WarnLine":"LineBrush");
         }
     }
 
@@ -302,7 +305,7 @@ namespace LocalWatch
             var status=win.Get<TextBlock>("AboutUpdate");
             if(latest!=null && latest.IsNewer){
                 status.Text="发现新版本 "+latest.Tag+"（当前 "+Updater.CurrentVersion+"）";
-                status.Foreground=UI.Ink(Themes.Current.Light?"#B45309":"#FBBF24");
+                status.SetResourceReference(TextBlock.ForegroundProperty,"WarnFg");
             }else if(latest!=null && !String.IsNullOrEmpty(latest.Version)){
                 status.Text="已是最新版本 "+Updater.CurrentVersion;
             }else status.Text="当前版本 "+Updater.CurrentVersion;
@@ -536,7 +539,8 @@ namespace LocalWatch
             var panel=Main.Get<StackPanel>("Log");
             var stamp=DateTime.UtcNow;
             var t=new TextBlock{Tag=stamp,ToolTip=DisplayTime.Both(stamp),Text=DisplayTime.Clock(stamp)+"     "+msg,FontSize=13,
-                Foreground=UI.Ink(warn?(Themes.Current.Light?"#B45309":"#F8BC77"):(Themes.Current.Light?Themes.Current.Sub:"#B6C7DD")),Margin=new Thickness(0,2,0,3),TextWrapping=TextWrapping.Wrap};
+                Margin=new Thickness(0,2,0,3),TextWrapping=TextWrapping.Wrap};
+            t.SetResourceReference(TextBlock.ForegroundProperty,warn?"WarnFg":"SubText");
             panel.Children.Insert(0,t);
             if(panel.Children.Count>100)panel.Children.RemoveAt(100);
             Main.Get<ScrollViewer>("History").ScrollToTop();
@@ -732,7 +736,11 @@ namespace LocalWatch
             config.FontStyle=fontId;
             config.CuteFont=fontId!="default";
             Themes.ApplyResources(Main.Resources,palette,fontId);
-            if(historyWindow!=null)historyWindow.Get<ListBox>("HistoryRows").Items.Refresh();
+            if(historyWindow!=null){
+                Themes.ApplyResources(historyWindow.Resources,palette,fontId);
+                historyWindow.FontFamily=Themes.ActiveUiFontFamily;
+                historyWindow.Get<ListBox>("HistoryRows").Items.Refresh();
+            }
             Main.FontFamily=Themes.ActiveUiFontFamily;
             var wmBadge=Main.FindName("WordmarkBadge") as Border;
             if(wmBadge!=null)wmBadge.Background=palette.Light?UI.Ink("#18181B"):System.Windows.Media.Brushes.Transparent;
@@ -752,6 +760,11 @@ namespace LocalWatch
             stripStamp=null;
             Main.Get<ListBox>("Roster").Items.Refresh();
             if(intelReady)RefreshReport();
+            foreach(var area in Areas){
+                var info=area.Card.Get<TextBlock>("Info");
+                area.Info(info.Text,area.infoHot);
+            }
+            if(edge!=null)edge.RefreshTheme();
             if(persist)Save();
         }
         internal void ApplyFontStyle(string fontId,bool persist=true)
@@ -779,7 +792,7 @@ namespace LocalWatch
                     Child=new System.Windows.Shapes.Ellipse{Width=6,Height=6,Fill=UI.Ink(choice.AccentSoft)}};
                 row.Children.Add(swatch);
                 row.Children.Add(new TextBlock{Text=choice.Name,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,8,0)});
-                row.Children.Add(new TextBlock{Text=choice.Description,FontSize=11.5,Foreground=UI.Ink(Themes.Current.Dim)});
+                var description=new TextBlock{Text=choice.Description,FontSize=11.5};description.SetResourceReference(TextBlock.ForegroundProperty,"Dim");row.Children.Add(description);
                 var item=new MenuItem{Header=row,IsChecked=String.Equals(config.Theme,choice.Id,StringComparison.OrdinalIgnoreCase)};
                 item.Click+=delegate{
                     ApplyTheme(choice.Id,true);
@@ -794,7 +807,7 @@ namespace LocalWatch
                 var fontChoice=f;
                 var fRow=new StackPanel{Orientation=Orientation.Horizontal};
                 fRow.Children.Add(new TextBlock{Text=fontChoice.Name,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,0,8,0)});
-                fRow.Children.Add(new TextBlock{Text=fontChoice.Description,FontSize=11.5,Foreground=UI.Ink(Themes.Current.Dim)});
+                var description=new TextBlock{Text=fontChoice.Description,FontSize=11.5};description.SetResourceReference(TextBlock.ForegroundProperty,"Dim");fRow.Children.Add(description);
                 var fItem=new MenuItem{Header=fRow,IsChecked=String.Equals(activeFont,fontChoice.Id,StringComparison.OrdinalIgnoreCase)};
                 fItem.Click+=delegate{
                     ApplyFontStyle(fontChoice.Id,true);
@@ -881,11 +894,13 @@ namespace LocalWatch
             var bottomOpts=new StackPanel{Margin=new Thickness(0,10,0,0)};
             DockPanel.SetDock(bottomOpts,Dock.Bottom);
             var exSpikeRow=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,0,8)};
-            exSpikeRow.Children.Add(new TextBlock{Text="不预警星系突然增长超过",FontSize=12.5,Foreground=UI.Ink(Themes.Current.Sub),VerticalAlignment=VerticalAlignment.Center});
+            var exPrefix=new TextBlock{Text="不预警星系突然增长超过",FontSize=12.5,VerticalAlignment=VerticalAlignment.Center};
+            exPrefix.SetResourceReference(TextBlock.ForegroundProperty,"SubText");exSpikeRow.Children.Add(exPrefix);
             var exSpikeBox=new TextBox{Text=config.ExcludedSpikeThreshold.ToString(),Width=46,Height=26,Margin=new Thickness(6,0,6,0),
                 VerticalContentAlignment=VerticalAlignment.Center,TextAlignment=TextAlignment.Center,FontFamily=new System.Windows.Media.FontFamily("Consolas"),MaxLength=3};
             exSpikeRow.Children.Add(exSpikeBox);
-            exSpikeRow.Children.Add(new TextBlock{Text="人时仍报告「人数大量增长，请注意观察。」",FontSize=12.5,Foreground=UI.Ink(Themes.Current.Sub),VerticalAlignment=VerticalAlignment.Center});
+            var exSuffix=new TextBlock{Text="人时仍报告「人数大量增长，请注意观察。」",FontSize=12.5,VerticalAlignment=VerticalAlignment.Center};
+            exSuffix.SetResourceReference(TextBlock.ForegroundProperty,"SubText");exSpikeRow.Children.Add(exSuffix);
             bottomOpts.Children.Add(exSpikeRow);
             var muteAll=new CheckBox{Content="同时静音红橙与频道预警（默认仅不报白名，不影响 BR 战报）",IsChecked=config.ExcludedMuteAll,FontSize=12.5};
             bottomOpts.Children.Add(muteAll);
@@ -893,15 +908,17 @@ namespace LocalWatch
             var top=new StackPanel{Margin=new Thickness(0,0,0,10)};
             DockPanel.SetDock(top,Dock.Top);
             top.Children.Add(new TextBlock{Text="不预警星系管理",FontSize=17,FontWeight=FontWeights.Bold});
-            top.Children.Add(new TextBlock{Text="列表中的星系（默认 4-HWWF）不预警本地扫描到的白名；但短时增长超过下方阈值（默认 20 人）仍会立刻报告「人数大量增长，请注意观察。」",
-                Foreground=UI.Ink(Themes.Current.Dim),FontSize=12.5,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,10)});
+            var note=new TextBlock{Text="列表中的星系（默认 4-HWWF）不预警本地扫描到的白名；但短时增长超过下方阈值（默认 20 人）仍会立刻报告「人数大量增长，请注意观察。」",
+                FontSize=12.5,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,4,0,10)};
+            note.SetResourceReference(TextBlock.ForegroundProperty,"Dim");top.Children.Add(note);
             var addBar=new DockPanel();
             var addBtn=new Button{Content="添加星系",Width=88,Height=30,Margin=new Thickness(8,0,0,0)};
             DockPanel.SetDock(addBtn,Dock.Right);
             var inputBox=new TextBox{Height=30,Padding=new Thickness(8,0,8,0),VerticalContentAlignment=VerticalAlignment.Center,MaxLength=40};
             addBar.Children.Add(addBtn);addBar.Children.Add(inputBox);
             top.Children.Add(addBar);
-            var errText=new TextBlock{Foreground=UI.Ink(Themes.Current.Light?"#B91C1C":"#FF9D79"),FontSize=12,Margin=new Thickness(0,5,0,0)};
+            var errText=new TextBlock{FontSize=12,Margin=new Thickness(0,5,0,0)};
+            errText.SetResourceReference(TextBlock.ForegroundProperty,"DangerFg");
             top.Children.Add(errText);
             root.Children.Add(top);
             var listPanel=new StackPanel();
@@ -913,8 +930,9 @@ namespace LocalWatch
             rebuild=()=>{
                 listPanel.Children.Clear();
                 if(config.ExcludedSystems.Count==0){
-                    listPanel.Children.Add(new TextBlock{Text="当前无不预警星系，所有监测星系均启用大量进人预警。",
-                        Foreground=UI.Ink(Themes.Current.Dim),FontSize=12.5,Margin=new Thickness(4,12,4,12),TextAlignment=TextAlignment.Center});
+                    var empty=new TextBlock{Text="当前无不预警星系，所有监测星系均启用大量进人预警。",
+                        FontSize=12.5,Margin=new Thickness(4,12,4,12),TextAlignment=TextAlignment.Center};
+                    empty.SetResourceReference(TextBlock.ForegroundProperty,"Dim");listPanel.Children.Add(empty);
                     return;
                 }
                 foreach(string sys in config.ExcludedSystems.ToArray()){
@@ -922,13 +940,13 @@ namespace LocalWatch
                     var star=Tactical==null?null:Tactical.Map.Find(currentSys);
                     var row=new DockPanel{Margin=new Thickness(2,3,2,3)};
                     var del=new Button{Content="移除",Height=24,Padding=new Thickness(8,0,8,0),FontSize=12,
-                        Background=UI.Ink(Themes.Current.Light?"#FEE2E2":"#351C27"),BorderBrush=UI.Ink(Themes.Current.Light?"#DC2626":"#5A2E3D"),Foreground=UI.Ink(Themes.Current.Light?"#991B1B":"#FFA9B1")};
+                        Background=UI.Ink(Themes.Current.OverlayDanger),BorderBrush=UI.Ink(Themes.Current.Danger),Foreground=UI.Ink(Themes.Current.Danger)};
                     DockPanel.SetDock(del,Dock.Right);
                     del.Click+=delegate{RemoveExcludedSystem(currentSys);rebuild();};
                     row.Children.Add(del);
                     var info=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
                     info.Children.Add(new TextBlock{Text=currentSys,FontWeight=FontWeights.SemiBold,FontFamily=new System.Windows.Media.FontFamily("Consolas, Microsoft YaHei UI"),FontSize=13.5});
-                    if(star!=null)info.Children.Add(new TextBlock{Text="  "+star.Region+" ("+star.Sec+")",Foreground=UI.Ink(Themes.Current.Dim),FontSize=12});
+                    if(star!=null){var region=new TextBlock{Text="  "+star.Region+" ("+star.Sec+")",FontSize=12};region.SetResourceReference(TextBlock.ForegroundProperty,"Dim");info.Children.Add(region);}
                     row.Children.Add(info);
                     listPanel.Children.Add(new Border{BorderBrush=UI.Ink(Themes.Current.Divider),BorderThickness=new Thickness(0,0,0,1),Padding=new Thickness(4,4,4,5),Child=row});
                 }
@@ -1308,7 +1326,7 @@ namespace LocalWatch
         void Status(string msg,bool warn)
         {
             var t=Main.Get<TextBlock>("LookupState");t.Text=msg;t.ToolTip=msg;
-            t.Foreground=UI.Ink(warn?(Themes.Current.Light?"#B45309":"#FFB983"):(Themes.Current.Light?Themes.Current.Sub:"#9CB6CE"));
+            t.SetResourceReference(TextBlock.ForegroundProperty,warn?"WarnFg":"SubText");
         }
         void Browse(string url)
         {

@@ -3,6 +3,8 @@
 > Updated by DSH Coordinator / `fast-worker`. Shared-file locks (`Chart.cs`, `IntelOverlay.cs`, `build.ps1`) must be recorded here before editing.
 
 ## Active Locks
+- None. `Main.xaml` settings drawer redesign completed by settings-redraw and redraw-main. Lead is adding a Workspace regression for the new scrollable drawer in `tests/WorkspaceTests.cs`; no XAML or C# contract change.
+- VIT-REDRAW-BUGS and VIT-REDRAW-CONTRAST were released after structured handoffs on 2026-12-22.
 - None. 3.0.1-beta.1: audit301 checked release channel, design301 reviewed layout, pilots301 implemented pilot identities, review301 handled review rules and queue, filters301 added channel filters, docs301 synced guides. Lead integrated map navigation, situation strip, dismissal and release. Staged Overlay 204, Intel 188, Covert 182, Workspace 72, Welcome 77, Integration 694 (1,417 targeted checks). Stable manifest remains at 2.12.3.
 - None. 2.12.3 completed and released.
 - None. 2.12.2: audit122, ui122 and test122 reviewed pilot row alignment, docs122 synchronized guides. Lead aligned text and hit areas, verified ink offsets at 96/120/144/192 DPI. Staged Overlay 175, Welcome 77, Integration 688 (940 checks), PackBeta -Staged passed. No XAML contract change.
@@ -16,7 +18,18 @@
 - None. 2.10.6: tags106 multi-identity storage and management, ui106 six buttons, docs106 release docs, verify106 public history probes. audit106 returned HTTP 400 twice; lead reviewed tag semantics, integrated scheme E, left range gaps and per-pilot verification/retry. No XAML key changes. Staged Covert 131, Overlay 92, Threat 23, Intel 151, OCR 101, Favorites 28, Welcome 64, Map 908, Integration 677 passed (2175). Both map sizes: 199 names, 237 gates.
 - None. 2.10.5 audit105/ui105/edge105/mtu105/manage105/docs105 handoffs complete. Staged Covert 110, Intel 148, Overlay 73, Edge 42, Favorites 28, Workspace 39, Welcome 63, OCR 101, Threat 22, Integration 671 passed. No XAML contract changes.
 
+## Completed Task — VIT-REDRAW (3.0.1-beta.2)
+- **Scope**: Completed the user-authorized full-software visual redesign from `UI_REDESIGN_BRIEF.md`, based on `3.0.1-beta.1` (`ba0d554`). Preserved all existing XAML `Name` / `x:Key` contracts and business/privacy behavior.
+- **Theme system**: Central semantic tokens drive XAML and runtime rendering. Added the five named dark palettes while preserving previous palette IDs and saved choices; `midnight-cyan` is the default. Live theme refresh covers generated windows, map, overlays, and HUDs.
+- **Layout**: Main window and secondary XAML redrawn. Settings drawer uses internal scrolling, including at minimum window size. Existing navigation and feature groupings remain.
+- **Regression coverage**: Added stale-frame protection, semantic bubble/alert color checks, same-screen event checks, and minimum-window drawer scroll reachability. Updated ordinary alert assertion to compare `Themes.Current.Warning` after palette redesign.
+- **Verification**: `build.ps1 -Test -Staged` PASSED 2,947 checks plus XAML render. `git diff --check` PASSED. `PackBeta.ps1 -Staged` passed content validation and generated beta.2 ZIP with SHA-256 `928F672080EDD3505A5493D07A9A308E9D76D21F174E9C37A637011B80BB2567`. No XAML contract changes.
+- **Publication**: Not yet committed or published. Keep all pre-existing worktree changes. Next coordinator action is release review, commit/tag/push, and GitHub Release if credentials permit.
+- **Completed theme follow-up**: `redraw-live-huds` updated Monitor.cs live picker and EdgeAlerts.cs generated popup with current semantic theme values and active font. No contract impact. Main.xaml residual dangerous/status colors and EdgeScreen foreground were converted to existing semantic resource keys. Location contract inventory was reconciled to current 8 names while documenting the historic removal of 6 legacy account-binding names.
+- **Completed secondary-XAML slice (`redraw-secondary-pass`, ui-designer)**: audited `Location.xaml`, `Sample.xaml`, `Slot.xaml`, `SoundHistory.xaml`, `Tune.xaml` — all already on semantic tokens; residual hex limited to Sample.xaml EVE roster fixture + rank-button calibration colors, Tune.xaml `#09090B` preview stage and `NumberRect` `#65F0CC`/`#4028CDB6` (deliberate per CTR-006). This worktree adds only `AutomationProperties.Name`/`HelpText`, ToolTips, `ResizeMode=CanResizeWithGrip` + min sizes on Location/Tune; zero Name/x:Key changes. Staged gates: Location 14, Sound 145, Workspace 72 checks — all PASSED. Lock `VIT-REDRAW-UI-REMAINING` released.
+
 ## Pending Handoffs
+- None for VIT-REDRAW-BUGS or VIT-REDRAW-CONTRAST. The recognized-hull label was traced to the existing deliberate one-report stand-down rule; no behavior change was justified without a product-intent change.
 - **COVERT-V6 — 已授权 2.10.1**：见 [隐投标定、预警及本地目击记录](covert-v6.md)。同步开发更新三级容错、合并按钮。仅测试 Covert 和 Update。
 
 ## Task Queue (2.12.3 in progress, unreleased)

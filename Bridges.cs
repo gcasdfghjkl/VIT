@@ -207,18 +207,18 @@ namespace LocalWatch
         {
             var dialog=new Window{Title="跳桥网络",Width=616,Height=Math.Min(725,SystemParameters.WorkArea.Height),MinWidth=540,MinHeight=500,
                 WindowStartupLocation=WindowStartupLocation.CenterOwner,Resources=Window.Resources,
-                Background=UI.Ink("#18181C"),Foreground=UI.Ink("#E3E9EB"),FontFamily=Window.FontFamily};
+                Background=UI.Ink(Themes.Current.Raised),Foreground=UI.Ink(Themes.Current.Text),FontFamily=Window.FontFamily};
             var panel=new DockPanel{Margin=new Thickness(16)};dialog.Content=new Border{Background=dialog.Background,Child=panel};
             var head=new StackPanel();
             var scroll=new ScrollViewer{Content=head,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
             Func<string,TextBlock> label=t=>new TextBlock{Text=t,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,3,0,6)};
-            Func<string,TextBox> field=t=>new TextBox{Text=t??"",Foreground=dialog.Foreground,Background=UI.Ink("#0D0D10"),
-                BorderBrush=UI.Ink("#3F3F46"),CaretBrush=Brushes.White,Padding=new Thickness(8),VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+            Func<string,TextBox> field=t=>new TextBox{Text=t??"",Foreground=dialog.Foreground,Background=UI.Ink(Themes.Current.InputBg),
+                BorderBrush=UI.Ink(Themes.Current.Line),CaretBrush=UI.Ink(Themes.Current.Accent),Padding=new Thickness(8),VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
             var tools=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,7,0,3)};
             var refresh=new Button{Content="立即同步在线来源"};
             refresh.Click+=delegate{SyncBridges(true);};tools.Children.Add(refresh);head.Children.Add(tools);
-            syncLine=label("");syncLine.Foreground=UI.Ink("#7DD3FC");syncLine.FontSize=12;head.Children.Add(syncLine);
+            syncLine=label("");syncLine.Foreground=UI.Ink(Themes.Current.Info);syncLine.FontSize=12;head.Children.Add(syncLine);
             head.Children.Add(label("联盟在线线路表（可选） / HTTPS 直链（文本、CSV 或 JSON）"));
             var source=new DockPanel();
             var address=field(config.BridgeUrl);
@@ -235,7 +235,7 @@ namespace LocalWatch
                 address.Text=config.BridgeUrl=config.FeedBridges="";config.FeedUpdated=0;
                 subStatus="已取消订阅";board.Save();RebuildRoutes();SyncStatus(bridgeStatus);
             };
-            subLine=label("");subLine.Foreground=UI.Ink("#7DD3FC");subLine.FontSize=12;head.Children.Add(subLine);
+            subLine=label("");subLine.Foreground=UI.Ink(Themes.Current.Info);subLine.FontSize=12;head.Children.Add(subLine);
             head.Children.Add(label("JumpBridges.txt  /  作者个人维护，可自行修改。请在游戏内核实通行权限。"));
             var personalBar=new DockPanel{Margin=new Thickness(0,2,0,4)};
             var reload=new Button{Content="重读清单",Height=25,ToolTip="从程序目录读取 JumpBridges.txt，每行两个以空格分开的星系"};
@@ -248,7 +248,7 @@ namespace LocalWatch
             autoRows=field("");autoRows.Height=76;autoRows.IsReadOnly=true;head.Children.Add(autoRows);
             head.Children.Add(label("添加跳桥    /    输入中文或英文星系名，按双向线路计算"));
             var pairBar=new DockPanel{Margin=new Thickness(0,2,0,5)};
-            var add=new Button{Content="添加",Background=UI.Ink("#075985"),Margin=new Thickness(8,0,0,0)};
+            var add=new Button{Content="添加",Background=UI.Ink(Themes.Current.PrimaryBg),Foreground=UI.Ink(Themes.Current.PrimaryFg),Margin=new Thickness(8,0,0,0)};
             DockPanel.SetDock(add,Dock.Right);pairBar.Children.Add(add);
             var entry=new System.Windows.Controls.Primitives.UniformGrid{Columns=2};
             var from=field("");var to=field("");

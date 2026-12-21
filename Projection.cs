@@ -10,7 +10,9 @@ namespace LocalWatch
     partial class StarChart
     {
         const double InnerRadius=.68,OuterRadius=.90;
-        const string InnerColor="#57D7FF",OuterColor="#C09AFF";
+        static string InnerColor {get{return Themes.Current.Info;}}
+        static string OuterColor {get{return Themes.Current.Covert;}}
+        bool outerRange;
         readonly Dictionary<int,Point> atlasSlots=new Dictionary<int,Point>();
         readonly Dictionary<int,Point> islandSlots=new Dictionary<int,Point>();
         readonly Dictionary<int,Point> northSlots=new Dictionary<int,Point>();
@@ -24,7 +26,7 @@ namespace LocalWatch
         internal int InnerCount {get{return Projecting && RegionCluster==0?inner.Count:0;}}
         internal int TriglavianCount {get{return Projecting && RegionCluster==0 && cluster!=null?cluster.Count(s=>s.IsTriglavian):0;}}
         internal int EdgeCount {get{return Projecting && RegionCluster==0 && cluster!=null?cluster.Count(s=>s!=Rally && !Reach.Contains(s.Id) && !s.IsTriglavian):0;}}
-        internal string RangeColor {get;private set;}
+        internal string RangeColor {get{return outerRange?OuterColor:InnerColor;}private set{outerRange=value==OuterColor;}}
         internal Dictionary<int,Point> ActiveSlots {get{return RegionCluster==1?northSlots:RegionCluster==2?westSlots:(RegionCluster==3?islandSlots:atlasSlots);}}
         internal bool InProjection(Star s){return Projecting && ActiveSlots.ContainsKey(s.Id);}
 
@@ -283,12 +285,12 @@ namespace LocalWatch
                 int rank=entry.Value;
                 if(rank<40 && (zoom<.74 || (!islandMode && HalfH*zoom<228 && rank<4)))continue;
                 bool hot=Hits.ContainsKey(a.Id),danger=Risk.Contains(a.Id),trig=a.IsTriglavian;
-                bool light=Themes.Current.Light;
-                var color=trig?(light?"#9F1239":(a==hovered?"#FF8FA3":"#FF5C77")):
-                    hovered!=null&&hovered.Gates.Contains(a.Id)?(light?"#0F766E":"#65F6CE"):a==Home?(light?"#047857":"#68F8CF"):a==Rally||a==hovered?(light?"#0F172A":"#FFFFFF"):hot?(light?"#B91C1C":"#FF9E91"):danger?(light?"#B45309":"#FFD572"):
-                    a==Selected?(light?"#0F172A":"#FFFFFF"):routeIds.Contains(a.Id)?(light?"#B45309":"#FFD78A"):
-                    (!islandMode && a.IsHighSec)?(light?"#64748B":"#7C9694"):
-                    inner.Contains(a.Id)?(light?"#0369A1":"#A1DCFB"):Reach.Contains(a.Id)?(light?"#6D28D9":"#D0B9F9"):light?"#334155":RegionCluster>0?"#C8D8EC":"#91A4BC";
+                var theme=Themes.Current;
+                var color=trig?theme.Danger:
+                    hovered!=null&&hovered.Gates.Contains(a.Id)?theme.Success:a==Home?theme.Success:a==Rally||a==hovered?theme.Text:hot?theme.Danger:danger?theme.Warning:
+                    a==Selected?theme.Text:routeIds.Contains(a.Id)?theme.Gold:
+                    (!islandMode && a.IsHighSec)?theme.Dim:
+                    inner.Contains(a.Id)?theme.Info:Reach.Contains(a.Id)?theme.Covert:theme.MapNode;
                 var title=ChartText(a.DisplayName,NameSize(a==Rally?14:RegionCluster==3 && a.Region=="对舞之域"?11:ActualWidth>=1420?12.5:rank>=40?12:11,zoom),color);
                 double gap=a==Rally || a==Selected || a==Home?16:danger||hot||trig?12:7;
                 Rect box;
@@ -298,11 +300,9 @@ namespace LocalWatch
                     if(!PlaceName(d,p,title,gap,occupied,out box))continue;
                 }
                 if(hovered!=null&&rank<40)d.PushOpacity(.53);
-                string back=trig?(light?"#EEFFE4E6":"#EB240811"):
-                    light?(a==Rally?"#E8BAE6FD":a==Home?"#E8A7F3D0":hot?"#E8FECACA":inner.Contains(a.Id)?"#E0E0F2FE":Reach.Contains(a.Id)?"#E0EDE9FE":"#D9FFFFFF"):
-                    (a==Rally?"#FF29597D":a==Home?"#F0164C48":hot?"#F02B202A":inner.Contains(a.Id)?"#DF0E2235":Reach.Contains(a.Id)?"#DF1B1E38":"#CC0C1420");
-                Pen plateBorder=trig?PenOf(light?"#BE123C":"#AAEF233C",a==hovered?1.4:.9):
-                    FocusLabels && rank>=40?PenOf(light?"#0369A1":"#7DD3FC",1.2):null;
+                string back=WithAlpha(trig || hot?theme.OverlayDanger:a==Home?theme.OverlaySafe:a==Rally?theme.Active:theme.Card,0xEB);
+                Pen plateBorder=trig?PenOf(theme.Danger,a==hovered?1.4:.9):
+                    FocusLabels && rank>=40?PenOf(theme.Focus,1.2):null;
                 d.DrawRoundedRectangle(Ink(back),plateBorder,box,2.5,2.5);
                 d.DrawText(title,new Point(box.X+3,box.Y-1));
                 if(NameDrawn!=null)NameDrawn(a,box);
@@ -377,18 +377,18 @@ namespace LocalWatch
         }
         static string PanelInk(string region)
         {
-            bool light=Themes.Current.Light;
-            if(region=="德克廉" || region=="静寂谷" || region=="血脉")return light?"#0369A1":"#63CBFF";
-            if(region=="斐德" || region=="特布特" || region=="特纳")return light?"#92400E":"#FFBC77";
-            return light?"#6D28D9":"#BAA4FF";
+            // Region groups keep their blue/amber/violet identity through semantic inks.
+            if(region=="德克廉" || region=="静寂谷" || region=="血脉")return Themes.Current.Info;
+            if(region=="斐德" || region=="特布特" || region=="特纳")return Themes.Current.Warning;
+            return Themes.Current.Covert;
         }
         void GridGates(DrawingContext d)
         {
             var focus=hovered??Selected;
-            var light=Themes.Current.Light;
-            var outline=PenOf(light?Themes.Current.ChartSky:"#0A1220",4.5);
-            var border=PenOf(light?"#1E293B":"#F6FAFF",2.2);
-            var next=PenOf(light?"#047857":"#65F6CE",2.5);
+            var theme=Themes.Current;
+            var outline=PenOf(theme.ChartSky,4.5);
+            var border=PenOf(theme.Text,2.2);
+            var next=PenOf(theme.Success,2.5);
             // Draw inter-region links above local gates, then the focused fan.
             for(int pass=0;pass<3;pass++){
                 if(hovered!=null && pass<2)d.PushOpacity(.4);
@@ -410,13 +410,14 @@ namespace LocalWatch
         {
             DrawnGateCount=0;
             if(GridTopology){GridGates(d);return;}
-            bool light=Themes.Current.Light,ringMode=RegionCluster==0;
+            bool ringMode=RegionCluster==0;
+            var theme=Themes.Current;
             var focus=hovered??Selected;
-            var background=PenOf(light?Themes.Current.ChartSky:"#08121F",ringMode?3.0:4.0);
-            var standard=PenOf(light?(hovered==null?"#94A3B8":"#CBD5E1"):(hovered==null?("#5F809E"):"#293C52"),1.35);
-            var crossIsland=PenOf(light?(hovered==null?"#94A3B8":"#CBD5E1"):(hovered==null?"#49657F":"#2A3D52"),1.05,islandDash);
-            var trigGate=PenOf(light?(hovered==null?"#CCBE123C":"#44BE123C"):(hovered==null?"#AAEF233C":"#44EF233C"),1.2,trigDash);
-            var next=PenOf(focus!=null && focus.IsTriglavian?(light?"#BE123C":"#FF4D6D"):(light?"#0284C7":"#65F6CE"),2.4);
+            var background=PenOf(theme.ChartSky,ringMode?3.0:4.0);
+            var standard=PenOf(WithAlpha(theme.GateLine,hovered==null?(byte)0xFF:(byte)0x66),1.35);
+            var crossIsland=PenOf(WithAlpha(theme.MapRing,hovered==null?(byte)0xFF:(byte)0x66),1.05,islandDash);
+            var trigGate=PenOf(WithAlpha(theme.Danger,hovered==null?(byte)0xCC:(byte)0x44),1.2,trigDash);
+            var next=PenOf(focus!=null && focus.IsTriglavian?theme.Danger:theme.Focus,2.4);
             for(int pass=0;pass<2;pass++)
             foreach(var a in cluster)foreach(var id in a.Gates){
                 if(a.Id>=id||!layout.ContainsKey(id))continue;
@@ -449,8 +450,8 @@ namespace LocalWatch
             d.DrawRoundedRectangle(Ink(th.Card),PenOf(th.SubtleLine,1),r,8,8);
             if(title!=null && r.Width>95 && r.Height>40){
                 d.DrawRoundedRectangle(Ink(badgeColor),null,new Rect(r.Left+11,r.Top+10,7,7),1.8,1.8);
-                var label=ChartText(title,12,th.Light?th.Text:"#D4D4D8");
-                if(label.Width>r.Width-28)label=ChartText(title.Split(' ')[0],12,th.Light?th.Text:"#D4D4D8");
+                var label=ChartText(title,12,th.Text);
+                if(label.Width>r.Width-28)label=ChartText(title.Split(' ')[0],12,th.Text);
                 mapCaptions.Add(new Rect(r.Left+9,r.Top+4,label.Width+16,label.Height+2));
                 d.DrawText(label,new Point(r.Left+23,r.Top+5));
             }
@@ -538,47 +539,47 @@ namespace LocalWatch
                 return;
             }
             if(RegionCluster==1){
-                DrawIslandCard(d,NorthBranch,"血脉 Branch","#38BDF8");
-                DrawIslandCard(d,NorthTenal,"特纳 Tenal","#F59E0B");
-                DrawIslandCard(d,NorthVenal,"维纳尔 Venal","#C09AFF");
+                DrawIslandCard(d,NorthBranch,"血脉 Branch",PanelInk("血脉"));
+                DrawIslandCard(d,NorthTenal,"特纳 Tenal",PanelInk("特纳"));
+                DrawIslandCard(d,NorthVenal,"维纳尔 Venal",PanelInk("维纳尔"));
                 return;
             }
             if(RegionCluster==2){
-                DrawIslandCard(d,WestDeklein,"德克廉 Deklein","#38BDF8");
-                DrawIslandCard(d,WestFade,"斐德 Fade","#F59E0B");
-                DrawIslandCard(d,WestPureBlind,"黑渊 Pure Blind","#C09AFF");
+                DrawIslandCard(d,WestDeklein,"德克廉 Deklein",PanelInk("德克廉"));
+                DrawIslandCard(d,WestFade,"斐德 Fade",PanelInk("斐德"));
+                DrawIslandCard(d,WestPureBlind,"黑渊 Pure Blind",PanelInk("黑渊"));
                 return;
             }
             if(Rally==null)return;
             var center=P(Rally);
-            bool light=Themes.Current.Light;
+            var theme=Themes.Current;
             double rxOuter=HalfW*OuterRadius*zoom,ryOuter=HalfH*OuterRadius*zoom;
             double rxInner=HalfW*InnerRadius*zoom,ryInner=HalfH*InnerRadius*zoom;
             double rxEdge=HalfW*1.015*zoom,ryEdge=HalfH*1.015*zoom;
             // Subtle tactical radar crosshair axes centered on 4-HWWF
-            var axisPen=PenOf(light?"#220284C7":"#1857D7FF",1.0,axisDash);
+            var axisPen=PenOf(WithAlpha(theme.Info,0x22),1.0,axisDash);
             d.DrawLine(axisPen,new Point(center.X-rxEdge,center.Y),new Point(center.X+rxEdge,center.Y));
             d.DrawLine(axisPen,new Point(center.X,center.Y-ryEdge),new Point(center.X,center.Y+ryEdge));
             // Outer fringe boundary, 6-8 ly Blops ring and 6 ly Capital/Titan ring.
-            d.DrawEllipse(null,PenOf(light?"#3664748B":"#2A647892",1.0,edgeDash),center,rxEdge,ryEdge);
-            OuterMarker=DrawRangeRing(d,center,rxOuter,ryOuter,Ink(light?"#147C3AED":"#1E9064EF"),
-                PenOf(light?"#997C3AED":"#B0AA88EF",1.5,DashStyles.Dash),"8 光年",light?"#6D28D9":"#D8B4FE");
-            InnerMarker=DrawRangeRing(d,center,rxInner,ryInner,Ink(light?"#160284C7":"#DF0B141E"),
-                PenOf(light?"#B80284C7":"#C054CDFE",1.6),"6 光年",light?"#0369A1":"#7DD3FC");
+            d.DrawEllipse(null,PenOf(WithAlpha(theme.MapRing,0x66),1.0,edgeDash),center,rxEdge,ryEdge);
+            OuterMarker=DrawRangeRing(d,center,rxOuter,ryOuter,Ink(WithAlpha(theme.Covert,0x1E)),
+                PenOf(WithAlpha(theme.Covert,0xB0),1.5,DashStyles.Dash),"8 光年",theme.Covert);
+            InnerMarker=DrawRangeRing(d,center,rxInner,ryInner,Ink(WithAlpha(theme.ChartSky,0xDF)),
+                PenOf(WithAlpha(theme.Info,0xC0),1.6),"6 光年",theme.Info);
             // Compact bottom-right mini-legend inside the ring chart
             if(ActualWidth>460 && ActualHeight>240){
                 var items=new[]{
-                    Tuple.Create("● 00 伞内",light?"#0369A1":"#7DD3FC"),
-                    Tuple.Create("◎ 低安随圈色",light?"#0369A1":"#C4B5FD"),
-                    Tuple.Create("○ 高安",light?"#475569":"#7C9694"),
-                    Tuple.Create("▲ 三神裔(不可跳入)",light?"#BE123C":"#FF5C77")
+                    Tuple.Create("● 00 伞内",theme.Info),
+                    Tuple.Create("◎ 低安随圈色",theme.Covert),
+                    Tuple.Create("○ 高安",theme.Dim),
+                    Tuple.Create("▲ 三神裔(不可跳入)",theme.Danger)
                 };
                 var texts=items.Select(it=>ChartText(it.Item1,11,it.Item2)).ToArray();
                 double totalW=texts.Sum(t=>t.Width)+12*(texts.Length-1)+18;
                 double lh=texts[0].Height+8;
                 var pill=new Rect(ActualWidth-totalW-12,ActualHeight-lh-10,totalW,lh);
                 mapCaptions.Add(pill);
-                d.DrawRoundedRectangle(Ink(light?"#E8FFFFFF":"#DC0D1420"),PenOf(Themes.Current.SubtleLine,1),pill,6,6);
+                d.DrawRoundedRectangle(Ink(WithAlpha(theme.Card,0xE8)),PenOf(theme.SubtleLine,1),pill,6,6);
                 double cx=pill.X+9;
                 for(int i=0;i<texts.Length;i++){
                     d.DrawText(texts[i],new Point(cx,pill.Y+3.5));
@@ -603,13 +604,13 @@ namespace LocalWatch
                 if(!OnMap(star))continue;
                 var point=P(star);
                 bool cyan=ReachColor(star)==InnerColor;
-                if(!far)d.DrawEllipse(Ink(cyan?"#3657D7FF":"#3CC09AFF"),null,point,13,13);
-                d.DrawEllipse(Ink(cyan?"#852186B4":"#85583C9C"),cyan?blue:purple,point,radius,radius);
+                if(!far)d.DrawEllipse(Ink(WithAlpha(cyan?InnerColor:OuterColor,0x38)),null,point,13,13);
+                d.DrawEllipse(Ink(WithAlpha(cyan?InnerColor:OuterColor,0x85)),cyan?blue:purple,point,radius,radius);
             }
             if(!OnMap(Rally))return;
             var p=P(Rally);
-            d.DrawEllipse(Ink("#544ADAEF"),null,p,17,17);
-            var bracket=PenOf("#E8FAFF",2.4);
+            d.DrawEllipse(Ink(WithAlpha(Themes.Current.Focus,0x54)),null,p,17,17);
+            var bracket=PenOf(Themes.Current.Text,2.4);
             for(int i=-1;i<=1;i+=2)for(int j=-1;j<=1;j+=2){
                 var corner=new Point(p.X+i*13,p.Y+j*13);
                 d.DrawLine(bracket,corner,new Point(corner.X-i*7,corner.Y));

@@ -11,7 +11,7 @@
      <StackPanel Orientation="Horizontal">
       <TextBlock Text="Vale Intel Tool (VIT)" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center"/>
       <Border Background="{DynamicResource RaisedBg}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="4" Padding="7,1" Margin="10,0,0,0" VerticalAlignment="Center">
-        <TextBlock Name="WelcomeVersion" Text="3.0.1-beta.1" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
+         <TextBlock Name="WelcomeVersion" Text="3.0.1-beta.2" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentSoft}"/>
       </Border>
      </StackPanel>
      <TextBlock Text="欢迎使用 · 请先阅读风险须知，文末附三步快速上手教程" FontSize="12.5" Foreground="{DynamicResource SubText}" Margin="0,4,0,0" TextWrapping="Wrap"/>
@@ -103,7 +103,7 @@
         </Border>
         <StackPanel Grid.Column="1">
          <TextBlock Text="频道情报与战术气泡" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" Margin="0,2,0,0"/>
-         <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"><Run Text="在左下"/><Run Text="「预警规则」" Foreground="{DynamicResource TextBrush}"/><Run Text="确认情报频道前缀（默认 "/><Run Text="wc.Vale" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource InkInfo}"/><Run Text="，可选点左侧第 2 个图标启用"/><Run Text="「彩色增强」" Foreground="{DynamicResource TextBrush}"/><Run Text="过滤白字）；星图实时展示敌情气泡、舰型、ESS 窃取状态与三分页 zKB 战报，支持"/><Run Text="「投子 / 单浪 / 小队 / 无威胁」" Foreground="{DynamicResource InkGold}"/><Run Text="标记与左侧调色盘 "/><Run Text="10 套深浅主题" Foreground="{DynamicResource InkPurple}"/><Run Text="切换。"/></TextBlock>
+         <TextBlock FontSize="12.5" LineHeight="19" TextWrapping="Wrap" Foreground="{DynamicResource SubText}" Margin="0,3,0,0"><Run Text="在左下"/><Run Text="「预警规则」" Foreground="{DynamicResource TextBrush}"/><Run Text="确认情报频道前缀（默认 "/><Run Text="wc.Vale" FontFamily="Consolas" FontWeight="SemiBold" Foreground="{DynamicResource InkInfo}"/><Run Text="，可选点左侧第 2 个图标启用"/><Run Text="「彩色增强」" Foreground="{DynamicResource TextBrush}"/><Run Text="过滤白字）；星图实时展示敌情气泡、舰型、ESS 窃取状态与三分页 zKB 战报，支持"/><Run Text="「投子 / 单浪 / 小队 / 无威胁」" Foreground="{DynamicResource InkGold}"/><Run Text="标记，并可在设置抽屉中选择主题与字体" Foreground="{DynamicResource TextBrush}"/><Run Text="，主题重绘扩展了原有配色。"/></TextBlock>
         </StackPanel>
        </Grid>
       </StackPanel>

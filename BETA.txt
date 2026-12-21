@@ -1,10 +1,10 @@
-Vale Intel Tool (VIT)    3.0.1-beta.1    测试版（GitHub Pre-release）    Windows x64
+Vale Intel Tool (VIT)    3.0.1-beta.2    测试版（GitHub Pre-release）    Windows x64
 ====================================================================
 
 请勿下载任何他人、群或第三方分享的 VIT 版本，仅使用 GitHub Release 和反馈群 1134050509 提供的最新版本。程序未签名，下载后请核对发布页同名 .sha256 与 ZIP 的 SHA-256。
 
 【本版是测试版，手动下载】
-• 3.0.1-beta.1 是 GitHub Pre-release，不会成为 Latest，也不替换 2.12.3 正式版；自动更新只接受正式版，最新清单仍指向 2.12.3。请从本版发布页手动下载完整 ZIP 并核对同名 .sha256。本版 ZIP 内说明文档是 BETA.txt，不是 QuickStart.txt。测试版可能不稳定，请保留 2.12.3 正式版与配置备份。
+• 3.0.1-beta.2 是目标为 GitHub Pre-release 的测试版，不会成为 Latest，也不替换 2.12.3 正式版；自动更新只接受正式版，最新清单仍指向 2.12.3。全量门禁 `build.ps1 -Test -Staged` 共 2,947 项检查通过（含 XAML 渲染验证）。本版尚未发布。发布后请在 GitHub 发布页核对 ZIP 对应的同名 .sha256。发布后请从本版发布页手动下载完整 ZIP 并核对同名 .sha256。本版 ZIP 内说明文档是 BETA.txt，不是 QuickStart.txt。测试版可能不稳定，请保留 2.12.3 正式版与配置备份。
 
 【先读风险须知】
 使用前请完整阅读随 ZIP 根目录附带的 risk-notice.md（《VIT 使用前风险须知》2.9.2 定稿原文，含中文正文与未翻译的英文 Author’s Ramblings）：
@@ -26,7 +26,14 @@ https://support.eveonline.com/hc/en-us/articles/8564030965660-Third-Party-Polici
 • 联网还包括：获取战报、按配置同步跳桥并更新作者跳桥清单、访问已配置的订阅来源。手动打开 BR 主站/备用入口会访问 br.evetools.org 或 warbeacon.net。点击「读取 DScan」且该功能已开启时，会访问所选情报频道关联的 dscan.info 或 dscan.icu，向对方暴露 IP 和读取的扫描 ID；程序不会代替你上传扫描。
 • 更新只访问固定官方 GitHub 仓库的 Releases 最新正式版跳转、main 分支 Raw latest.json 与 Releases API，并下载发布包和校验文件；经你确认后才替换 VIT.exe。升级保留设置和个人 JumpBridges.txt（含手改内容），但旧令牌、Client ID 等账号授权信息不再迁入或保存。账号绑定、私有位置与私有建筑查询自 2.10.8 起已彻底移除；公开且无需登录的 ESI 角色名／ID、KM 等核验继续保留，跳桥只保留个人／手动、作者与 HTTPS 订阅来源，不再通过 ESI 账号自动发现。
 
-【3.0.1-beta.1 测试版更新】
+【3.0.1-beta.2 测试版更新】
+• 全软件 UI 视觉重绘：主窗口、辅助窗口与动态绘制统一到语义色令牌，新增 Midnight Cyan（默认）等五套主题并保留原有主题；设置入口现位于底部设置抽屉，抽屉高度受限，内容可在内部滚动，最小窗口下也能从外观设置滚到底部联网控件，相关滚动回归由 Workspace 测试覆盖。设置按声音与试听、频道预警、本地监测、提示与联网分组；主题与字体切换即时应用，并在本机保存。
+• 六个星图切换仍在第一排，「战术态势」在第二排；保留原频道筛选，以及设置、Risk（风险须知）与 Privacy（隐私与数据）的边界。
+• 独立正确性修复：Tactical 异步陈旧帧不再覆盖当前情报（stale-frame guard）；桌面隐投与霍尔吉森告警使用 Covert 语义色，本地进人与激增保留 Danger 色；告警、星图同屏事件与普通提示色的测试改为按当前主题的语义色令牌校验；日志时间切换 UTC／本地保留。
+• 风险与边界：完整风险须知、账号风险与安全提示、新安装默认关闭与首次开启的两次确认规则照旧。所有身份标签、证据计数与核验结果都只是线索，不代表实际意图、在场或安全。
+• 验证状态：全量门禁 `build.ps1 -Test -Staged` 共 2,947 项检查通过（含 XAML 渲染验证）。尚未发布。
+
+【3.0.1-beta.1 测试版更新（历史）】
 • 星图切换与战术态势：六个星图切换仍在第一排，第二排新增「战术态势」栏；保留原 4-H 伞图与六张星图，不设模式切换。
 • 星图角色身份与核验分列：气泡首行显示身份标签「确认投子／疑似投子／隐投火力」，旁边的核验状态独立显示。达到确认投子身份（黑灯 ≥ 6 等既有规则）时，「投子」按钮自动亮起金角，仅用于自动确认投子（Rank 3）；单击它会撤销该自动投子身份，不改原有其他标记，也不是把手动标记改成自动。灰蓝「低嫌疑」仍不是安全结论，悬停可看身份与核验详情。
 • 频道情报：新增「频道」「角色 / 星系」两个输入框、单选分类「全部／隐投／轻拦／高价值／近距离／特别关注」（默认全部）、「重置」与默认关闭的「合并」复选框（唯一复选筛选项）；只影响频道列表显示，不改变「只看情报／全部发言」、地图、声音和核验。
@@ -56,9 +63,10 @@ https://support.eveonline.com/hc/en-us/articles/8564030965660-Third-Party-Polici
 
 【下载与核验】
 GitHub Releases：https://github.com/gcasdfghjkl/VIT/releases
-3.0.1-beta.1 测试版（手动下载，GitHub Pre-release）：https://github.com/gcasdfghjkl/VIT/releases/tag/v3.0.1-beta.1
+3.0.1-beta.2 测试版（目标 GitHub Pre-release，手动下载）：https://github.com/gcasdfghjkl/VIT/releases/tag/v3.0.1-beta.2
+3.0.1-beta.1 测试版（历史）：https://github.com/gcasdfghjkl/VIT/releases/tag/v3.0.1-beta.1
 2.12.3 正式版（仍为 Latest）：https://github.com/gcasdfghjkl/VIT/releases/tag/v2.12.3
-本版是手动下载的测试版，不会成为 Latest，自动更新也不会把 2.12.3 更新到本版。请下载完整 ZIP 并核对发布页同名 .sha256；如需稳定版或回退，请手动下载 2.12.3 正式版。2.9.0 起支持自动更新正式版；旧版本若未提示，可直接从 GitHub Release 手动下载并核对 SHA-256。程序未签名。
+本版是目标为 GitHub Pre-release 的手动测试版，不会成为 Latest，自动更新也不会把 2.12.3 更新到本版。全量门禁共 2,947 项检查通过并通过 XAML 渲染验证，安装包内容与 SHA-256 校验通过。线上发布尚未执行。发布后请下载完整 ZIP 并核对发布页同名 .sha256；如需稳定版或回退，请手动下载 2.12.3 正式版。2.9.0 起支持自动更新正式版；旧版本若未提示，可直接从 GitHub Release 手动下载并核对 SHA-256。程序未签名。
 
 【反馈与支持】
 欢迎加入反馈群 1134050509，分享使用感受、反馈 BUG；也可在 https://github.com/gcasdfghjkl/VIT/issues 提交（请先移除个人信息，模板见 FEEDBACK.txt）。

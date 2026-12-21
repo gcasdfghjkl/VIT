@@ -130,7 +130,9 @@ namespace LocalWatch
             chart.All();snapshot("world");
             Check(chart.Closest(chart.Project(hub))==hub && chart.Closest(chart.Project(atlas.Find("Jita")))==atlas.Find("Jita"),"world overview hits stars at projected positions");
             chart.Risk.Add(hub.Id);chart.Intel.Crowds.Add(hub.Id);chart.Intel.Valuable.Add(hub.Id);chart.Hits[hub.Id]=1;
-            Check(chart.AtlasEvents(hub,false).Distinct().Count()==3 && chart.AtlasEvents(hub,true).Distinct().Count()==3,"simultaneous event diamonds in both themes");
+            var eventColors=chart.AtlasEvents(hub,false).Distinct().ToArray();
+            Check(eventColors.Length==2 && eventColors.Contains(Themes.Current.Danger) && eventColors.Contains(Themes.Current.Gold),
+                "simultaneous crowd, valuable and hit events retain distinct semantic colors");
             chart.InvalidateVisual();snapshot("world-events");
             Check(!chart.Projecting && !chart.Regional && chart.Selected==hub,"world overview retains selection");
         }

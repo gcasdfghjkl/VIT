@@ -116,7 +116,7 @@ namespace LocalWatch
                 VerticalAlignment=VerticalAlignment.Center,Foreground=Window.Foreground,ToolTip=AuthorBridges.Url+"\n本地改动不会被自动替换。"};
             chooseAuthor=new Button{Content="选用作者版",ToolTip="检查更新并在确认后备份、替换 JumpBridges.txt"};
             DockPanel.SetDock(chooseAuthor,Dock.Right);controls.Children.Add(chooseAuthor);controls.Children.Add(auto);
-            panel.Children.Add(controls);authorLine=label("");authorLine.FontSize=12;authorLine.Foreground=UI.Ink("#7DD3FC");panel.Children.Add(authorLine);
+            panel.Children.Add(controls);authorLine=label("");authorLine.FontSize=12;authorLine.Foreground=UI.Ink(Themes.Current.Info);panel.Children.Add(authorLine);
             if(!config.AutoAuthorBridges&&!authorBusy)authorStatus="已关闭自动更新";
             auto.Click+=delegate{
                 config.AutoAuthorBridges=auto.IsChecked==true;board.Save();

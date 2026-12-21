@@ -9,6 +9,10 @@ namespace LocalWatch
 {
     partial class Tests
     {
+        static string OverlayTestAlpha(string color,byte alpha)
+        {
+            return "#"+alpha.ToString("X2",System.Globalization.CultureInfo.InvariantCulture)+color.TrimStart('#').Substring(color.TrimStart('#').Length==8?2:0);
+        }
         static System.Collections.Generic.IEnumerable<Drawing> BubbleDrawings(DrawingGroup group)
         {
             foreach(var part in group.Children){
@@ -117,8 +121,8 @@ namespace LocalWatch
                         .Select(g=>new string(g.GlyphRun.Characters.ToArray())));
                     Check(visible.Contains(expected[i]) && visible.Contains(states[i]),"full identity and separate verification: "+name+" at "+width+" "+visible);
                     var local=shapes.Where(g=>button.Contains(g.Geometry.Bounds.TopLeft+new Vector(g.Geometry.Bounds.Width/2,g.Geometry.Bounds.Height/2)));
-                    Check(local.Any(g=>g.Geometry is EllipseGeometry && g.Brush.ToString()=="#FFFFD36A")== (name=="Ada") &&
-                        local.Any(g=>g.Geometry is RectangleGeometry && g.Brush.ToString()=="#FF863969")== (name=="Ada" || name=="Manual"),
+                    Check(local.Any(g=>g.Geometry is EllipseGeometry && g.Brush.ToString()==UI.Ink(Themes.Current.Gold).ToString())== (name=="Ada") &&
+                        local.Any(g=>g.Geometry is RectangleGeometry && g.Brush.ToString()==UI.Ink(OverlayTestAlpha(Themes.Current.Covert,0x28)).ToString())== (name=="Ada" || name=="Manual"),
                         "gold dot only on automatic confirmation; manual fill retained: "+name);
                     string help=chart.PilotDetailAt(link.TopLeft,name);
                     Check(help==chart.PilotDetailAt(button.TopLeft,name) && help.Contains(expected[i]) && chart.PilotDetailAt(link.TopLeft,names[(i+1)%names.Length])==null,
@@ -161,10 +165,12 @@ namespace LocalWatch
                 var image=new RenderTargetBitmap(1100,680,96,96,System.Windows.Media.PixelFormats.Pbgra32);
                 image.Render(chart);
                 Check(chart.PilotLinks.Count==report.Targets.Length,"one link per name");
+                var draws=BubbleDrawings(VisualTreeHelper.GetDrawing(chart)).OfType<GeometryDrawing>().ToArray();
                 foreach(var link in chart.PilotLinks){
-                    var pixel=new byte[4];var r=link.Item1;
-                    image.CopyPixels(new Int32Rect((int)r.X-1,(int)r.Y+6,1,1),pixel,4,0);
-                    bool violet=pixel[0]==111 && pixel[1]==49 && pixel[2]==101;
+                    var r=link.Item1;
+                    var row=new Rect(r.Left-2,r.Top,r.Width+4,r.Height);
+                    bool violet=draws.Any(g=>g.Geometry is RectangleGeometry && g.Brush is SolidColorBrush &&
+                        row.IntersectsWith(g.Geometry.Bounds) && g.Brush.ToString()==UI.Ink(OverlayTestAlpha(Themes.Current.Covert,0x28)).ToString());
                     var matching=chart.RowWatch(report,link.Item2);
                     Check(violet==(matching!=null && matching.HasCovertHistory),"individual purple background: "+link.Item2);
                 }
@@ -193,7 +199,14 @@ namespace LocalWatch
             verified.Rank=3;
             Check(StarChart.ShortReview("排队核验",null,verified)=="待核验" && StarChart.ShortReview("ESI 核验中",null,verified)=="核验中","history cannot hide queue and active verification");
             Check(StarChart.ShortReview("部分核验 · 统计失败",null,verified)=="待复核" && StarChart.ReviewColor("确认投子")!=StarChart.ReviewColor("疑似投子") &&
-                StarChart.ReviewColor("低嫌疑")=="#A0B6CF","incomplete verification remains separate from identity; low suspicion uses grey-blue ink");
+                StarChart.ReviewColor("低嫌疑")==Themes.Current.Sub,"incomplete verification remains separate from identity; low suspicion uses theme sub ink");
+            var savedTheme=Themes.Current;
+            try{
+                foreach(var palette in Themes.All){
+                    Themes.Current=palette;
+                    Check(StarChart.ReviewColor("低嫌疑")==palette.Sub,"low suspicion uses semantic sub ink in theme "+palette.Id);
+                }
+            }finally{Themes.Current=savedTheme;}
             Check(StarChart.TagName(PilotTag.Bucket)=="踢桶人" && StarChart.TagName(PilotTag.Whaler)=="捕鲸者","bucket and whaler tag captions");
             foreach(var link in chart.PilotLinks){
                 var buttons=chart.TagButtons.Where(k=>k.Item2==link.Item2).ToArray();
@@ -284,7 +297,8 @@ namespace LocalWatch
             foreach(var link in chart.PilotLinks){
                 var r=link.Item1;var pixel=new byte[4];
                 bitmap.CopyPixels(new Int32Rect((int)r.X-1,(int)r.Y+6,1,1),pixel,4,0);
-                bool grey=pixel[0]==79 && pixel[1]==69 && pixel[2]==69;
+                var raised=(Color)ColorConverter.ConvertFromString(Themes.Current.Raised);
+                bool grey=pixel[0]==raised.B && pixel[1]==raised.G && pixel[2]==raised.R;
                 Check(grey==(link.Item2=="Vex Marlow"),"shuttle background only on matching row: "+link.Item2);
             }
             var close=chart.CloseButtons.Single().Item1;

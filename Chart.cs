@@ -43,7 +43,7 @@ namespace LocalWatch
         internal Action<string> ReviewRequested;
         Typeface font=Themes.ActiveMapTypeface;
         double renderDpi=1;
-        readonly Pen line=PenOf("#34506B",0.85),dim=PenOf("#283D56",0.55),near=PenOf("#638DB9",1.35);
+        Pen line=PenOf(Themes.Current.GateLine,0.85),dim=PenOf(Themes.Current.StarDim,0.55),near=PenOf(Themes.Current.MapRing,1.35);
         static DashStyle Dashes(double on,double off)
         {
             var dash=new DashStyle(new[]{on,off},0);dash.Freeze();return dash;
@@ -80,9 +80,15 @@ namespace LocalWatch
         }
         readonly Star[] nodes;
         DrawingGroup sky=new DrawingGroup();
-        static string PointSky(ThemePalette p){return p.Id=="carbon"?"#09090B":p.ChartSky;}
+        static string PointSky(ThemePalette p){return p.ChartSky;}
         internal void ApplyTheme(ThemePalette p)
         {
+            p=p??Themes.Find(Themes.DefaultId);
+            // Pens and glows capture frozen brushes, so rebuild them with the live palette.
+            if(strokes!=null)strokes.Clear();
+            line=PenOf(p.GateLine,0.85);dim=PenOf(p.StarDim,0.55);near=PenOf(p.MapRing,1.35);
+            flare=Glow(WithAlpha(p.Danger,0xA8));beacon=Glow(WithAlpha(p.Success,0x8E));
+            overviewImage=null;
             font=Themes.ActiveMapTypeface;
             uiFont=Themes.ActiveUiTypeface;
             textCache.Clear();noteCache.Clear();
@@ -104,7 +110,15 @@ namespace LocalWatch
             var color=(Color)ColorConverter.ConvertFromString(hex);
             var brush=new RadialGradientBrush(color,Color.FromArgb(0,color.R,color.G,color.B));brush.Freeze();return brush;
         }
-        readonly Brush flare=Glow("#A8F43F5E"),beacon=Glow("#8E38BDF8");
+        Brush flare=Glow(WithAlpha(Themes.Current.Danger,0xA8)),beacon=Glow(WithAlpha(Themes.Current.Success,0x8E));
+        static string WithAlpha(string hex,int alpha)
+        {
+            if(String.IsNullOrEmpty(hex))return "#FF7DD3FC";
+            string value=hex.TrimStart('#');
+            if(value.Length==8)value=value.Substring(2);
+            if(value.Length!=6)return "#FF7DD3FC";
+            return "#"+((byte)alpha).ToString("X2",CultureInfo.InvariantCulture)+value;
+        }
         static Brush Ink(string hex){return UI.Ink(hex);}
         internal bool IsUnclickable(Star s){return s!=null && Projecting && RegionCluster==0 && s.IsTriglavian;}
         static readonly Geometry trigMark=MakeTrigMark();
@@ -334,9 +348,9 @@ namespace LocalWatch
             if(Projecting)DrawBands(d);
             DrawHorkBackdrop(d);
             bool light=Themes.Current.Light;
-            var path=PenOf(light?"#94A3B8":"#55749A",1.1);
-            var adjacent=PenOf(light?"#0284C7":"#61D6C3",1.85);
-            var rim=PenOf(light?"#475569":"#ABC4DE",1.1);
+            var path=PenOf(Themes.Current.GateLine,1.1);
+            var adjacent=PenOf(Themes.Current.AccentSoft,1.85);
+            var rim=PenOf(Themes.Current.Line,1.1);
             if(Projecting)ProjectionGates(d);
             else foreach(var a in cluster)foreach(int id in a.Gates){
                 if(a.Id>=id || !layout.ContainsKey(id))continue;
@@ -351,24 +365,25 @@ namespace LocalWatch
                 int count;Hits.TryGetValue(a.Id,out count);
                 bool home=a==Home,active=a==Selected,danger=Risk.Contains(a.Id),hot=count>0,recent=hot&&Newest.Contains(a.Id);
                 if(hot || home)d.DrawEllipse(home?beacon:flare,null,p,recent?32:24,recent?32:24);
-                if(hot)d.DrawEllipse(null,PenOf(recent?"#FF7064":"#EC776B",recent?2.6:1.65),p,11,11);
+                if(hot)d.DrawEllipse(null,PenOf(Themes.Current.Danger,recent?2.6:1.65),p,11,11);
                 if(!danger && Intel.Missing.Contains(a.Id))DrawMissing(d,p);
                 if(danger && (home || hot))Warning(d,a,p);
-                if(home||active)d.DrawEllipse(null,PenOf(home?"#63F7C8":"#FFFFFF",2.2),p,home?12:14,home?12:14);
+                if(home||active)d.DrawEllipse(null,PenOf(home?Themes.Current.Success:Themes.Current.Focus,2.2),p,home?12:14,home?12:14);
                 bool within=Reach.Contains(a.Id),origin=a==Rally,ringMode=Projecting && RegionCluster==0;
                 if(a.IsTriglavian && (Projecting || !home)){
                     DrawTriglavian(d,p,hovered==a?7.2:ringMode?5.8:5.0,hovered==a,light);
                 }else if(ringMode && a.IsHighSec && !home && !hot && !origin){
-                    d.DrawEllipse(Ink(light?"#F1F5F9":"#18262B"),PenOf(light?"#64748B":"#5E8078",1.3),p,3.5,3.5);
+                    d.DrawEllipse(Ink(Themes.Current.ChartSky),PenOf(Themes.Current.StarDim,1.3),p,3.5,3.5);
                 }else if(ringMode && a.IsLowSec && !home && !hot && !origin){
-                    string shade=within?ReachColor(a):"#647892";
+                    string shade=within?ReachColor(a):Themes.Current.MapNode;
                     d.DrawEllipse(Ink(PointSky(Themes.Current)),PenOf(shade,1.35),p,5,5);
                     d.DrawEllipse(Ink(shade),null,p,2.6,2.6);
                 }else{
-                    string node=ringMode?(origin?"#F0FEFF":within?ReachColor(a):"#647892"):a.Tint;
+                string node=ringMode?(origin?Themes.Current.Text:within?ReachColor(a):Themes.Current.MapNode):
+                    (a==Home?Themes.Current.Success:a==Rally?Themes.Current.Gold:a.Tint);
                     double dotSize=home?6.4:ringMode&&!origin&&!hot?(within?4.6:3.5):4.6;
-                    if(Projecting&&!home&&!danger&&!hot)d.DrawEllipse(Ink(light?Themes.Current.ChartSky:"#08121E"),null,p,dotSize+1.45,dotSize+1.45);
-                    d.DrawEllipse(Ink(home?"#76FFCF":recent?"#FF6D5D":hot?"#713A40":node),
+                    if(Projecting&&!home&&!danger&&!hot)d.DrawEllipse(Ink(Themes.Current.ChartSky),null,p,dotSize+1.45,dotSize+1.45);
+                    d.DrawEllipse(Ink(home?Themes.Current.Success:recent?Themes.Current.Danger:hot?Themes.Current.OverlayDanger:node),
                         home||recent||Projecting?null:rim,p,dotSize,dotSize);
                 }
                 if(danger && !home && !hot)Warning(d,a,p);
@@ -442,15 +457,14 @@ namespace LocalWatch
                 if(!Inside(p) || (zoom<.74 && RegionalPriority(a)==0))continue;
                 int count;Hits.TryGetValue(a.Id,out count);
                 bool home=a==Home,active=a==Selected,danger=Risk.Contains(a.Id),hot=count>0,origin=a==Rally,within=Reach.Contains(a.Id);
-                string label=light?(home?"#047857":a.IsTriglavian?"#9F1239":hot?"#B91C1C":danger?"#B45309":active||origin?"#0F172A":within?"#0369A1":"#1E293B"):
-                    (home?"#68F8CF":a.IsTriglavian?"#FF6B81":hot?"#FF9E91":danger?"#FFD572":active||origin?"#FFFFFF":within?RangeColor:"#C8DBF2");
+                string label=a.IsTriglavian?Themes.Current.Danger:hot?Themes.Current.Danger:danger?Themes.Current.Warning:
+                    home?Themes.Current.Success:active||origin?Themes.Current.Text:within?RangeColor:Themes.Current.Text;
                 double fontSize=home||active?14:ActualWidth<850?11.5:12.5;
                 var title=ChartText(a.DisplayName,NameSize(fontSize,zoom),label);
                 double gap=active||home||origin?16:hot||danger?13:within?9:7;
                 Rect box;
                 if(!PlaceName(d,p,title,gap,taken,out box))continue;
-                string labelFill=light?(origin?"#E8BAE6FD":within?"#E0E0F2FE":"#DCFFFFFF"):
-                    (origin?"#FA285975":within?(RangeColor==InnerColor?"#F0173956":"#F037275C"):"#DF0D1C30");
+                string labelFill=WithAlpha(origin?Themes.Current.Gold:within?Themes.Current.Info:Themes.Current.ChartSky,origin?0x55:within?0x38:0x36);
                 d.DrawRoundedRectangle(Ink(labelFill),null,box,2,2);
                 d.DrawText(title,new Point(box.X+3,box.Y));
                 if(NameDrawn!=null)NameDrawn(a,box);
@@ -480,9 +494,9 @@ namespace LocalWatch
                 if(count>0){
                     double r=Math.Min(12,4+Math.Log(count+1)*2.5)*(zoom<8?0.62:1);
                     d.DrawEllipse(flare,null,p,r*3.3,r*3.3);
-                    d.DrawEllipse(Ink("#FF7261"),PenOf("#FFA497",1),p,r*.65,r*.65);
+                    d.DrawEllipse(Ink(Themes.Current.Danger),PenOf(Themes.Current.Warning,1),p,r*.65,r*.65);
                 }
-                if(count>0 && Newest.Contains(a.Id))d.DrawEllipse(null,PenOf("#FF987D",1.5),p,9,9);
+                if(count>0 && Newest.Contains(a.Id))d.DrawEllipse(null,PenOf(Themes.Current.Danger,1.5),p,9,9);
                 if(!intel && Intel.Missing.Contains(a.Id))DrawMissing(d,p);
                 if(intel)Warning(d,a,p);
             }
@@ -491,14 +505,14 @@ namespace LocalWatch
                 var p=P(a);int count;Hits.TryGetValue(a.Id,out count);bool intel=Risk.Contains(a.Id);
                 if(a==Home){
                     d.DrawEllipse(beacon,null,p,32,32);
-                    d.DrawEllipse(null,PenOf("#55F6C1",2.5),p,10,10);
-                    if(count==0)d.DrawEllipse(Ink("#72FFD7"),null,p,4.5,4.5);
+                    d.DrawEllipse(null,PenOf(Themes.Current.Success,2.5),p,10,10);
+                    if(count==0)d.DrawEllipse(Ink(Themes.Current.Success),null,p,4.5,4.5);
                 }
-                if(a==Selected)d.DrawEllipse(null,PenOf("#E3F2FF",1.2),p,15,15);
+                if(a==Selected)d.DrawEllipse(null,PenOf(Themes.Current.Focus,1.2),p,15,15);
                 bool priority=a==Home||a==Selected||count>0||intel||Local.ContainsKey(a.Id);
                 if((priority && labels.Count<80) || (zoom>12 && labels.Count<42) || (zoom<=12 && a.Gates.Length>=7 && labels.Count<14))
                     Label(d,a.DisplayName+(count>0?"  ×"+count:""),new Point(p.X+(priority?7:0),p.Y),
-                        a==Home?"#72FFD7":count>0?"#FF9888":intel?"#FFD071":a==Selected?"#FFFFFF":"#ADC6DF",labels,NameSize(priority?14:12,zoom/60));
+                        a==Home?Themes.Current.Success:count>0?Themes.Current.Danger:intel?Themes.Current.Warning:a==Selected?Themes.Current.Text:Themes.Current.Dim,labels,NameSize(priority?14:12,zoom/60));
             }
             foreach(var id in Local.Keys){Star a;if(map.Stars.TryGetValue(id,out a)&&OnMap(a))LocalCount(d,a,P(a));}
             DrawArrivalPulses(d);

@@ -14,6 +14,17 @@ namespace LocalWatch
 {
     partial class Tests
     {
+        static T FindVisual<T>(DependencyObject root) where T:DependencyObject
+        {
+            var match=root as T;
+            if(match!=null)return match;
+            int count=System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);
+            for(int i=0;i<count;i++){
+                var found=FindVisual<T>(System.Windows.Media.VisualTreeHelper.GetChild(root,i));
+                if(found!=null)return found;
+            }
+            return null;
+        }
         static void DeleteChecks()
         {
             var cfg=new Settings{FirstRunSeen=true,LocalPreview=true,PreviewAccepted=true,LocalRiskAccepted=true};
@@ -76,6 +87,29 @@ namespace LocalWatch
         }
         static void RestoreChecks()
         {
+            var drawerBoard=new Dashboard(new Settings(),false);
+            var drawerWindow=drawerBoard.Main;
+            drawerWindow.Width=1000;drawerWindow.Height=640;
+            var drawer=drawerWindow.Get<Grid>("OptionsBar");drawer.Visibility=Visibility.Visible;
+            drawer.MaxHeight=320;
+            var drawerRoot=(FrameworkElement)drawerWindow.Content;
+            var drawerSize=new System.Windows.Size(drawerWindow.Width-18,drawerWindow.Height-40);
+            drawerRoot.Measure(drawerSize);drawerRoot.Arrange(new Rect(drawerSize));drawerRoot.UpdateLayout();
+            var drawerScroll=FindVisual<ScrollViewer>(drawer);
+            var theme=drawerWindow.Get<Button>("ThemeButton");
+            Check(drawerScroll!=null && drawerScroll.ActualWidth>=560 && drawerScroll.ActualHeight>0 &&
+                theme.Visibility==Visibility.Visible && drawerScroll.Content is StackPanel,
+                "settings drawer fits minimum window and exposes appearance and scrollable content ("+
+                drawerScroll.ActualWidth+"x"+drawerScroll.ActualHeight+", theme="+
+                theme.Visibility+", content="+
+                (drawerScroll.Content==null?"null":drawerScroll.Content.GetType().Name)+")");
+            Check(drawerScroll.ScrollableHeight>0 && drawerWindow.Get<CheckBox>("DScanEnabled").Visibility==Visibility.Visible,
+                "settings drawer scrolls lower network controls in a constrained panel");
+            drawerScroll.ScrollToEnd();drawerWindow.UpdateLayout();
+            var dscan=drawerWindow.Get<CheckBox>("DScanEnabled");
+            var dscanBounds=dscan.TransformToAncestor(drawerScroll).TransformBounds(new Rect(dscan.RenderSize));
+            Check(drawerScroll.VerticalOffset>0 && dscanBounds.Top>=0 && dscanBounds.Bottom<=drawerScroll.ViewportHeight,
+                "settings drawer scroll brings final network control into viewport");
             var damaged=Settings.Parse("{\"WindowWidth\":\"NaN\",\"WindowHeight\":null,\"MapAnchor\":9999999999,\"MapPage\":{},\"WindowMaximized\":1,\"ChannelKeys\":\"Fleet\"}");
             Check(damaged.WindowWidth==0 && damaged.WindowHeight==0 && !damaged.WindowMaximized && damaged.MapAnchor==0 && damaged.MapPage=="Projection" && damaged.EffectiveChannels()=="Fleet","damaged view settings preserve channel selection");
             Check(Dashboard.WindowExtent(0,1618,1000,1920)==1618 && Dashboard.WindowExtent(Double.NaN,960,640,768)==760 &&
@@ -106,7 +140,8 @@ namespace LocalWatch
             Check(reopen().Tactical.Chart.Selected.Name=="4-HWWF","missing fit region falls back to umbrella");
             cfg.MapPage="unknown";Check(reopen().Tactical.Chart.Selected.Name=="4-HWWF","unknown page falls back to umbrella");
             var t=board.Tactical;var chart=t.Chart;
-            var options=board.Main.Get<Grid>("OptionsBar");options.Visibility=Visibility.Collapsed;
+            var options=board.Main.Get<Grid>("OptionsBar");
+            options.Visibility=Visibility.Collapsed;
             var panel=board.Main.Get<Border>("ReviewPanel");var body=board.Main.Get<StackPanel>("ReviewBody");
             Check(panel.Visibility==Visibility.Collapsed,"review drawer closed by default");
             chart.ReviewRequested("Ada");

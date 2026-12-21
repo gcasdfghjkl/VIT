@@ -88,7 +88,7 @@ namespace LocalWatch
         public Dictionary<string,long> AutoBuckets=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
         public List<string> UnverifiedMarks=new List<string>();
         public Dictionary<string,string> Favorites=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-        public string Theme="carbon";
+        public string Theme=Themes.DefaultId;
         public bool CuteFont;
         public string FontStyle="";
         public string EffectiveFontStyle(){return !String.IsNullOrEmpty(FontStyle)?Themes.FindFont(FontStyle).Id:(CuteFont?"cute":"default");}
@@ -769,6 +769,16 @@ namespace LocalWatch
         readonly SelectionBatch batch;
         string error="";
         public List<Zone> Result {get;private set;}
+        static Color ThemeColor(string hex)
+        {
+            return ColorTranslator.FromHtml(hex);
+        }
+        static string PickerFontName()
+        {
+            string source=Themes.ActiveUiFontFamily.Source??Themes.DefaultUiFont;
+            int comma=source.IndexOf(',');
+            return (comma<0?source:source.Substring(0,comma)).Trim();
+        }
         // WM_SETCURSOR for the client area uses the actual Windows arrow, including
         // the user's pointer theme and accessibility settings. Never change ShowCursor's count.
         [DllImport("user32.dll")] static extern IntPtr SetCursor(IntPtr cursor);
@@ -807,7 +817,7 @@ namespace LocalWatch
             FormBorderStyle=FormBorderStyle.None; StartPosition=FormStartPosition.Manual;
             AutoScaleMode=AutoScaleMode.None; ShowInTaskbar=false; TopMost=true;
             Bounds=SystemInformation.VirtualScreen;
-            BackColor=Color.FromArgb(2,10,18); Opacity=0.52; Cursor=Cursors.Arrow;
+            BackColor=ThemeColor(Themes.Current.Canvas); Opacity=0.52; Cursor=Cursors.Arrow;
             DoubleBuffered=true; KeyPreview=true;
             Shown+=delegate {
                 var area=SystemInformation.VirtualScreen;
@@ -866,33 +876,44 @@ namespace LocalWatch
         {
             base.OnPaint(e);
             var g=e.Graphics;
-            using(var font=new Font("Microsoft YaHei UI",18,FontStyle.Bold,GraphicsUnit.Pixel))
-            using(var pen=new Pen(Color.Aquamarine,3))
+            var palette=Themes.Current;
+            BackColor=ThemeColor(palette.Canvas);
+            using(var font=new Font(PickerFontName(),18,FontStyle.Bold,GraphicsUnit.Pixel))
+            using(var pen=new Pen(ThemeColor(palette.Accent),3))
             {
                 foreach(var s in Screen.AllScreens)
                 {
                     Point p=PointToClient(s.Bounds.Location);
                     string guide=ChatArea?"框选 EVE 情报频道的聊天记录，松开即保存  Esc 取消":multiple?"连续拖框选择名单  点 × 删除选框  回车完成  右键撤销  Esc 取消":
                         "拖动重新框选一个区域，松开后校准  Esc 取消";
-                    g.DrawString(guide,font,Brushes.White,p.X+26,p.Y+24);
-                    g.DrawString(error!=""?error:ChatArea?"请禁用频道「浅色背景」。保留完整消息和时间，避开频道标签、输入框及成员列表。":"框入顶部小人头人数、色标和名字，每个框限一块屏幕。",font,
-                        error!=""?Brushes.Orange:Brushes.Aquamarine,p.X+26,p.Y+55);
+                    using(var guideBrush=new SolidBrush(ThemeColor(palette.Text)))
+                    using(var helpBrush=new SolidBrush(ThemeColor(error!=""?palette.Warning:palette.AccentSoft)))
+                    {
+                        g.DrawString(guide,font,guideBrush,p.X+26,p.Y+24);
+                        g.DrawString(error!=""?error:ChatArea?"请禁用频道「浅色背景」。保留完整消息和时间，避开频道标签、输入框及成员列表。":"框入顶部小人头人数、色标和名字，每个框限一块屏幕。",font,helpBrush,p.X+26,p.Y+55);
+                    }
                     if(multiple && batch.Items.Count>0)
                     {
                         var box=DoneBox(s.Bounds);
-                        g.FillRectangle(Brushes.Aquamarine,box);
-                        g.DrawString("完成  ("+batch.Items.Count+")",font,Brushes.Black,box.X+26,box.Y+12);
+                        using(var doneBrush=new SolidBrush(ThemeColor(palette.PrimaryBg)))
+                        using(var doneTextBrush=new SolidBrush(ThemeColor(palette.PrimaryFg)))
+                        {
+                            g.FillRectangle(doneBrush,box);
+                            g.DrawString("完成  ("+batch.Items.Count+")",font,doneTextBrush,box.X+26,box.Y+12);
+                        }
                     }
                 }
                 for(int i=0;i<batch.Items.Count;i++)
                 {
                     var r=RectangleToClient(batch.Items[i].Bounds());
                     g.DrawRectangle(pen,r);
-                    g.DrawString("#"+(i+1),font,Brushes.Aquamarine,r.X+3,r.Y+3);
+                    using(var accentBrush=new SolidBrush(ThemeColor(palette.Accent)))
+                        g.DrawString("#"+(i+1),font,accentBrush,r.X+3,r.Y+3);
                     var close=SelectionBatch.DeleteBox(r);
-                    g.FillRectangle(Brushes.Firebrick,close);
+                    using(var dangerBrush=new SolidBrush(ThemeColor(palette.Danger)))
+                        g.FillRectangle(dangerBrush,close);
                     close.Inflate(-close.Width/4,-close.Height/4);
-                    using(var cross=new Pen(Color.White,2)){
+                    using(var cross=new Pen(ThemeColor(palette.PrimaryFg),2)){
                         g.DrawLine(cross,close.Left,close.Top,close.Right,close.Bottom);
                         g.DrawLine(cross,close.Right,close.Top,close.Left,close.Bottom);
                     }
@@ -901,7 +922,8 @@ namespace LocalWatch
                 {
                     var r=RectangleToClient(selection);
                     g.DrawRectangle(pen,r);
-                    g.DrawString(r.Width+" × "+r.Height,font,Brushes.White,r.X,r.Y-31);
+                    using(var sizeBrush=new SolidBrush(ThemeColor(palette.Text)))
+                        g.DrawString(r.Width+" × "+r.Height,font,sizeBrush,r.X,r.Y-31);
                 }
             }
         }

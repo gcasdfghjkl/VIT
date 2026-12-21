@@ -213,7 +213,7 @@ namespace LocalWatch
             Chart.SetReach(config.RangeEnabled?star:null,config.RangeLy);
             var check=Get<CheckBox>("Range");check.IsChecked=config.RangeEnabled;
             check.Content=star==null?"显示范围":star.DisplayName+(config.RangeEnabled?" "+Chart.Reach.Count:"");
-            string rangeInk=Themes.Current.Light?(config.RangeLy==6?"#0369A1":"#6D28D9"):Chart.RangeColor;
+            string rangeInk=config.RangeLy==6?Themes.Current.Info:Themes.Current.Covert;
             check.Foreground=UI.Ink(rangeInk);
             check.ToolTip=(star==null?"选中星系后设为基准点":star.DualName+" 周围 "+config.RangeLy+" 光年内共 "+Chart.Reach.Count+" 个可投送星系（已排除三神裔星域）")+"。仅计算三维直线距离，未核验安等与诱导条件。";
             var legend=Get<TextBlock>("RangeLegend");
@@ -222,7 +222,7 @@ namespace LocalWatch
                 bool active=(name=="TitanRange"?6:8)==config.RangeLy;
                 var button=Get<Button>(name);
                 button.Background=UI.Ink(active?rangeInk:Themes.Current.Raised);
-                button.Foreground=UI.Ink(active?(Themes.Current.Light?"#FFFFFF":"#09090B"):Themes.Current.Sub);
+                button.Foreground=UI.Ink(active?Themes.Current.PrimaryFg:Themes.Current.Sub);
             }
             if(on && !config.RangeEnabled)Write("Hover","请先选择基准星系");
             ShowRoute(pointer);Chart.InvalidateVisual();if(persist)board.Save();
@@ -358,7 +358,7 @@ namespace LocalWatch
                     (Chart.Rally!=null?"  "+Chart.Rally.LightYears(hover).ToString("0.00")+" ly":"");
                 var trigLine=Get<TextBlock>("RouteLine");
                 trigLine.Text=trigText;trigLine.ToolTip=trigText;
-                trigLine.Foreground=UI.Ink(Themes.Current.Light?"#BE123C":"#FF6B81");
+                trigLine.SetResourceReference(TextBlock.ForegroundProperty,"DangerFg");
                 Get<Button>("CopyRoute").IsEnabled=false;
                 Chart.InvalidateVisual();
                 return;
@@ -381,7 +381,8 @@ namespace LocalWatch
                     Chart.Rally.DisplayName+" → "+target.DisplayName+" "+Chart.Rally.LightYears(target).ToString("0.00")+" ly "+
                     (target.IsTriglavian?"三神裔不可跳入":Chart.InClusterView?"":Chart.Reach.Contains(target.Id)?"范围内":"范围外"))+"  |  "+text;
             var line=Get<TextBlock>("RouteLine");
-            line.Text=text;line.ToolTip=text;line.Foreground=UI.Ink(alerts>0?(Themes.Current.Light?"#B45309":"#FFC479"):Themes.Current.Text);
+                line.Text=text;line.ToolTip=text;
+                line.SetResourceReference(TextBlock.ForegroundProperty,alerts>0?"WarnFg":"TextBrush");
             Get<Button>("CopyRoute").IsEnabled=path.Count>0;
             Chart.InvalidateVisual();
         }
