@@ -86,7 +86,7 @@ namespace LocalWatch
             var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
             using(var output=File.Create("check/"+file+".png"))png.Save(output);
         }
-        const string ExpectedVersion="3.0.1-beta.2";
+        const string ExpectedVersion="3.0.1-beta.3";
         static void reject(Action call)
         {
             try{call();Check(false,"accepted invalid report");}catch(FormatException){passed++;}

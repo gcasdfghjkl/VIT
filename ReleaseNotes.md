@@ -1,7 +1,27 @@
-## Vale Intel Tool 3.0.1-beta.2 · 测试版（GitHub Pre-release）
+## Vale Intel Tool 3.0.1-beta.3 · 测试版（GitHub Pre-release）
 
 > [!IMPORTANT]
-> **本版目标为 GitHub Pre-release（预发布）；这是手动下载的测试版，不会成为 Latest，也不替换 2.12.3 正式版。** 发布页应把本版标为 Pre-release；自动更新只接受正式版，`latest` 与更新清单仍指向 2.12.3。**全量门禁 `build.ps1 -Test -Staged` 共 2,947 项检查通过，XAML 渲染验证通过。** 本版尚未发布。本次同步已更新打包所用的 `BETA.txt`、`FEEDBACK.txt`、`README.md`，发布包已按随包文档完成最终重打包与完整性校验。ZIP SHA-256：`928F672080EDD3505A5493D07A9A308E9D76D21F174E9C37A637011B80BB2567`。发布后请到[本版发布页](https://github.com/gcasdfghjkl/VIT/releases/tag/v3.0.1-beta.2)手动下载完整 ZIP，并核对同名 `.sha256`；本版 ZIP 内是 `BETA.txt`，不是 `QuickStart.txt`。测试版可能不稳定，请自留 2.12.3 正式版与配置备份。
+> **这是手动下载的测试版，不替换 2.12.3 正式版。** 自动更新只接收正式版。请从[本版发布页](https://github.com/gcasdfghjkl/VIT/releases/tag/v3.0.1-beta.3)下载完整 ZIP，核对同名 `.sha256` 后再解压。使用前请备份配置并保留正式版。
+
+> [!WARNING]
+> **账号风险照旧且必须先读完整须知。** VIT 不是 CCP 官方产品，也未获 CCP 许可或背书。本地名单监控与彩色频道识别的自动读屏、OCR 仍可能导致账号被临时限制甚至永久封禁。关闭本地名单预警只停用本地名单监控，不消除彩色频道 OCR 的账号风险。「隐投预警」独立面板的总开关「自动隐投核验」默认关闭，此时后台队列不会自动向 ESI／zKillboard 核验，也不会应用在途核验结果；手动核验、阵亡核验、手动角色查询与手动标记等独立功能照旧，仍可能联网。请先阅读 [《VIT 使用前风险须知》（2.9.2 定稿原文）](https://github.com/gcasdfghjkl/VIT/blob/v2.9.2/.agents/collab/risk-notice.md)、[EVE Online EULA](https://support.eveonline.com/hc/en-us/articles/8413329735580-EVE-Online-End-User-License-Agreement) 与 [CCP 第三方政策](https://support.eveonline.com/hc/en-us/articles/8564030965660-Third-Party-Policies)。
+
+### 本次更新（相对 3.0.1-beta.2）
+
+- **星图工具栏**：修复星图下方工具栏按钮和文字偏小的问题。原先上下留白使「选择星域」按钮在工具栏内从 26 缩到 18 个逻辑像素；现在恢复到 26。工具栏总高度、按钮顺序和操作方式不变。
+- **最小窗口**：新增 1000×640 布局测试，检查工具栏行高、按钮高度以及按钮在工具栏内的实际缩放比例。窗口整体仍会随可用空间缩放。
+- **兼容性**：保留 beta.2 的主题、字体与设置抽屉，不改变预警、识别、隐私或联网行为。
+- **核验提示**：身份标签、证据计数与核验结果仅供参考，不代表实际意图、在场或安全。
+- **验证**：定向测试通过：Workspace 76 项、Welcome 77 项，共 153 项。未运行全量测试。
+- **ZIP SHA-256**：`52F6E0A0F532E64922E73A8D601382DD2AF6714D7D8FB5EF53B4583DE305AD27`
+
+---
+
+## Vale Intel Tool 3.0.1-beta.2 · 测试版（历史记录，GitHub Pre-release）
+> 以下为 beta.2 测试版的历史记录，保留当时的说明、验证数字与原发布页链接；当前版本请以上文 3.0.1-beta.3 为准。
+
+> [!IMPORTANT]
+> [beta.2 预发布版](https://github.com/gcasdfghjkl/VIT/releases/tag/v3.0.1-beta.2) · ZIP SHA-256：`928F672080EDD3505A5493D07A9A308E9D76D21F174E9C37A637011B80BB2567`。
 
 > [!WARNING]
 > **账号风险照旧且必须先读完整须知。** VIT 不是 CCP 官方产品，也未获 CCP 许可或背书。本地名单监控与彩色频道识别的自动读屏、OCR 仍可能导致账号被临时限制甚至永久封禁。关闭本地名单预警只停用本地名单监控，不消除彩色频道 OCR 的账号风险。「隐投预警」独立面板的总开关「自动隐投核验」默认关闭，此时后台队列不会自动向 ESI／zKillboard 核验，也不会应用在途核验结果；手动核验、阵亡核验、手动角色查询与手动标记等独立功能照旧，仍可能联网。请先阅读 [《VIT 使用前风险须知》（2.9.2 定稿原文）](https://github.com/gcasdfghjkl/VIT/blob/v2.9.2/.agents/collab/risk-notice.md)、[EVE Online EULA](https://support.eveonline.com/hc/en-us/articles/8413329735580-EVE-Online-End-User-License-Agreement) 与 [CCP 第三方政策](https://support.eveonline.com/hc/en-us/articles/8564030965660-Third-Party-Policies)。
@@ -15,13 +35,13 @@
 - **告警语义色与测试更新**：桌面隐投与霍尔吉森告警使用 Covert 语义色，本地进人与激增保留 Danger 语义色，两类提示仍应能区分。测试改为按当前主题的语义色令牌断言，不再硬编码色值，覆盖告警类型、星图同屏事件与普通提示色。
 - **日志时间切换保留**：日志时间仍可在 UTC 与本地时间之间切换。
 - **风险与边界**：完整风险须知、账号风险与安全提示、新安装默认关闭与首次开启的两次确认规则、本地预警与隐藏规则、只读公开 ESI 等既有边界照旧。所有身份标签、证据计数与核验结果都只是线索，不代表实际意图、在场或安全。
-- **验证状态**：全量门禁 `build.ps1 -Test -Staged` 共 2,947 项检查通过，XAML 渲染验证通过。发布包已通过 PackBeta 内容完整性校验与 SHA-256 校验。线上发布尚未执行。
+- **验证状态**：全量测试 2,947 项及 XAML 渲染验证通过，发布包已通过内容完整性与 SHA-256 校验。
 
 ---
 
 ## Vale Intel Tool 3.0.1-beta.1 · 测试版（历史记录，GitHub Pre-release）
 
-> 以下为 beta.1 测试版的历史记录，保留当时的说明、验证数字与原发布页链接；当前版本请以上文 3.0.1-beta.2 为准。
+> 以下为 beta.1 测试版的历史记录，保留当时的说明、验证数字与原发布页链接；当前版本请以上文 3.0.1-beta.3 为准。
 
 > [!IMPORTANT]
 > **本版是手动下载的测试版，不会成为 Latest，也不替换 2.12.3 正式版。** GitHub 发布页把本版标为 Pre-release；自动更新只接受正式版，`latest` 与更新清单仍指向 2.12.3。要试用请到本版发布页手动下载完整 ZIP，并核对同名 `.sha256`。本版 ZIP 内是 `BETA.txt`，不是 `QuickStart.txt`。测试版可能不稳定，请自留 2.12.3 正式版备份并备份自己的配置。

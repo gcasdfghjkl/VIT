@@ -16,10 +16,20 @@
 >
 > **「隐投关注」名单、身份／标记及最后目击记录仅在本机持久化，跨重启保留，不上传、不做云同步。** 另有独立的 ID 核验记忆，仅在本机保存成功的角色名、角色 ID 与验证时间，跨重启缓存 3 天；到期后再次核验时会重新向 ESI 提交，失败不缓存，也不延长 zKillboard 统计、损失证据或威胁结果的周期。频道列表最近 1 小时的回看历史只保留在内存中，不另写入本机数据文件，也不延长声音、活跃危险标记或气泡的时效。可保存角色名、数字 ID、星域／星系、报点与击毁时间、舰型、状态、击毁地点和 KM 链接，不保存原始聊天或截图；请不要分享配置文件、数据文件或日志。请按本机敏感数据保护配置：它可能包含本地路径、角色名或标记、特别关注名单、隐投关注记录、星系、框选坐标和订阅地址等。账号绑定、私有位置与私有建筑查询自 2.10.8 起已彻底移除，旧配置迁移不再保存旧令牌、Client ID 等账号授权信息；公开且无需登录的 ESI 角色名／ID、KM 等核验继续保留，跳桥只保留个人、手动、作者与 HTTPS 订阅来源。
 
-## 3.0.1-beta.2 测试版（GitHub Pre-release）
+## 3.0.1-beta.3 测试版（GitHub Pre-release）
 
 > [!IMPORTANT]
-> **这是目标为 GitHub Pre-release 的手动测试版，不替换 2.12.3 正式版。** 发布后发布页应把本版标为 Pre-release，不会成为 Latest；自动更新只接受正式版，`latest` 与更新清单仍指向 2.12.3。发布后请到[本版发布页](https://github.com/gcasdfghjkl/VIT/releases/tag/v3.0.1-beta.2)手动下载完整 ZIP 并核对同名 `.sha256`；包内说明文档为 `BETA.txt`，不是 `QuickStart.txt`。测试版可能不稳定，请自留 2.12.3 正式版与配置备份。**全量门禁 `build.ps1 -Test -Staged` 共 2,947 项检查通过（含 XAML 渲染验证）。** 尚未发布。
+> **这是手动下载的测试版，不替换 2.12.3 正式版。** 自动更新只接收正式版。请从[本版发布页](https://github.com/gcasdfghjkl/VIT/releases/tag/v3.0.1-beta.3)下载完整 ZIP，核对同名 `.sha256` 后再解压。使用前请备份配置并保留正式版。
+
+[3.0.1-beta.3 测试版与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v3.0.1-beta.3)  /  [2.12.3 正式版下载](https://github.com/gcasdfghjkl/VIT/releases/download/v2.12.3/VIT-2.12.3-win-x64.zip)  /  [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
+
+**本版要点**：修复星图下方工具栏按钮和文字偏小的问题。原先上下留白使「选择星域」按钮在工具栏内从 26 缩到 18 个逻辑像素；现在恢复到 26。工具栏总高度、按钮顺序和操作方式不变。 新增 1000×640 最小窗口回归测试。定向测试通过：Workspace 76 项、Welcome 77 项，共 153 项。未运行全量测试。 详见 [更新记录](ReleaseNotes.md) 和 [使用手册](HELP.md)。
+
+## 3.0.1-beta.2 测试版（历史记录，GitHub Pre-release）
+> 以下为 beta.2 测试版的历史记录，保留当时的说明、验证数字与原发布页链接；当前版本请以上文 3.0.1-beta.3 为准。
+
+> [!IMPORTANT]
+> beta.2 已作为 GitHub Pre-release 发布。全量测试 2,947 项及 XAML 渲染验证通过。
 
 [3.0.1-beta.2 测试版与校验文件](https://github.com/gcasdfghjkl/VIT/releases/tag/v3.0.1-beta.2)  /  [2.12.3 正式版下载](https://github.com/gcasdfghjkl/VIT/releases/download/v2.12.3/VIT-2.12.3-win-x64.zip)  /  [反馈问题](https://github.com/gcasdfghjkl/VIT/issues)
 
@@ -27,7 +37,7 @@
 
 ## 3.0.1-beta.1 测试版（历史记录，GitHub Pre-release）
 
-> 以下为 beta.1 测试版的历史记录，保留当时的说明与原发布页链接；当前版本请以上文 3.0.1-beta.2 为准。
+> 以下为 beta.1 测试版的历史记录，保留当时的说明与原发布页链接；当前版本请以上文 3.0.1-beta.3 为准。
 
 > [!IMPORTANT]
 > **这是手动下载的测试版，不替换 2.12.3 正式版。** GitHub 发布页把本版标为 Pre-release，不会成为 Latest；自动更新只接受正式版，`latest` 与更新清单仍指向 2.12.3。请到[本版发布页](https://github.com/gcasdfghjkl/VIT/releases/tag/v3.0.1-beta.1)手动下载完整 ZIP 并核对同名 `.sha256`；包内说明文档为 `BETA.txt`，不是 `QuickStart.txt`。测试版可能不稳定，请自留 2.12.3 正式版与配置备份。
@@ -38,7 +48,7 @@
 
 ## 2.12.3 正式版（仍为 Latest）
 
-> 以下为 2.12.3 正式版的更新说明（历史记录）。3.0.1-beta.2 与 beta.1 测试版中核验入口、星图导航和预警面板已变化，见上文「本版要点」及 beta.1 历史记录；2.12.3 仍是正式 Latest，可继续从下方链接下载。
+> 以下为 2.12.3 正式版的更新说明（历史记录）。3.0.1-beta.3、beta.2 与 beta.1 测试版中核验入口、星图导航和预警面板已变化，见上文「本版要点」及 beta.1 历史记录；2.12.3 仍是正式 Latest，可继续从下方链接下载。
 
 > [!WARNING]
 > **账号风险照旧且必须先读完整须知。** VIT 不是 CCP 官方产品，也未获 CCP 许可或背书。本地名单监控与彩色频道识别的自动读屏、OCR 仍可能导致账号被临时限制甚至永久封禁。关闭本地名单预警只停用本地名单监控，不消除彩色频道 OCR 的账号风险。开启「自动隐投核验」或点击发起核验仍可能向 ESI／zKillboard 提交角色名或角色 ID。请先阅读完整风险须知、EVE Online EULA 与 CCP 第三方政策。

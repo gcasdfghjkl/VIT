@@ -25,6 +25,14 @@ namespace LocalWatch
             }
             return null;
         }
+        static T FindAncestor<T>(DependencyObject child) where T:DependencyObject
+        {
+            for(var parent=System.Windows.Media.VisualTreeHelper.GetParent(child);parent!=null;parent=System.Windows.Media.VisualTreeHelper.GetParent(parent)){
+                var match=parent as T;
+                if(match!=null)return match;
+            }
+            return null;
+        }
         static void DeleteChecks()
         {
             var cfg=new Settings{FirstRunSeen=true,LocalPreview=true,PreviewAccepted=true,LocalRiskAccepted=true};
@@ -95,6 +103,17 @@ namespace LocalWatch
             var drawerRoot=(FrameworkElement)drawerWindow.Content;
             var drawerSize=new System.Windows.Size(drawerWindow.Width-18,drawerWindow.Height-40);
             drawerRoot.Measure(drawerSize);drawerRoot.Arrange(new Rect(drawerSize));drawerRoot.UpdateLayout();
+            var region=drawerWindow.Get<Button>("Region");
+            var chartGrid=FindAncestor<Grid>(region);
+            var regionViewbox=FindAncestor<Viewbox>(region);
+            var regionTransform=regionViewbox==null?null:region.TransformToAncestor(regionViewbox);
+            var regionScaleY=regionTransform==null?0:regionTransform.Transform(new System.Windows.Point(0,1)).Y-
+                regionTransform.Transform(new System.Windows.Point(0,0)).Y;
+            Check(chartGrid!=null && chartGrid.RowDefinitions.Count>4 && chartGrid.RowDefinitions[4].ActualHeight>=30 &&
+                region.ActualHeight>=25 && regionViewbox!=null && regionScaleY>=.96,
+                "constrained dashboard keeps chart row 4 and region control at usable height (row4="+
+                (chartGrid==null||chartGrid.RowDefinitions.Count<=4?0:chartGrid.RowDefinitions[4].ActualHeight)+
+                ", region="+region.ActualHeight+", scaleY="+regionScaleY+")");
             var drawerScroll=FindVisual<ScrollViewer>(drawer);
             var theme=drawerWindow.Get<Button>("ThemeButton");
             Check(drawerScroll!=null && drawerScroll.ActualWidth>=560 && drawerScroll.ActualHeight>0 &&
